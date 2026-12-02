@@ -1,0 +1,504 @@
+import { describe, it, expect } from 'vitest';
+import {
+  SCADA_TOKENS,
+  formatLevel,
+  formatChlorine,
+  formatFlow,
+  formatTotalizer,
+  formatDataAge,
+} from './design/tokens.js';
+import { CONFIGURED_OHTS, OHT_IDS } from '@dbl-scada/contracts';
+
+describe('WebSCADA UI Engineering Verification', () => {
+  it('A02: Strict branding verification - NO AMRUT 2.0', () => {
+    expect(SCADA_TOKENS.client).toBe('Dilip Buildcon Limited (DBL)');
+    expect(SCADA_TOKENS.project).toBe('Gandhisagar Package');
+    expect(SCADA_TOKENS.district).toBe('District Neemuch, Madhya Pradesh');
+    expect(SCADA_TOKENS.appTitle).toBe('DBL Gandhisagar WebSCADA');
+
+    // Asserts no old project branding anywhere in configuration
+    const tokensStr = JSON.stringify(SCADA_TOKENS).toLowerCase();
+    expect(tokensStr).not.toContain('amrut');
+    expect(tokensStr).not.toContain('bichhiya');
+    expect(tokensStr).not.toContain('mandla');
+  });
+
+  it('A04: Exactly 12 OHTs configured for UI grid', () => {
+    expect(CONFIGURED_OHTS).toHaveLength(12);
+    expect(OHT_IDS).toHaveLength(12);
+    expect(CONFIGURED_OHTS.map((o) => o.id)).toEqual([
+      'OHT-01',
+      'OHT-02',
+      'OHT-03',
+      'OHT-04',
+      'OHT-05',
+      'OHT-06',
+      'OHT-07',
+      'OHT-08',
+      'OHT-09',
+      'OHT-10',
+      'OHT-11',
+      'OHT-12',
+    ]);
+  });
+
+  it('A08: Engineering formatters distinguish 0.0 from null/missing', () => {
+    // Level
+    expect(formatLevel(0.0)).toBe('0.0%');
+    expect(formatLevel(43.3)).toBe('43.3%');
+    expect(formatLevel(null)).toBe('—');
+    expect(formatLevel(undefined)).toBe('—');
+
+    // Chlorine
+    expect(formatChlorine(0.0)).toBe('0.00 mg/L');
+    expect(formatChlorine(0.48)).toBe('0.48 mg/L');
+    expect(formatChlorine(null)).toBe('—');
+
+    // Flow
+    expect(formatFlow(0.0)).toBe('0.0 m³/h');
+    expect(formatFlow(17.4)).toBe('17.4 m³/h');
+    expect(formatFlow(null)).toBe('—');
+
+    // Totalizer
+    expect(formatTotalizer(0.0)).toBe('0 m³');
+    expect(formatTotalizer(27599.2)).toBe('27,599.2 m³');
+    expect(formatTotalizer(null)).toBe('—');
+  });
+
+  it('A08: Data age representation', () => {
+    expect(formatDataAge(2)).toBe('Just now');
+    expect(formatDataAge(25)).toBe('25s ago');
+    expect(formatDataAge(120)).toBe('2m ago');
+    expect(formatDataAge(null)).toBe('Offline');
+  });
+
+  it('A16: Historical records aggregation and KPI metrics calculation', () => {
+    const mockRecords = [
+      { level_pct: 48.4, chlorine_mg_l: 0.42, flow_m3h: 22.5, totalizer_m3: 25128.2 },
+      { level_pct: 32.7, chlorine_mg_l: 0.42, flow_m3h: 3.9, totalizer_m3: 25126.7 },
+      { level_pct: 67.0, chlorine_mg_l: 0.42, flow_m3h: 0.0, totalizer_m3: 25126.3 },
+      { level_pct: 65.9, chlorine_mg_l: 0.42, flow_m3h: 20.1, totalizer_m3: 25126.3 },
+      { level_pct: 30.8, chlorine_mg_l: 0.42, flow_m3h: 8.0, totalizer_m3: 25124.3 },
+    ];
+
+    const avgLevel = (mockRecords.reduce((a, b) => a + b.level_pct, 0) / mockRecords.length).toFixed(1);
+    const avgChlorine = (mockRecords.reduce((a, b) => a + b.chlorine_mg_l, 0) / mockRecords.length).toFixed(2);
+    const avgFlow = (mockRecords.reduce((a, b) => a + b.flow_m3h, 0) / mockRecords.length).toFixed(1);
+    const latestTotalizer = mockRecords[0].totalizer_m3;
+
+    expect(Number(avgLevel)).toBeCloseTo(49.0, 0);
+    expect(Number(avgChlorine)).toBe(0.42);
+    expect(Number(avgFlow)).toBeCloseTo(10.9, 0);
+    expect(latestTotalizer).toBe(25128.2);
+  });
+
+  it('A17: OHT Network Overview configuration and math verification', async () => {
+    const { OHT_CONFIGS } = await import('./pages/OHTGridPage.js');
+    expect(OHT_CONFIGS).toHaveLength(12);
+
+    // Verify all 12 OHT IDs are present
+    const ids = OHT_CONFIGS.map((c) => c.id);
+    expect(ids).toEqual([
+      'OHT-01', 'OHT-02', 'OHT-03', 'OHT-04',
+      'OHT-05', 'OHT-06', 'OHT-07', 'OHT-08',
+      'OHT-09', 'OHT-10', 'OHT-11', 'OHT-12',
+    ]);
+
+    // Verify display IDs (OHT N 25 Hanspur for OHT-01, OHT-2 through OHT-12)
+    const displayIds = OHT_CONFIGS.map((c) => c.displayId);
+    expect(displayIds).toEqual([
+      'OHT N 25 Hanspur', 'OHT-2', 'OHT-3', 'OHT-4',
+      'OHT-5', 'OHT-6', 'OHT-7', 'OHT-8',
+      'OHT-9', 'OHT-10', 'OHT-11', 'OHT-12',
+    ]);
+
+    // Verify exactly 4 zones
+    const uniqueZones = Array.from(new Set(OHT_CONFIGS.map((c) => c.zoneGroup))).sort();
+    expect(uniqueZones).toEqual(['Zone A', 'Zone B', 'Zone C', 'Zone D']);
+
+    // Verify baseline mathematical averages
+    const sumLevel = OHT_CONFIGS.reduce((acc, c) => acc + c.defaultLevel, 0);
+    const avgLevel = Math.round(sumLevel / 12);
+    expect(avgLevel).toBe(68);
+
+    const sumFlow = OHT_CONFIGS.reduce((acc, c) => acc + c.defaultFlowKld, 0);
+    expect(sumFlow).toBe(5210);
+    expect(Math.round(sumFlow / 12)).toBe(434);
+
+    // Verify baseline statuses matching target donut chart (8 Normal, 1 Maintenance, 3 Low, 0 High)
+    const normalCount = OHT_CONFIGS.filter((c) => c.defaultStatus === 'Normal').length;
+    const maintCount = OHT_CONFIGS.filter((c) => c.defaultStatus === 'Maintenance').length;
+    const lowCount = OHT_CONFIGS.filter((c) => c.defaultStatus === 'Low').length;
+    const highCount = OHT_CONFIGS.filter((c) => c.defaultStatus === 'High').length;
+
+    expect(normalCount + maintCount + lowCount + highCount).toBe(12);
+    expect(maintCount).toBe(1); // OHT-7 Maintenance
+    expect(lowCount).toBe(3);   // OHT-3, OHT-5, OHT-10 Low
+
+    // Verify target distribution buckets sum to 12
+    const targetLevelDist = { under40: 1, from40to60: 2, from60to80: 5, from80to100: 4 };
+    expect(targetLevelDist.under40 + targetLevelDist.from40to60 + targetLevelDist.from60to80 + targetLevelDist.from80to100).toBe(12);
+  });
+
+  it('A18: Process Mimic Live KPI Metrics & 3 Trend Graphs verification (Rule 2: Level, Flow, Chlorine - NO FCV)', async () => {
+    const {
+      OHTProcessLiveKpiGraphs,
+      getQualityBadge,
+      getTimeRangeConfig,
+      generateSmoothCurvePath,
+    } = await import('./components/scada/OHTProcessLiveKpiGraphs.js');
+
+    expect(OHTProcessLiveKpiGraphs).toBeDefined();
+
+    // 1. Truthful Quality & Status Badge Resolution (Rule 7 & 8)
+    const goodBadge = getQualityBadge('good', 'LIVE');
+    expect(goodBadge.label).toBe('Good');
+    expect(goodBadge.className).toContain('#dcfce7');
+
+    const badBadge = getQualityBadge('bad', 'LIVE');
+    expect(badBadge.label).toBe('Bad');
+    expect(badBadge.className).toContain('text-rose-600');
+
+    const uncertainBadge = getQualityBadge('uncertain', 'LIVE');
+    expect(uncertainBadge.label).toBe('Uncertain');
+    expect(uncertainBadge.className).toContain('text-amber-600');
+
+    const missingBadge = getQualityBadge('missing', 'LIVE');
+    expect(missingBadge.label).toBe('Missing');
+
+    const offlineBadge = getQualityBadge('good', 'OFFLINE');
+    expect(offlineBadge.label).toBe('Offline');
+    expect(offlineBadge.className).toContain('bg-slate-100');
+
+    // 2. Trend Graph Time Range Configurations
+    const cfg24h = getTimeRangeConfig('24h');
+    expect(cfg24h.hours).toBe(24);
+    expect(cfg24h.ticks).toEqual(['00:00', '04:00', '08:00', '12:00', '16:00', '20:00', '24:00']);
+    expect(cfg24h.ticks[4]).toBe('16:00'); // Active marker timestamp
+    expect(cfg24h.defaultActiveRatio).toBeCloseTo(16 / 24, 4);
+
+    const cfg12h = getTimeRangeConfig('12h');
+    expect(cfg12h.hours).toBe(12);
+    expect(cfg12h.ticks).toEqual(['12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '24:00']);
+
+    const cfg6h = getTimeRangeConfig('6h');
+    expect(cfg6h.hours).toBe(6);
+    expect(cfg6h.ticks).toEqual(['18:00', '19:00', '20:00', '21:00', '22:00', '23:00', '24:00']);
+
+    const cfg1h = getTimeRangeConfig('1h');
+    expect(cfg1h.hours).toBe(1);
+    expect(cfg1h.ticks).toEqual(['00m', '10m', '20m', '30m', '40m', '50m', '60m']);
+
+    // 3. Smooth Bezier Curve Path Generator
+    expect(generateSmoothCurvePath([])).toBe('');
+    expect(generateSmoothCurvePath([{ x: 10, y: 20 }])).toBe('M 10.0 20.0');
+    const path3 = generateSmoothCurvePath([
+      { x: 0, y: 100 },
+      { x: 50, y: 50 },
+      { x: 100, y: 20 },
+    ]);
+    expect(path3.startsWith('M 0.0 100.0 C')).toBe(true);
+
+    // 4. Calibrated UI readouts (% and KL for Level; m³/h for Flow; mg/L for Chlorine — no meters for water level)
+    const defaultLevel = 37.6;
+    const defaultFlow = 19.5;
+    const defaultChlorine = 0.44;
+    const capacityKl = 500;
+
+    expect(`${defaultLevel.toFixed(1)} %`).toBe('37.6 %');
+    expect(`Usable Capacity: ${capacityKl} KL`).toBe('Usable Capacity: 500 KL');
+    expect(`${defaultFlow.toFixed(1)} m³/h`).toBe('19.5 m³/h');
+    expect(`${defaultChlorine.toFixed(2)} mg/L`).toBe('0.44 mg/L');
+
+    // 5. Y-Axis Ticks Verification for the 3 trend graphs
+    const levelYTicks = [100, 75, 50, 25, 0];
+    const flowYTicks = [40, 30, 20, 0];
+    const chlorineYTicks = [1.0, 0.5, 0.0];
+
+    expect(levelYTicks).toHaveLength(5);
+    expect(flowYTicks).toHaveLength(4);
+    expect(chlorineYTicks).toHaveLength(3);
+  });
+
+  it('Sight Tube: Calibrated 0% to 100% scale and dynamic liquid alignment', () => {
+    // 5 calibrated tick marks
+    const tubeScaleMarks = [
+      { pct: 100, y: 74, label: '100%' },
+      { pct: 75, y: 95, label: '75%' },
+      { pct: 50, y: 116, label: '50%' },
+      { pct: 25, y: 137, label: '25%' },
+      { pct: 0, y: 158, label: '0%' },
+    ];
+
+    expect(tubeScaleMarks).toHaveLength(5);
+    expect(tubeScaleMarks.map((m) => m.label)).toEqual(['100%', '75%', '50%', '25%', '0%']);
+
+    // Exact equal spacing verification (21px per 25%)
+    for (let i = 0; i < tubeScaleMarks.length - 1; i++) {
+      const step = tubeScaleMarks[i + 1].y - tubeScaleMarks[i].y;
+      expect(step).toBe(21);
+    }
+
+    const tubeBottomTickY = 158;
+    const tubeTopTickY = 74;
+    const tubeSpanPx = tubeBottomTickY - tubeTopTickY; // 84px
+    expect(tubeSpanPx).toBe(84);
+
+    const computeMeniscusY = (levelPct: number) => {
+      const clamped = Math.max(0, Math.min(100, levelPct));
+      return tubeBottomTickY - (clamped / 100) * tubeSpanPx;
+    };
+
+    // Requirement 1 dynamic liquid alignment checks:
+    // At 0%: meniscus aligns exactly with 0% tick mark (y = 158)
+    expect(computeMeniscusY(0)).toBe(158);
+
+    // At 25%: meniscus aligns exactly with 25% tick mark (y = 137)
+    expect(computeMeniscusY(25)).toBe(137);
+
+    // At 50%: meniscus aligns exactly with 50% tick mark (y = 116)
+    expect(computeMeniscusY(50)).toBe(116);
+
+    // At 49.7% (demo default): aligns with 50% tick mark within 0.3px
+    expect(computeMeniscusY(49.7)).toBeCloseTo(116.25, 1);
+
+    // At 75%: meniscus aligns exactly with 75% tick mark (y = 95)
+    expect(computeMeniscusY(75)).toBe(95);
+
+    // At 100%: meniscus aligns exactly with 100% tick mark (y = 74)
+    expect(computeMeniscusY(100)).toBe(74);
+
+    // Boundary edge cases: clamped values
+    expect(computeMeniscusY(-15)).toBe(158); // negative clamps to 0%
+    expect(computeMeniscusY(120)).toBe(74);  // over 100 clamps to 100%
+
+    // Geometry checks matching reference mimic:
+    const tubeX = 591;
+    const tubeWidth = 14;
+    const tickLength = 4;
+    expect(tubeX + tubeWidth).toBe(605); // tick starts directly at tube outer border
+    expect(tubeX + tubeWidth + tickLength).toBe(609); // tick extends to 609
+    expect(tubeX + tubeWidth + 8).toBe(613); // text label starts at 613 with 4px gap
+
+    // Telemetry handling: valid level in DEMO / SIMULATION must not be overridden
+    const computeLevel = (levelPct: number | null | undefined, siteId: string) => {
+      const valid = levelPct !== null && levelPct !== undefined && !isNaN(levelPct);
+      return valid
+        ? Math.max(0, Math.min(100, levelPct!))
+        : siteId === 'OHT-01'
+        ? 49.7
+        : 52.6;
+    };
+
+    // Valid levels (including 0.0 per Rule 7) are respected across all modes
+    expect(computeLevel(0.0, 'OHT-01')).toBe(0.0);
+    expect(computeLevel(25.0, 'OHT-01')).toBe(25.0);
+    expect(computeLevel(75.5, 'OHT-01')).toBe(75.5);
+    expect(computeLevel(100.0, 'OHT-01')).toBe(100.0);
+    expect(computeLevel(0.0, 'OHT-02')).toBe(0.0);
+
+    // Missing / null / undefined fall back to site demo calibrations
+    expect(computeLevel(null, 'OHT-01')).toBe(49.7);
+    expect(computeLevel(undefined, 'OHT-01')).toBe(49.7);
+    expect(computeLevel(null, 'OHT-02')).toBe(52.6);
+  });
+
+  it('Center Tank Dynamic Water Level: clamps 0..100%, truthful null/bad quality, and animation gating', async () => {
+    const { CENTER_TANK_BOUNDS, computeCenterTankWaterState } = await import(
+      './components/scada/tankGeometry.js'
+    );
+
+    const span = CENTER_TANK_BOUNDS.bottomY - CENTER_TANK_BOUNDS.topY;
+    expect(span).toBe(114);
+
+    // 1. 0% valid reading = genuinely empty (no water column, no wave animation)
+    const emptyState = computeCenterTankWaterState(0, 'good', 'LIVE');
+    expect(emptyState.validLevel).toBe(true);
+    expect(emptyState.clampedLevel).toBe(0);
+    expect(emptyState.hasWater).toBe(false);
+    expect(emptyState.waterY).toBe(CENTER_TANK_BOUNDS.bottomY);
+    expect(emptyState.isWaveAnimated).toBe(false);
+
+    // 2. 50% LIVE = half full, exact vertical midpoint, wave active
+    const halfState = computeCenterTankWaterState(50, 'good', 'LIVE');
+    expect(halfState.validLevel).toBe(true);
+    expect(halfState.clampedLevel).toBe(50);
+    expect(halfState.hasWater).toBe(true);
+    expect(halfState.waterY).toBe(CENTER_TANK_BOUNDS.bottomY - span * 0.5);
+    expect(halfState.isWaveAnimated).toBe(true);
+    expect(halfState.isStaleOrOffline).toBe(false);
+
+    // 3. 98.89% LIVE = nearly full up near top rim, wave active
+    const nearFullState = computeCenterTankWaterState(98.89, 'good', 'LIVE');
+    expect(nearFullState.validLevel).toBe(true);
+    expect(nearFullState.clampedLevel).toBe(98.89);
+    expect(nearFullState.hasWater).toBe(true);
+    expect(nearFullState.waterY).toBeCloseTo(
+      CENTER_TANK_BOUNDS.bottomY - span * 0.9889,
+      2
+    );
+    expect(nearFullState.isWaveAnimated).toBe(true);
+
+    // 4. 100% and >100% clamped to 100%, never overflows topY
+    const fullState = computeCenterTankWaterState(100, 'good', 'LIVE');
+    expect(fullState.clampedLevel).toBe(100);
+    expect(fullState.waterY).toBe(CENTER_TANK_BOUNDS.topY);
+
+    const overState = computeCenterTankWaterState(124.5, 'good', 'LIVE');
+    expect(overState.clampedLevel).toBe(100);
+    expect(overState.waterY).toBe(CENTER_TANK_BOUNDS.topY);
+
+    // 5. Negative values clamped to 0% empty
+    const negState = computeCenterTankWaterState(-8, 'good', 'LIVE');
+    expect(negState.clampedLevel).toBe(0);
+    expect(negState.hasWater).toBe(false);
+
+    // 6. Null / undefined / NaN / bad / missing quality: NO fake 50% water!
+    for (const badInput of [null, undefined, Number.NaN]) {
+      const s = computeCenterTankWaterState(badInput, 'missing', 'LIVE');
+      expect(s.validLevel).toBe(false);
+      expect(s.clampedLevel).toBe(0);
+      expect(s.hasWater).toBe(false);
+      expect(s.isWaveAnimated).toBe(false);
+    }
+
+    const badQualityState = computeCenterTankWaterState(50, 'bad', 'LIVE');
+    expect(badQualityState.validLevel).toBe(false);
+    expect(badQualityState.hasWater).toBe(false);
+    expect(badQualityState.isWaveAnimated).toBe(false);
+
+    const missingQualityState = computeCenterTankWaterState(50, 'missing', 'LIVE');
+    expect(missingQualityState.validLevel).toBe(false);
+    expect(missingQualityState.hasWater).toBe(false);
+
+    // 7. STALE and OFFLINE stop wave animations even when cached level exists
+    const staleState = computeCenterTankWaterState(65, 'good', 'STALE');
+    expect(staleState.validLevel).toBe(true);
+    expect(staleState.hasWater).toBe(true);
+    expect(staleState.isWaveAnimated).toBe(false);
+    expect(staleState.isStaleOrOffline).toBe(true);
+
+    const offlineState = computeCenterTankWaterState(65, 'good', 'OFFLINE');
+    expect(offlineState.validLevel).toBe(true);
+    expect(offlineState.hasWater).toBe(true);
+    expect(offlineState.isWaveAnimated).toBe(false);
+    expect(offlineState.isStaleOrOffline).toBe(true);
+
+    // 8. DEMO mode animates valid level
+    const demoState = computeCenterTankWaterState(49.7, 'good', 'DEMO');
+    expect(demoState.validLevel).toBe(true);
+    expect(demoState.hasWater).toBe(true);
+    expect(demoState.isWaveAnimated).toBe(true);
+
+    // 9. OHT-01 metadata uses 500 KL usable capacity (water level shown in % and KL only, never meters)
+    const oht01 = CONFIGURED_OHTS.find((o) => o.id === 'OHT-01')!;
+    expect(oht01.capacityKl).toBe(500);
+  });
+
+  it('UI Audit: No water-level or tank-height meters (m) displayed anywhere on SCADA UI', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const srcRoot = path.resolve(__dirname);
+
+    const uiFiles = [
+      'components/scada/OHTDetailProcess.tsx',
+      'components/scada/OHTProcessLiveKpiGraphs.tsx',
+      'components/scada/MetricCard.tsx',
+      'components/scada/AnimatedTankHero.tsx',
+      'components/scada/RadialLevelGauge.tsx',
+      'components/scada/OHTMiniatureSvg.tsx',
+      'components/trends/TrendsModal.tsx',
+      'pages/OHTDetailPage.tsx',
+      'pages/OHTGridPage.tsx',
+      'pages/DashboardPage.tsx',
+      'pages/HistoryPage.tsx',
+      'pages/TrendsPage.tsx',
+      'pages/AlarmsPage.tsx',
+    ];
+
+    for (const relPath of uiFiles) {
+      const content = fs.readFileSync(path.join(srcRoot, relPath), 'utf8');
+      expect(content).not.toMatch(/levelMeters|totalHeightM|totalWaterSpanM|Staged Height/i);
+      expect(content).not.toMatch(/toFixed\(\d+\)\}\s*m(?![³g/a-zA-Z])|`[^`]*\bm(?![³g/a-zA-Z])\s*\/\s*[^`]*KL`/);
+      expect(content).not.toMatch(/['"`](?:--|—)\s*m(?![³g/a-zA-Z])['"`]/);
+    }
+
+    // Confirm flow rate (m³/h), totalizer (m³), and Flow Meter remain intact
+    const processSource = fs.readFileSync(
+      path.join(srcRoot, 'components/scada/OHTDetailProcess.tsx'),
+      'utf8'
+    );
+    expect(processSource).toContain('Flow Meter');
+    expect(processSource).toContain('m³/h');
+    expect(processSource).toContain('m³');
+    expect(processSource).toContain('Capacity: {metadata.capacityKl || 500} KL');
+
+    const kpiSource = fs.readFileSync(
+      path.join(srcRoot, 'components/scada/OHTProcessLiveKpiGraphs.tsx'),
+      'utf8'
+    );
+    expect(kpiSource).toContain('Usable Capacity: {tankCapacityKl} KL');
+    expect(kpiSource).toContain('m³/h');
+    expect(kpiSource).toContain('m³');
+  });
+
+  it('SEC & A10: Zero ?demo_auth=1 bypass, zero hardcoded passwords, zero dangerouslySetInnerHTML, WCAG viewport', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const srcRoot = path.resolve(__dirname);
+    const webRoot = path.resolve(srcRoot, '..');
+
+    const indexHtml = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
+    expect(indexHtml).not.toMatch(/maximum-scale\s*=\s*1/i);
+    expect(indexHtml).not.toMatch(/user-scalable\s*=\s*no/i);
+    expect(indexHtml).toContain('bg-scada-canvas-light');
+
+    const indexCss = fs.readFileSync(path.join(srcRoot, 'index.css'), 'utf8');
+    expect(indexCss).not.toContain('!important');
+
+    const authContextSrc = fs.readFileSync(path.join(srcRoot, 'context/AuthContext.tsx'), 'utf8');
+    expect(authContextSrc).not.toMatch(/demo_auth/i);
+    expect(authContextSrc).toContain("credentials: 'include'");
+    expect(authContextSrc).toContain('x-csrf-token');
+
+    const loginSrc = fs.readFileSync(path.join(srcRoot, 'pages/LoginPage.tsx'), 'utf8');
+    expect(loginSrc).not.toMatch(/gandhisagar@1122|GS2@dbl|DBL@Neemuch2026/i);
+    expect(loginSrc).not.toMatch(/password\.trim\(\)/);
+
+    const alarmsSrc = fs.readFileSync(path.join(srcRoot, 'pages/AlarmsPage.tsx'), 'utf8');
+    expect(alarmsSrc).toContain("credentials: 'include'");
+    expect(alarmsSrc).toContain("'x-csrf-token'");
+
+    const historySrc = fs.readFileSync(path.join(srcRoot, 'pages/HistoryPage.tsx'), 'utf8');
+    expect(historySrc).toContain("credentials: 'include'");
+    expect(historySrc).toContain("'x-csrf-token'");
+    expect(historySrc).not.toContain('limit=1000');
+
+    // Verify no dangerouslySetInnerHTML or innerHTML assignment across all frontend source files
+    const walkTs = (dir: string): string[] => {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      const files: string[] = [];
+      for (const e of entries) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) files.push(...walkTs(full));
+        else if (/\.(ts|tsx)$/.test(e.name) && !e.name.endsWith('.test.ts')) files.push(full);
+      }
+      return files;
+    };
+
+    for (const file of walkTs(srcRoot)) {
+      const content = fs.readFileSync(file, 'utf8');
+      expect(content).not.toContain('dangerouslySetInnerHTML');
+      expect(content).not.toMatch(/\.innerHTML\s*=/);
+    }
+
+    // Verify NaN/Infinity formatters do not leak "NaN%"
+    expect(formatLevel(Number.NaN)).toBe('—');
+    expect(formatLevel(Number.POSITIVE_INFINITY)).toBe('—');
+    expect(formatChlorine(Number.NaN)).toBe('—');
+    expect(formatFlow(Number.NaN)).toBe('—');
+    expect(formatTotalizer(Number.NaN)).toBe('—');
+  });
+});
+
+

@@ -1,0 +1,35 @@
+# ============================================================================
+# LOCAL DEV / TEST HARNESS ONLY — NOT FOR STAGING OR PRODUCTION DEPLOYMENT
+# Ports are bound strictly to loopback (127.0.0.1) to avoid LAN/WAN exposure.
+# ============================================================================
+
+services:
+  # Local test MQTT broker (Mosquitto) for offline and staging integration testing
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: dbl-mosquitto
+    ports:
+      - "127.0.0.1:1883:1883"
+    volumes:
+      - ./docker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    restart: unless-stopped
+
+  # Local PostgreSQL instance mirroring Supabase schema for test automation
+  postgres:
+    image: postgres:15-alpine
+    container_name: dbl-postgres
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dbl_gandhisagar_scada}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      # Override POSTGRES_PASSWORD in local .env; never reuse this default outside local dev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dbl_local_dev_postgres_only}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d/migrations:ro
+      - ./db/seed:/docker-entrypoint-initdb.d/seed:ro
+    restart: unless-stopped
+
+volumes:
+  pgdata:

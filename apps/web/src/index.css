@@ -1,0 +1,183 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-feature-settings: "tnum" 1, "cv05" 1;
+    overflow-x: clip;
+  }
+
+  :focus-visible {
+    outline: 2px solid #0669d4;
+    outline-offset: 2px;
+  }
+
+  .dark :focus-visible {
+    outline-color: #4ca6ff;
+  }
+}
+
+/* Safe Area Inset Utilities for Mobile & Notch Viewports */
+.safe-area-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-area-bottom {
+  padding-bottom: max(0.25rem, env(safe-area-inset-bottom, 0px));
+}
+
+.safe-area-pb-nav {
+  padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Subtle SCADA Grid Background Pattern */
+.scada-grid-bg {
+  background-image: 
+    linear-gradient(to right, rgba(6, 105, 212, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(6, 105, 212, 0.04) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.dark .scada-grid-bg {
+  background-image: 
+    linear-gradient(to right, rgba(52, 197, 218, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(52, 197, 218, 0.04) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Custom Scrollbar for SCADA Control Panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(220, 230, 240, 0.4);
+}
+
+.dark ::-webkit-scrollbar-track {
+  background: rgba(14, 36, 55, 0.6);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(6, 105, 212, 0.3);
+  border-radius: 4px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(76, 166, 255, 0.3);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(6, 105, 212, 0.5);
+}
+
+/* Industrial Pipe Flow Dash Animation */
+@keyframes pipeFlow {
+  from {
+    stroke-dashoffset: 40;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pipe-water-flow {
+  animation: pipeFlow 1.2s linear infinite;
+}
+
+/* Tank Fluid Ripple */
+@keyframes fluidWave {
+  0%, 100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  50% {
+    transform: translateY(-2px) scaleY(1.02);
+  }
+}
+
+.fluid-wave-active {
+  animation: fluidWave 3s ease-in-out infinite;
+}
+
+/* Animated Pipeline Cyan Arrows */
+@keyframes pipelineArrowFlow {
+  0% {
+    transform: translateX(0);
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(80px);
+    opacity: 0.6;
+  }
+}
+
+.pipeline-arrow-flow {
+  animation: pipelineArrowFlow 1.8s linear infinite;
+}
+
+/* Water Cascade Shimmer for Dam */
+@keyframes waterCascade {
+  0% {
+    opacity: 0.85;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(2px);
+  }
+  100% {
+    opacity: 0.85;
+    transform: translateY(0);
+  }
+}
+
+.water-cascade-shimmer {
+  animation: waterCascade 0.9s ease-in-out infinite;
+}
+
+/* Water Splash Wave inside Card */
+@keyframes splashWaveMotion {
+  0%, 100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(-3px) scaleY(1.03);
+  }
+}
+
+.splash-wave-motion {
+  animation: splashWaveMotion 4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .pipe-water-flow,
+  .fluid-wave-active,
+  .pipeline-arrow-flow,
+  .water-cascade-shimmer,
+  .splash-wave-motion,
+  html body .animate-pulse,
+  html body .animate-ping,
+  html body .animate-bounce {
+    animation: none;
+  }
+
+  html body * {
+    transition-duration: 0.01ms;
+  }
+}
+

@@ -1,0 +1,218 @@
+import { describe, it, expect } from 'vitest';
+import {
+  OHT_IDS,
+  CONFIGURED_OHTS,
+  OhtIdSchema,
+  MqttTelemetryPayloadSchema,
+  LogicalMetricsSchema,
+  OhtLiveStateSchema,
+  FleetSummarySchema,
+  HistoryQuerySchema,
+  safeJsonParse,
+  isSafePlainObject,
+  isValidTelemetryTimestamp,
+} from './index.js';
+
+describe('Contracts & Schema Acceptance Verification', () => {
+  it('A06/A04: Exactly 12 configured OHT IDs OHT-01..OHT-12', () => {
+    expect(OHT_IDS).toHaveLength(12);
+    expect(CONFIGURED_OHTS).toHaveLength(12);
+    expect(OHT_IDS[0]).toBe('OHT-01');
+    expect(OHT_IDS[11]).toBe('OHT-12');
+
+    // Confirm OhtIdSchema accepts valid IDs and rejects invalid
+    expect(OhtIdSchema.safeParse('OHT-01').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-12').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-13').success).toBe(false);
+    expect(OhtIdSchema.safeParse('INTAKE-01').success).toBe(false);
+  });
+
+  it('A06: Validates contracts/mqtt-example.json fixture payload', () => {
+    const fixture = {
+      schema_version: 1,
+      device_id: 'OHT-01',
+      boot_id: 'rtu-boot-20261016-01',
+      seq: 15298,
+      ts: '2026-10-16T06:40:12.154Z',
+      metrics: {
+        level_pct: 43.3,
+        chlorine_mg_l: 0.48,
+        flow_m3h: 17.4,
+        totalizer_m3: 27599.2,
+      },
+      quality: {
+        level_pct: 'good',
+        chlorine_mg_l: 'good',
+        flow_m3h: 'good',
+        totalizer_m3: 'good',
+      },
+    };
+
+    const parsed = MqttTelemetryPayloadSchema.safeParse(fixture);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.device_id).toBe('OHT-01');
+      expect(parsed.data.metrics.level_pct).toBe(43.3);
+      expect(parsed.data.metrics.chlorine_mg_l).toBe(0.48);
+      expect(parsed.data.metrics.flow_m3h).toBe(17.4);
+      expect(parsed.data.metrics.totalizer_m3).toBe(27599.2);
+    }
+  });
+
+  it('A08: Distinguishes true 0.0 from null / missing values', () => {
+    // 0.0 is a valid measurement (empty tank, zero flow)
+    const zeroMetrics = {
+      level_pct: 0.0,
+      chlorine_mg_l: 0.0,
+      flow_m3h: 0.0,
+      totalizer_m3: 0.0,
+    };
+    const parsedZero = LogicalMetricsSchema.safeParse(zeroMetrics);
+    expect(parsedZero.success).toBe(true);
+    if (parsedZero.success) {
+      expect(parsedZero.data.level_pct).toBe(0.0);
+      expect(parsedZero.data.level_pct).not.toBeNull();
+    }
+
+    // null represents missing / disconnected sensor
+    const nullMetrics = {
+      level_pct: null,
+      chlorine_mg_l: 0.45,
+      flow_m3h: null,
+      totalizer_m3: 1200.0,
+    };
+    const parsedNull = LogicalMetricsSchema.safeParse(nullMetrics);
+    expect(parsedNull.success).toBe(true);
+    if (parsedNull.success) {
+      expect(parsedNull.data.level_pct).toBeNull();
+      expect(parsedNull.data.chlorine_mg_l).toBe(0.45);
+    }
+  });
+
+  it('A03: Fleet summary rejects invalid denominators', () => {
+    const summary = {
+      totalOhts: 12 as const,
+      onlineCount: 8,
+      validLevelCount: 8,
+      fleetAverageLevelPct: 54.2,
+      validChlorineCount: 7,
+      fleetAverageChlorine: 0.52,
+      totalInstantaneousFlow: 142.8,
+      totalAlarmsCount: 2,
+      unacknowledgedAlarmsCount: 1,
+      highPriorityAlarmsCount: 0,
+      lowPriorityAlarmsCount: 1,
+      timestamp: new Date().toISOString(),
+      isDemoFleet: false,
+    };
+
+    const parsed = FleetSummarySchema.safeParse(summary);
+    expect(parsed.success).toBe(true);
+
+    // If 0 valid tanks, average must be null
+    const zeroValidSummary = {
+      ...summary,
+      validLevelCount: 0,
+      fleetAverageLevelPct: null,
+    };
+    expect(FleetSummarySchema.safeParse(zeroValidSummary).success).toBe(true);
+  });
+
+  it('SEC: Rejects prototype-pollution JSON keys via safeJsonParse & isSafePlainObject', () => {
+    expect(() => safeJsonParse('{"__proto__":{"polluted":true}}')).toThrow(/prototype pollution/i);
+    expect(() => safeJsonParse('{"constructor":{"prototype":{"admin":true}}}')).toThrow(
+      /prototype pollution/i
+    );
+    expect(() => safeJsonParse('{"nested":{"prototype":{"x":1}}}')).toThrow(/prototype pollution/i);
+    expect(isSafePlainObject({ device_id: 'OHT-01' })).toBe(true);
+    expect(isSafePlainObject(['OHT-01'])).toBe(false);
+    expect(isSafePlainObject(null)).toBe(false);
+
+    const parsed = safeJsonParse('{"device_id":"OHT-01","seq":1}') as Record<string, unknown>;
+    expect(parsed.device_id).toBe('OHT-01');
+  });
+
+  it('SEC: Rejects NaN, Infinity, out-of-range metrics, and invalid telemetry timestamps', () => {
+    expect(
+      LogicalMetricsSchema.safeParse({
+        level_pct: Number.NaN,
+        chlorine_mg_l: 0.4,
+      }).success
+    ).toBe(false);
+    expect(
+      LogicalMetricsSchema.safeParse({
+        level_pct: Number.POSITIVE_INFINITY,
+      }).success
+    ).toBe(false);
+    expect(
+      LogicalMetricsSchema.safeParse({
+        level_pct: 105,
+      }).success
+    ).toBe(false);
+    expect(
+      LogicalMetricsSchema.safeParse({
+        chlorine_mg_l: -0.1,
+      }).success
+    ).toBe(false);
+    expect(
+      LogicalMetricsSchema.safeParse({
+        chlorine_mg_l: 25,
+      }).success
+    ).toBe(false);
+
+    const nowMs = Date.UTC(2026, 9, 16, 12, 0, 0);
+    expect(isValidTelemetryTimestamp('2026-10-16T12:00:00.000Z', nowMs)).toBe(true);
+    expect(isValidTelemetryTimestamp('2026-10-16T12:06:00.000Z', nowMs)).toBe(false); // > 5 min future
+    expect(isValidTelemetryTimestamp('2019-12-31T23:59:59.000Z', nowMs)).toBe(false); // pre-2020
+    expect(isValidTelemetryTimestamp('not-a-timestamp', nowMs)).toBe(false);
+
+    expect(
+      OhtLiveStateSchema.safeParse({
+        ohtId: 'OHT-01',
+        status: 'LIVE',
+        metrics: {
+          level_pct: 50,
+          chlorine_mg_l: 0.5,
+          flow_m3h: 12,
+          totalizer_m3: 1000,
+        },
+        quality: {
+          level_pct: 'good',
+          chlorine_mg_l: 'good',
+          flow_m3h: 'good',
+          totalizer_m3: 'good',
+        },
+        sampledAt: '2026-10-16T12:00:00.000Z',
+        receivedAt: '2026-10-16T12:00:01.000Z',
+        ageSeconds: 1,
+        seq: 1,
+        bootId: 'b1',
+        isDemo: false,
+        activeAlarmsCount: 0,
+      }).success
+    ).toBe(true);
+  });
+
+  it('SEC: Enforces HistoryQuerySchema limits, bounds, and composite cursor format', () => {
+    expect(HistoryQuerySchema.safeParse({ preset: 'today', limit: 500 }).success).toBe(true);
+    expect(HistoryQuerySchema.safeParse({ preset: 'today', limit: 501 }).success).toBe(false);
+    expect(
+      HistoryQuerySchema.safeParse({
+        preset: 'today',
+        cursor: '2026-10-16T12:00:00.000Z|OHT-01',
+      }).success
+    ).toBe(true);
+    expect(
+      HistoryQuerySchema.safeParse({
+        preset: 'today',
+        cursor: 'invalid-cursor-payload',
+      }).success
+    ).toBe(false);
+    expect(
+      HistoryQuerySchema.safeParse({
+        preset: 'today',
+        cursor: '2026-10-16T12:00:00.000Z|OHT-99',
+      }).success
+    ).toBe(false);
+  });
+});

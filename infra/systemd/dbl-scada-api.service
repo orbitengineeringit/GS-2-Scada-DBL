@@ -1,0 +1,30 @@
+[Unit]
+Description=DBL Gandhisagar 12-OHT WebSCADA API Gateway
+After=network-online.target docker.service mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=scada
+Group=scada
+WorkingDirectory=/opt/dbl-scada/apps/api
+EnvironmentFile=/etc/dbl-scada/api.env
+ExecStart=/usr/bin/node /opt/dbl-scada/apps/api/dist/index.js
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dbl-scada-api
+
+# Process & filesystem hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/dbl-scada/exports
+CapabilityBoundingSet=
+LockPersonality=true
+RestrictRealtime=true
+
+[Install]
+WantedBy=multi-user.target

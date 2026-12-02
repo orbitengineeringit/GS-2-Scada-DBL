@@ -1,0 +1,23 @@
+{
+  "name": "dbl-gandhisagar-webscada-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "lint": "pnpm -r run lint",
+    "dev": "concurrently -n \"API,WEB\" -c \"blue,green\" \"pnpm --filter @dbl-scada/api dev\" \"pnpm --filter @dbl-scada/web dev\"",
+    "dev:api": "pnpm --filter @dbl-scada/api dev",
+    "dev:web": "pnpm --filter @dbl-scada/web dev",
+    "simulator": "pnpm --filter @dbl-scada/api simulator",
+    "mqtt:publish": "node scripts/publish_oht_telemetry.cjs",
+    "mqtt:publish:once": "node scripts/publish_oht_telemetry.cjs --once",
+    "mqtt:listen": "node scripts/mqtt_listener.cjs"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "typescript": "^5.4.5",
+    "vitest": "^1.6.1"
+  }
+}

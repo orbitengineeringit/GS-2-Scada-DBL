@@ -1,0 +1,533 @@
+import fs from 'fs';
+import mqtt, { type MqttClient } from 'mqtt';
+import {
+  MqttTelemetryPayloadSchema,
+  OhtIdSchema,
+  isSafePlainObject,
+  isValidTelemetryTimestamp,
+  safeJsonParse,
+  type OhtId,
+  type SensorQuality,
+} from '@dbl-scada/contracts';
+import { env } from '../config/env.js';
+import { liveTelemetryStore } from '../telemetry/liveStore.js';
+import { wsManager } from '../live/wsServer.js';
+import { alarmEngine } from '../alarms/alarmEngine.js';
+import { scadaDb, type MinuteRecord } from '../storage/db.js';
+
+interface DeviceTracker {
+  bootId: string;
+  lastSeq: number;
+  lastSampledAt: string;
+}
+
+interface MetricAccumulator {
+  sum: number;
+  count: number;
+  min: number;
+  max: number;
+}
+
+interface MinuteBatch {
+  bucketMs: number;
+  level: MetricAccumulator | null;
+  chlorine: MetricAccumulator | null;
+  flow: MetricAccumulator | null;
+  temperature: MetricAccumulator | null;
+  lastTotalizer: number | null;
+  quality: string;
+}
+
+const MAX_MQTT_PAYLOAD_BYTES = 16 * 1024;
+const MAX_RDATA_ITEMS = 64;
+const MINUTE_BATCH_TTL_MS = 5 * 60 * 1000;
+const MAX_MINUTE_BATCHES = 240;
+
+function updateAccumulator(acc: MetricAccumulator | null, value: number): MetricAccumulator {
+  if (!acc) {
+    return { sum: value, count: 1, min: value, max: value };
+  }
+  return {
+    sum: acc.sum + value,
+    count: acc.count + 1,
+    min: Math.min(acc.min, value),
+    max: Math.max(acc.max, value),
+  };
+}
+
+export const DEFAULT_OHT01_FULL_OFFSET_METERS = env.OHT01_LT_FULL_OFFSET_METERS;
+export const DEFAULT_OHT01_TANK_HEIGHT_METERS = env.OHT01_LT_TANK_HEIGHT_METERS;
+export const DEFAULT_OHT01_EMPTY_OFFSET_METERS =
+  DEFAULT_OHT01_FULL_OFFSET_METERS + DEFAULT_OHT01_TANK_HEIGHT_METERS;
+
+/**
+ * Convert an inverted ultrasonic/radar LT_level air-gap reading (meters from sensor down to water surface)
+ * to tank fill percentage (0..100%), rounded to 2 decimals.
+ *
+ * OHT-01 (OHT N 25 Hanspur) calibration:
+ * - fullOffsetMeters = 2.027 m (100% full; readings <= 2.027 m clamp to 100%)
+ * - tankHeightMeters = 4.5 m (usable water depth / stagedHeightMeters)
+ * - emptyOffsetMeters = 2.027 + 4.5 = 6.527 m (0% empty; readings >= 6.527 m clamp to 0%)
+ * - level_pct = clamp(0, 100, ((emptyOffsetMeters - ltMeters) / tankHeightMeters) * 100)
+ */
+export function convertMetersToLevelPct(
+  ltMeters: number,
+  fullOffsetMeters = env.OHT01_LT_FULL_OFFSET_METERS,
+  tankHeightMeters = env.OHT01_LT_TANK_HEIGHT_METERS,
+): number {
+  if (
+    !Number.isFinite(ltMeters) ||
+    !Number.isFinite(fullOffsetMeters) ||
+    !Number.isFinite(tankHeightMeters) ||
+    tankHeightMeters <= 0
+  ) {
+    throw new RangeError('Invalid LT calibration parameters or non-finite ltMeters reading');
+  }
+  const emptyOffsetMeters = fullOffsetMeters + tankHeightMeters;
+  const pct = ((emptyOffsetMeters - ltMeters) / tankHeightMeters) * 100;
+  return parseFloat(Math.max(0, Math.min(100, pct)).toFixed(2));
+}
+
+class MqttGateway {
+  private client: MqttClient | null = null;
+  private deviceTrackers = new Map<string, DeviceTracker>();
+  private minuteBatches = new Map<string, MinuteBatch>();
+
+  start(): void {
+    const clientId = `${env.MQTT_CLIENT_ID}-${Math.random().toString(16).slice(2, 8)}`;
+
+    // Connect to prototype / configured broker
+    this.client = mqtt.connect(env.MQTT_BROKER_URL, {
+      clientId,
+      reconnectPeriod: env.MQTT_RECONNECT_PERIOD_MS,
+      connectTimeout: 10000,
+      clean: true,
+      username: env.MQTT_USERNAME || undefined,
+      password: env.MQTT_PASSWORD || undefined,
+      ca: env.MQTT_CA_FILE ? fs.readFileSync(env.MQTT_CA_FILE) : undefined,
+      rejectUnauthorized: env.MQTT_BROKER_URL.startsWith('mqtts://') || env.MQTT_BROKER_URL.startsWith('wss://'),
+    });
+
+    this.client.on('connect', () => {
+      wsManager.isBrokerConnected = true;
+      const topics = [env.MQTT_OHT01_TOPIC, `${env.MQTT_TOPIC_PREFIX}/+/telemetry`];
+      if (env.ENABLE_DEMO_SIMULATOR) {
+        topics.push(`${env.MQTT_TOPIC_PREFIX}/demo/+/telemetry`);
+      }
+
+      this.client?.subscribe(topics, { qos: 0 }, (err) => {
+        if (err) {
+          console.error('[MQTT] Subscription error:', err);
+        } else {
+          console.log(`[MQTT] Subscribed to live topics: ${topics.join(', ')}`);
+        }
+      });
+    });
+
+    this.client.on('close', () => {
+      wsManager.isBrokerConnected = false;
+    });
+
+    this.client.on('error', (err) => {
+      console.warn('[MQTT] Broker connection warning:', err.message);
+      wsManager.isBrokerConnected = false;
+    });
+
+    this.client.on('message', (topic, payload) => {
+      this.handleMessage(topic, payload);
+    });
+  }
+
+  private resolveTopicTarget(topic: string): {
+    allowed: boolean;
+    expectedOhtId: OhtId | null;
+    isDemo: boolean;
+  } {
+    if (topic === env.MQTT_OHT01_TOPIC) {
+      return { allowed: true, expectedOhtId: 'OHT-01', isDemo: false };
+    }
+
+    const prefixWithSlash = `${env.MQTT_TOPIC_PREFIX}/`;
+    if (!topic.startsWith(prefixWithSlash)) {
+      return { allowed: false, expectedOhtId: null, isDemo: false };
+    }
+
+    const segments = topic.slice(prefixWithSlash.length).split('/');
+    if (segments.length === 2 && segments[1] === 'telemetry') {
+      const parsedId = OhtIdSchema.safeParse(segments[0]);
+      if (!parsedId.success) {
+        return { allowed: false, expectedOhtId: null, isDemo: false };
+      }
+      return { allowed: true, expectedOhtId: parsedId.data, isDemo: false };
+    }
+
+    if (segments.length === 3 && segments[0] === 'demo' && segments[2] === 'telemetry') {
+      if (!env.ENABLE_DEMO_SIMULATOR) {
+        return { allowed: false, expectedOhtId: null, isDemo: true };
+      }
+      const parsedId = OhtIdSchema.safeParse(segments[1]);
+      if (!parsedId.success) {
+        return { allowed: false, expectedOhtId: null, isDemo: true };
+      }
+      return { allowed: true, expectedOhtId: parsedId.data, isDemo: true };
+    }
+
+    return { allowed: false, expectedOhtId: null, isDemo: false };
+  }
+
+  public normalizeTopicPayload(topic: string, rawObj: Record<string, any>): Record<string, any> {
+    if (!isSafePlainObject(rawObj)) return {};
+
+    const topicTarget = this.resolveTopicTarget(topic);
+    const hasRData =
+      isSafePlainObject(rawObj.params) && Array.isArray(rawObj.params.r_data);
+
+    if (topic !== env.MQTT_OHT01_TOPIC && !hasRData) return rawObj;
+
+    const toNum = (v: unknown): number | null | undefined => {
+      if (v === null || v === undefined || typeof v === 'boolean' || typeof v === 'object') {
+        return undefined;
+      }
+      if (typeof v === 'string' && v.trim() === '') return undefined;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : undefined;
+    };
+
+    const defaultDeviceId: OhtId = topicTarget.expectedOhtId ?? 'OHT-01';
+    const trackerLookupKey = `${topicTarget.isDemo ? 'demo' : 'live'}:${defaultDeviceId}`;
+    const prevSeq =
+      this.deviceTrackers.get(trackerLookupKey)?.lastSeq ??
+      this.deviceTrackers.get(defaultDeviceId)?.lastSeq ??
+      0;
+
+    // Handle RTU format: {"params":{"dir":"up","id":"...","r_data":[{"name":"LT_leveL","value":"2.077","err":"0"}, ...]}}
+    if (hasRData && isSafePlainObject(rawObj.params)) {
+      const rDataList = (rawObj.params.r_data as unknown[]).slice(0, MAX_RDATA_ITEMS);
+      const metrics: Record<string, number | null> = {};
+      const quality: Record<string, SensorQuality> = {
+        level_pct: 'missing',
+        chlorine_mg_l: 'missing',
+        flow_m3h: 'missing',
+        totalizer_m3: 'missing',
+        temperature_c: 'missing',
+      };
+
+      for (const item of rDataList) {
+        if (!isSafePlainObject(item) || typeof item.name !== 'string') continue;
+        const key = item.name.trim().toLowerCase();
+        const hasErrFlag =
+          item.err !== undefined &&
+          item.err !== null &&
+          ((typeof item.err === 'string' ||
+            typeof item.err === 'number' ||
+            typeof item.err === 'boolean')
+            ? String(item.err).trim() !== '0'
+            : true);
+
+        const val = hasErrFlag ? null : (toNum(item.value) ?? null);
+        const q: SensorQuality = hasErrFlag ? 'bad' : val !== null ? 'good' : 'missing';
+
+        if (key === 'lt_level' || key === 'level') {
+          if (val === null) {
+            metrics.level_pct = null;
+            quality.level_pct = q;
+          } else if (val < -2 || val > 50) {
+            metrics.level_pct = null;
+            quality.level_pct = 'bad';
+          } else {
+            try {
+              metrics.level_pct = convertMetersToLevelPct(val);
+              quality.level_pct = q;
+            } catch {
+              metrics.level_pct = null;
+              quality.level_pct = 'bad';
+            }
+          }
+        } else if (key === 'level_pct') {
+          metrics.level_pct = val !== null ? parseFloat(val.toFixed(2)) : null;
+          quality.level_pct = q;
+        } else if (key === 'flow_rate' || key === 'flow' || key === 'flow_m3h') {
+          metrics.flow_m3h = val;
+          quality.flow_m3h = q;
+        } else if (key === 'totalizer' || key === 'totalizer_m3') {
+          metrics.totalizer_m3 = val;
+          quality.totalizer_m3 = q;
+        } else if (key === 'chlorine' || key === 'chlorine_mg_l') {
+          metrics.chlorine_mg_l = val;
+          quality.chlorine_mg_l = q;
+        } else if (key === 'temperature' || key === 'temptrature' || key === 'temp' || key === 'temperature_c') {
+          metrics.temperature_c = val;
+          quality.temperature_c = q;
+        }
+      }
+
+      const explicitDeviceId =
+        typeof rawObj.device_id === 'string' ? rawObj.device_id : defaultDeviceId;
+
+      return {
+        schema_version: 1,
+        device_id: explicitDeviceId,
+        boot_id:
+          typeof rawObj.params.id === 'string' && rawObj.params.id.trim().length > 0
+            ? rawObj.params.id.slice(0, 128)
+            : 'rtu-hanspur',
+        seq: prevSeq + 1,
+        ts: new Date().toISOString(),
+        metrics,
+        quality,
+      };
+    }
+
+    const m = isSafePlainObject(rawObj.metrics) ? rawObj.metrics : rawObj;
+    const rawLevelPct = toNum(m.level_pct ?? m.water_level ?? m.lvl);
+    const rawLtMeters = toNum(m.lt_level ?? m.LT_level ?? m.LT_leveL);
+    const rawLevelFallback = toNum(m.level);
+
+    let normalizedLevelPct: number | undefined;
+    if (rawLevelPct !== undefined && rawLevelPct !== null) {
+      normalizedLevelPct = parseFloat(rawLevelPct.toFixed(2));
+    } else if (rawLtMeters !== undefined && rawLtMeters !== null && rawLtMeters >= -2 && rawLtMeters <= 50) {
+      try {
+        normalizedLevelPct = convertMetersToLevelPct(rawLtMeters);
+      } catch {
+        normalizedLevelPct = undefined;
+      }
+    } else if (rawLevelFallback !== undefined && rawLevelFallback !== null) {
+      normalizedLevelPct = parseFloat(rawLevelFallback.toFixed(2));
+    }
+
+    const resolvedTs =
+      rawObj.ts !== undefined
+        ? typeof rawObj.ts === 'string' && !Number.isNaN(Date.parse(rawObj.ts))
+          ? new Date(rawObj.ts).toISOString()
+          : rawObj.ts
+        : new Date().toISOString();
+
+    return {
+      schema_version: rawObj.schema_version !== undefined ? rawObj.schema_version : 1,
+      device_id: typeof rawObj.device_id === 'string' ? rawObj.device_id : defaultDeviceId,
+      boot_id:
+        typeof rawObj.boot_id === 'string' && rawObj.boot_id.trim().length > 0
+          ? rawObj.boot_id.slice(0, 128)
+          : 'rtu-hanspur',
+      seq: rawObj.seq !== undefined ? rawObj.seq : prevSeq + 1,
+      ts: resolvedTs,
+      metrics: {
+        level_pct: normalizedLevelPct,
+        chlorine_mg_l: toNum(m.chlorine_mg_l ?? m.chlorine ?? m.cl2 ?? m.cl),
+        flow_m3h: toNum(m.flow_m3h ?? m.flow ?? m.flow_rate),
+        totalizer_m3: toNum(m.totalizer_m3 ?? m.totalizer ?? m.total_flow ?? m.tot),
+        temperature_c: toNum(m.temperature_c ?? m.temperature ?? m.temp),
+      },
+      quality: rawObj.quality,
+    };
+  }
+
+  handleMessage(topic: string, payload: Buffer): void {
+    try {
+      const topicTarget = this.resolveTopicTarget(topic);
+      if (!topicTarget.allowed) {
+        return;
+      }
+      const isDemo = topicTarget.isDemo;
+
+      // 1. Check payload size <= 16KB (PRD §5.3)
+      if (!Buffer.isBuffer(payload) || payload.length > MAX_MQTT_PAYLOAD_BYTES) {
+        console.warn(`[MQTT] Dropped oversized payload on ${topic}: ${payload?.length ?? 0} bytes`);
+        return;
+      }
+
+      // 2. Parse JSON safely (rejects prototype pollution keys)
+      const jsonStr = payload.toString('utf8');
+      const rawObj = safeJsonParse(jsonStr);
+      if (!isSafePlainObject(rawObj)) {
+        console.warn(`[MQTT] Dropped non-object telemetry payload on ${topic}`);
+        return;
+      }
+
+      const candidate = this.normalizeTopicPayload(topic, rawObj);
+
+      // 3. Validate against Zod contract
+      const result = MqttTelemetryPayloadSchema.safeParse(candidate);
+      if (!result.success) {
+        console.warn(`[MQTT] Invalid telemetry schema on ${topic}:`, result.error.format());
+        return;
+      }
+
+      const data = result.data;
+
+      // 4. Verify topic-device match
+      if (topicTarget.expectedOhtId && data.device_id !== topicTarget.expectedOhtId) {
+        console.warn(
+          `[MQTT] Dropping topic-device mismatch: topic=${topic} expected=${topicTarget.expectedOhtId} payload=${data.device_id}`
+        );
+        return;
+      }
+
+      // 5. Reject absurd future or invalid epoch timestamps (>5 min skew)
+      const nowMs = Date.now();
+      if (!isValidTelemetryTimestamp(data.ts, nowMs)) {
+        console.warn(`[MQTT] Dropping out-of-window timestamp (${data.ts}) on ${topic}`);
+        return;
+      }
+
+      const receivedAt = new Date(nowMs).toISOString();
+
+      // 6. Sequence and deduplication tracking
+      const trackerKey = `${isDemo ? 'demo' : 'live'}:${data.device_id}`;
+      const tracker = this.deviceTrackers.get(trackerKey);
+
+      if (tracker && tracker.bootId === data.boot_id) {
+        if (data.seq <= tracker.lastSeq) {
+          // Out of order or duplicate QoS delivery (PRD §5.2)
+          console.warn(
+            `[MQTT] Dropping duplicate/out-of-order seq ${data.seq} <= ${tracker.lastSeq} on ${data.device_id}`
+          );
+          return;
+        }
+      }
+
+      this.deviceTrackers.set(trackerKey, {
+        bootId: data.boot_id,
+        lastSeq: data.seq,
+        lastSampledAt: data.ts,
+      });
+
+      // 7. Update in-memory live state IMMEDIATELY (no DB wait)
+      const updatedState = liveTelemetryStore.updateTelemetry(
+        data.device_id,
+        data.metrics,
+        data.quality,
+        data.ts,
+        receivedAt,
+        data.seq,
+        data.boot_id,
+        isDemo
+      );
+
+      // 8. Evaluate alarm rules
+      const newAlarms = alarmEngine.evaluateMetrics(data.device_id, data.metrics);
+      for (const alarm of newAlarms) {
+        wsManager.broadcastAlarm(alarm);
+      }
+
+      // 9. Instant WebSocket fan-out delta
+      const fleetSummary = liveTelemetryStore.getFleetSummary(isDemo);
+      wsManager.broadcastDelta(updatedState, fleetSummary);
+
+      // 10. Buffer aggregate for 1-minute historical bucket (skip demo writes in production)
+      if (!isDemo || env.NODE_ENV !== 'production') {
+        this.bufferMinuteSample(data.device_id, data.metrics, data.quality, data.ts);
+      }
+    } catch (err) {
+      console.error(`[MQTT] Failed to process message on ${topic}:`, (err as Error).message);
+    }
+  }
+
+  private pruneMinuteBatches(nowMs: number): void {
+    for (const [k, batch] of this.minuteBatches.entries()) {
+      if (nowMs - batch.bucketMs > MINUTE_BATCH_TTL_MS) {
+        this.minuteBatches.delete(k);
+      }
+    }
+    while (this.minuteBatches.size >= MAX_MINUTE_BATCHES) {
+      const oldestKey = this.minuteBatches.keys().next().value;
+      if (!oldestKey) break;
+      this.minuteBatches.delete(oldestKey);
+    }
+  }
+
+  private bufferMinuteSample(
+    ohtId: OhtId,
+    metrics: {
+      level_pct?: number | null;
+      chlorine_mg_l?: number | null;
+      flow_m3h?: number | null;
+      totalizer_m3?: number | null;
+      temperature_c?: number | null;
+    },
+    _quality: Record<string, SensorQuality>,
+    ts: string
+  ): void {
+    // Round to minute bucket boundary in UTC
+    const d = new Date(ts);
+    d.setUTCSeconds(0, 0);
+    const bucketMs = d.getTime();
+    const bucketAt = d.toISOString();
+    const key = `${ohtId}-${bucketAt}`;
+
+    this.pruneMinuteBatches(Date.now());
+
+    let batch = this.minuteBatches.get(key);
+    if (!batch) {
+      batch = {
+        bucketMs,
+        level: null,
+        chlorine: null,
+        flow: null,
+        temperature: null,
+        lastTotalizer: null,
+        quality: 'good',
+      };
+      this.minuteBatches.set(key, batch);
+    }
+
+    if (typeof metrics.level_pct === 'number' && Number.isFinite(metrics.level_pct)) {
+      batch.level = updateAccumulator(batch.level, metrics.level_pct);
+    }
+    if (typeof metrics.chlorine_mg_l === 'number' && Number.isFinite(metrics.chlorine_mg_l)) {
+      batch.chlorine = updateAccumulator(batch.chlorine, metrics.chlorine_mg_l);
+    }
+    if (typeof metrics.flow_m3h === 'number' && Number.isFinite(metrics.flow_m3h)) {
+      batch.flow = updateAccumulator(batch.flow, metrics.flow_m3h);
+    }
+    if (typeof metrics.temperature_c === 'number' && Number.isFinite(metrics.temperature_c)) {
+      batch.temperature = updateAccumulator(batch.temperature, metrics.temperature_c);
+    }
+    if (typeof metrics.totalizer_m3 === 'number' && Number.isFinite(metrics.totalizer_m3)) {
+      batch.lastTotalizer = metrics.totalizer_m3;
+    }
+
+    const levelAvg = batch.level ? parseFloat((batch.level.sum / batch.level.count).toFixed(1)) : null;
+    const chlorineAvg = batch.chlorine
+      ? parseFloat((batch.chlorine.sum / batch.chlorine.count).toFixed(3))
+      : null;
+    const flowAvg = batch.flow ? parseFloat((batch.flow.sum / batch.flow.count).toFixed(1)) : null;
+    const tempAvg = batch.temperature
+      ? parseFloat((batch.temperature.sum / batch.temperature.count).toFixed(2))
+      : null;
+
+    const record: MinuteRecord = {
+      oht_id: ohtId,
+      bucket_at: bucketAt,
+      level_pct_avg: levelAvg,
+      level_pct_min: batch.level ? batch.level.min : null,
+      level_pct_max: batch.level ? batch.level.max : null,
+      chlorine_mg_l_avg: chlorineAvg,
+      chlorine_mg_l_min: batch.chlorine ? batch.chlorine.min : null,
+      chlorine_mg_l_max: batch.chlorine ? batch.chlorine.max : null,
+      flow_m3h_avg: flowAvg,
+      flow_m3h_min: batch.flow ? batch.flow.min : null,
+      flow_m3h_max: batch.flow ? batch.flow.max : null,
+      last_totalizer_m3: batch.lastTotalizer,
+      temperature_c_avg: tempAvg,
+      sample_count: batch.level?.count ?? 0,
+      quality_coverage: 'good',
+      created_at: new Date().toISOString(),
+    };
+
+    scadaDb.saveMinuteRecord(record).catch((err) => {
+      console.warn('[Storage] Asynchronous minute persistence warning:', err);
+    });
+  }
+
+  stop(): void {
+    this.minuteBatches.clear();
+    if (this.client) {
+      this.client.end(true);
+      this.client = null;
+    }
+  }
+}
+
+export const mqttGateway = new MqttGateway();

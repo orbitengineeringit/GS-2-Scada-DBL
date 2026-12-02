@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "device_id": "OHT-01",
+  "boot_id": "rtu-boot-20261016-01",
+  "seq": 15298,
+  "ts": "2026-10-16T06:40:12.154Z",
+  "metrics": {
+    "level_pct": 43.3,
+    "chlorine_mg_l": 0.48,
+    "flow_m3h": 17.4,
+    "totalizer_m3": 27599.2
+  },
+  "quality": {
+    "level_pct": "good",
+    "chlorine_mg_l": "good",
+    "flow_m3h": "good",
+    "totalizer_m3": "good"
+  }
+}
