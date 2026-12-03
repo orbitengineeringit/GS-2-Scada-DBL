@@ -95,7 +95,7 @@ export const LoginPage: React.FC = () => {
           id="login-card"
           className="w-full max-w-[336px] sm:max-w-[356px] rounded-[24px] sm:rounded-[28px] shadow-[0_20px_50px_rgba(0,0,0,0.28)] border border-white dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md text-center overflow-hidden flex flex-col justify-between transition-colors duration-200"
         >
-          <div className="px-5 pt-4 pb-2 flex flex-col items-center">
+          <div className="px-5 pt-4 pb-4 flex flex-col items-center">
             {/* Centered DBL Swirl Logo & Company Title */}
             <div className="flex flex-col items-center justify-center">
               <img
@@ -222,22 +222,6 @@ export const LoginPage: React.FC = () => {
                 </span>
               </button>
             </form>
-
-            {/* Security Notice */}
-            <div className="flex items-center justify-center gap-2 mt-3 mb-1 text-left">
-              <svg className="w-4 h-4 flex-shrink-0 drop-shadow-xs" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M12 2L3 6v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V6l-9-4z" fill="#0062ff" />
-                <path d="M9 12.5l2 2 4.5-4.5" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <div>
-                <p className="text-[10px] font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                  Authorized personnel only (Read-Only SCADA)
-                </p>
-                <p className="text-[8.5px] font-medium text-slate-500 dark:text-slate-400 leading-tight">
-                  Shared control-room session · Activities logged and monitored
-                </p>
-              </div>
-            </div>
           </div>
 
           {/* Crystal Blue Water Wave Ribbon at Bottom */}

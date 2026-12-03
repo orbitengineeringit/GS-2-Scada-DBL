@@ -12,13 +12,6 @@ export const AppFooter: React.FC = () => {
             District Neemuch, Madhya Pradesh · 12 Overhead Tanks (OHT) Water SCADA
           </p>
         </div>
-
-        <div className="flex flex-col items-center sm:items-end text-center sm:text-right text-[11px] text-slate-500 dark:text-slate-400">
-          <span>Read-Only Supervisory Monitoring System</span>
-          <span className="text-[10.5px] text-amber-700 dark:text-amber-400 mt-0.5 font-medium">
-            Prototype Environment: HiveMQ 1883 · Private TLS Broker Required for Production
-          </span>
-        </div>
       </div>
     </footer>
   );
