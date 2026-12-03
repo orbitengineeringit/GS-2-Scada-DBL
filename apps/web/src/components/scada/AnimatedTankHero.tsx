@@ -80,7 +80,7 @@ export const AnimatedTankHero: React.FC<AnimatedTankHeroProps> = ({
               <div className="text-base sm:text-xl font-bold font-mono tabular-nums text-scada-navy dark:text-white">
                 {summary.onlineCount} / {summary.totalOhts}
               </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Active Telemetry</div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Active Stations</div>
             </div>
 
             <div className="p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 min-w-0">

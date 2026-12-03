@@ -871,7 +871,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
                   fill="#94a3b8"
                   className="text-[10px] font-sans"
                 >
-                  {isOffline ? 'Offline — no live telemetry' : 'No recorded trend samples'}
+                  {isOffline ? 'Offline — no live data' : 'No recorded trend samples'}
                 </text>
               ) : (
                 <>
@@ -1033,7 +1033,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
                   fill="#94a3b8"
                   className="text-[10px] font-sans"
                 >
-                  {isOffline ? 'Offline — no live telemetry' : 'No recorded flow samples'}
+                  {isOffline ? 'Offline — no live data' : 'No recorded flow samples'}
                 </text>
               ) : (
                 <>
@@ -1208,7 +1208,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
                   fill="#94a3b8"
                   className="text-[10px] font-sans"
                 >
-                  {isOffline ? 'Offline — no live telemetry' : 'No recorded chlorine samples'}
+                  {isOffline ? 'Offline — no live data' : 'No recorded chlorine samples'}
                 </text>
               ) : (
                 <>

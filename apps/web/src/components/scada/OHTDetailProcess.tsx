@@ -441,7 +441,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
 
   const formattedDate = state.sampledAt
     ? formatIstDateTime(new Date(state.sampledAt).toISOString())
-    : 'Waiting for live telemetry';
+    : 'Waiting for live data';
 
   // Sight tube geometry & calibrated 0%-100% scale math
   const tubeX = 591;
@@ -1470,7 +1470,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-slate-50/90 dark:bg-slate-900/95 border-t border-slate-200/80 dark:border-slate-800">
           <p className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-400">
             {zoom > 1
-              ? 'Drag or pinch to pan zoomed mimic · Read-only telemetry'
+              ? 'Drag or pinch to pan zoomed mimic · Read-only view'
               : 'Read-only P&ID mimic · Pinch or use controls to zoom'}
           </p>
 

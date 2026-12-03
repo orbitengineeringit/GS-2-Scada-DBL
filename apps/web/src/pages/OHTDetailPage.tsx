@@ -322,7 +322,7 @@ export const OHTDetailPage: React.FC = () => {
             const fallbackName =
               typeof currentJob.filename === 'string' && currentJob.filename.length > 0
                 ? currentJob.filename
-                : `${validOhtId}-telemetry.${exportFormat}`;
+                : `${validOhtId}-history.${exportFormat}`;
             const downloaded = await downloadExportFile(currentJob.downloadUrl, fallbackName);
             setExportLoading(false);
             setExportJobProgress(null);
@@ -515,7 +515,7 @@ export const OHTDetailPage: React.FC = () => {
       {/* 3. ROW 3: View Tabs (Process | Trends | Historical Records) */}
       <div
         role="tablist"
-        aria-label="Tank telemetry views"
+        aria-label="Tank data views"
         className="grid grid-cols-3 sm:inline-flex items-center gap-1.5 sm:gap-2.5 mb-4 w-full sm:w-auto"
       >
         <button
@@ -583,7 +583,7 @@ export const OHTDetailPage: React.FC = () => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
               <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                Detailed Telemetry Analytics: {tankDisplayName}
+                Detailed Analytics: {tankDisplayName}
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 Live sensor curves and rate of change for {metadata.siteLabel}
@@ -1222,7 +1222,7 @@ export const OHTDetailPage: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <h3 id="export-modal-title" className="text-base font-bold text-slate-900 dark:text-white">
-                    Export Telemetry Log: {validOhtId}
+                    Export Log: {validOhtId}
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
                     Formatted spreadsheet generation for DBL Gandhisagar Package

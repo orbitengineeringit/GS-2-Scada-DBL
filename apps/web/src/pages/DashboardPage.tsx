@@ -284,7 +284,7 @@ export const DashboardPage: React.FC = () => {
       }
     : summary.onlineCount > 0
     ? {
-        label: 'LIVE TELEMETRY',
+        label: 'LIVE',
         pillClass:
           'bg-[#ecfdf5] dark:bg-emerald-950/50 text-[#059669] dark:text-emerald-400 border-[#a7f3d0] dark:border-emerald-800',
         dotClass: 'bg-emerald-500 animate-pulse',
@@ -383,7 +383,7 @@ export const DashboardPage: React.FC = () => {
                   12 OHTs · 36 Sensors
                 </div>
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  48 Logical Telemetry Metrics
+                  48 Logical Metrics
                 </div>
               </div>
             </div>
@@ -406,7 +406,7 @@ export const DashboardPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Card 4: TELEMETRY STATUS */}
+            {/* Card 4: LIVE STATUS */}
             <div className="bg-white dark:bg-slate-800/90 border border-slate-100 dark:border-slate-700/80 rounded-2xl p-3 shadow-sm hover:shadow-md transition-shadow flex items-center gap-2.5 min-w-0">
               <div className="w-10 h-10 rounded-2xl bg-[#f0fdf4] dark:bg-emerald-950/60 text-[#16a34a] dark:text-emerald-400 flex items-center justify-center shrink-0">
                 <Radio className="w-4 h-4" />
@@ -414,7 +414,7 @@ export const DashboardPage: React.FC = () => {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                    TELEMETRY STATUS
+                    LIVE STATUS
                   </span>
                   <span
                     className={`w-1.5 h-1.5 rounded-full shrink-0 ${

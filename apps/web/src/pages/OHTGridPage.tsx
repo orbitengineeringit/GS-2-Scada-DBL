@@ -580,7 +580,7 @@ export const OHTGridPage: React.FC = () => {
             OHT Network Overview
           </h1>
           <p className="text-xs sm:text-[13px] font-semibold text-slate-700 dark:text-slate-300 mt-1">
-            All 12 Overhead Tanks and their live telemetry summary
+            All 12 Overhead Tanks and their live summary
           </p>
           <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
             Real-time monitoring across Gandhisagar Package, Dist. Neemuch (M.P.)
@@ -1335,7 +1335,7 @@ export const OHTGridPage: React.FC = () => {
             ) : (
               <div className="w-full h-full rounded-xl border border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center text-center px-3">
                 <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  No live flow telemetry
+                  No live flow data
                 </span>
                 <span className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
                   Flow bars populate automatically from live RTU readings

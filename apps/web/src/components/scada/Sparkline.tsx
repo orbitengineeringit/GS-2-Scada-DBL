@@ -91,7 +91,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
           viewBox={`0 0 ${vbWidth} ${vbHeight}`}
           className="overflow-hidden block"
           role="img"
-          aria-label={ariaLabel || 'Single telemetry sample'}
+          aria-label={ariaLabel || 'Single sample'}
         >
           <line
             x1={2}
@@ -128,7 +128,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
           viewBox={`0 0 ${vbWidth} ${vbHeight}`}
           className="overflow-hidden block"
           role="img"
-          aria-label={ariaLabel || 'Steady telemetry trend'}
+          aria-label={ariaLabel || 'Steady trend'}
         >
           <defs>
             <linearGradient id={safeGradientId} x1="0" y1="0" x2="0" y2="1">
@@ -198,7 +198,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
         viewBox={`0 0 ${vbWidth} ${vbHeight}`}
         className="overflow-hidden block"
         role="img"
-        aria-label={ariaLabel || 'Telemetry sparkline'}
+        aria-label={ariaLabel || 'Trend sparkline'}
       >
         <defs>
           <linearGradient id={safeGradientId} x1="0" y1="0" x2="0" y2="1">

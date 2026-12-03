@@ -789,7 +789,7 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
                 }`}
               />
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Latest Telemetry ({liveState?.status || 'OFFLINE'}):
+                Latest Reading ({liveState?.status || 'OFFLINE'}):
               </span>
             </div>
             <div className="flex items-baseline gap-1.5">

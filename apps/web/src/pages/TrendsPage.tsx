@@ -542,7 +542,7 @@ export const TrendsPage: React.FC = () => {
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-black text-scada-navy dark:text-white tracking-tight flex items-center gap-2">
             <LineChart className="w-6 h-6 text-scada-primary shrink-0" />
-            <span className="truncate">Cross-OHT Telemetry Trends</span>
+            <span className="truncate">Cross-OHT Trends</span>
           </h1>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
             Comparative multi-tank time series analysis across Gandhisagar Package (IST)

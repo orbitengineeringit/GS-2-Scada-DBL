@@ -97,7 +97,7 @@ export const App: React.FC = () => {
               <Route
                 path="trends"
                 element={
-                  <Suspense fallback={<RouteLoadingFallback message="Loading telemetry trends..." />}>
+                  <Suspense fallback={<RouteLoadingFallback message="Loading trends..." />}>
                     <TrendsPage />
                   </Suspense>
                 }

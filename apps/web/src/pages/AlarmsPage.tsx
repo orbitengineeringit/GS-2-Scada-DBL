@@ -770,7 +770,7 @@ export const AlarmsPage: React.FC = () => {
 
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 Acknowledging logs an operator audit entry. Active process conditions will{' '}
-                <strong>not</strong> be cleared until telemetry returns within normal bounds.
+                <strong>not</strong> be cleared until sensor readings return within normal bounds.
               </p>
 
               <div className="space-y-1.5">

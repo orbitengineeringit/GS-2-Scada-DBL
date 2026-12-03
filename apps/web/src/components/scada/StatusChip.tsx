@@ -52,7 +52,7 @@ export const StatusChip: React.FC<StatusChipProps> = ({
 
   return (
     <span
-      aria-label={`Telemetry status: ${label}`}
+      aria-label={`Status: ${label}`}
       className={`inline-flex items-center whitespace-nowrap shrink-0 rounded-full border ${sizeClasses[size]} ${bgClass} transition-colors motion-reduce:transition-none select-none`}
     >
       <span className="relative flex" aria-hidden="true">

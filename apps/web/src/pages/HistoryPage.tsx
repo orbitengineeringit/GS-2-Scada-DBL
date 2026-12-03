@@ -249,7 +249,7 @@ export const HistoryPage: React.FC = () => {
         }
       } catch (err: any) {
         if (err?.name === 'AbortError') return;
-        setFetchError(err?.message || 'Unable to reach historical telemetry API');
+        setFetchError(err?.message || 'Unable to reach historical records API');
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false);
@@ -491,7 +491,7 @@ export const HistoryPage: React.FC = () => {
               )}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Chronological telemetry rollups for Neemuch District water supply network (IST)
+              Chronological rollups for Neemuch District water supply network (IST)
             </p>
           </div>
         </div>
@@ -739,7 +739,7 @@ export const HistoryPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Historical Telemetry Log
+              Historical Records Log
             </h2>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">
               {totalCount.toLocaleString('en-IN')} matched
@@ -1193,7 +1193,7 @@ export const HistoryPage: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <h3 id={exportModalTitleId} className="text-base font-bold text-slate-900 dark:text-white truncate">
-                    Export Telemetry Records
+                    Export Records
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                     DBL Gandhisagar Package · Filtered IST Dataset
