@@ -400,6 +400,25 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
     typeof metrics.totalizer_m3 === 'number' && Number.isFinite(metrics.totalizer_m3)
       ? metrics.totalizer_m3
       : null;
+  const formattedTotalizer =
+    totalizerVal !== null
+      ? totalizerVal.toLocaleString('en-IN', {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        })
+      : '--';
+  const levelConditionBadge =
+    validLevel && clampedLevel >= 100
+      ? {
+          label: 'OVERFLOW',
+          className: 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+        }
+      : validLevel && clampedLevel <= 0
+      ? {
+          label: 'EMPTY',
+          className: 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+        }
+      : null;
   const temperatureVal =
     typeof metrics.temperature_c === 'number' && Number.isFinite(metrics.temperature_c)
       ? metrics.temperature_c
@@ -489,9 +508,16 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
         </div>
 
         <div className="flex items-baseline justify-between gap-2">
-          <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400">
-            {validLevel ? clampedLevel.toFixed(2) : '--'}{' '}
-            <span className="text-sm font-bold">%</span>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400">
+              {validLevel ? clampedLevel.toFixed(2) : '--'}{' '}
+              <span className="text-sm font-bold">%</span>
+            </div>
+            {levelConditionBadge && (
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${levelConditionBadge.className}`}>
+                {levelConditionBadge.label}
+              </span>
+            )}
           </div>
           <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Capacity: {metadata.capacityKl || 500} KL
@@ -547,7 +573,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
         </div>
 
         <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-          Total: {totalizerVal !== null ? totalizerVal.toLocaleString('en-IN', { maximumFractionDigits: 1 }) : '--'} m³
+          Total: {formattedTotalizer} m³
         </div>
       </div>
 
@@ -615,7 +641,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
         </div>
 
         <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400">
-          {totalizerVal !== null ? totalizerVal.toLocaleString('en-IN', { maximumFractionDigits: 1 }) : '--'}{' '}
+          {formattedTotalizer}{' '}
           <span className="text-sm font-bold">m³</span>
         </div>
 
@@ -1095,7 +1121,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               </div>
             </div>
             <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">
-              Total: {totalizerVal !== null ? totalizerVal.toLocaleString('en-IN', { maximumFractionDigits: 1 }) : '--'} m³
+              Total: {formattedTotalizer} m³
             </div>
             {/* Bottom triangular pointer notch */}
             <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-0 h-0 border-x-4 border-x-transparent border-t-[6px] border-t-white dark:border-t-slate-900 filter drop-shadow-[0_1px_1px_rgba(0,0,0,0.08)]" />
@@ -1149,8 +1175,15 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Level Transmitter</div>
                 </div>
               </div>
-              <div className="text-[20px] font-bold font-sans text-[#0084ff] tracking-tight leading-none mt-0.5 whitespace-nowrap">
-                {validLevel ? clampedLevel.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff]">%</span>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <div className="text-[20px] font-bold font-sans text-[#0084ff] tracking-tight leading-none whitespace-nowrap">
+                  {validLevel ? clampedLevel.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff]">%</span>
+                </div>
+                {levelConditionBadge && (
+                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold leading-none border ${levelConditionBadge.className}`}>
+                    {levelConditionBadge.label}
+                  </span>
+                )}
               </div>
             </div>
             <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">
@@ -1190,7 +1223,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 </div>
               </div>
               <div className="text-[20px] font-bold font-sans text-[#0084ff] tracking-tight leading-none mt-1 whitespace-nowrap">
-                {totalizerVal !== null ? totalizerVal.toLocaleString('en-IN', { maximumFractionDigits: 1 }) : '--'} <span className="text-[13px] font-bold text-[#0084ff]">m³</span>
+                {formattedTotalizer} <span className="text-[13px] font-bold text-[#0084ff]">m³</span>
               </div>
             </div>
             <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">

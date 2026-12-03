@@ -1061,7 +1061,10 @@ export const OHTGridPage: React.FC = () => {
                     Tot:{' '}
                     <span className="font-bold text-slate-700 dark:text-slate-200">
                       {tank.totalizerM3 !== null
-                        ? `${tank.totalizerM3.toLocaleString('en-IN')} m³`
+                        ? `${tank.totalizerM3.toLocaleString('en-IN', {
+                            minimumFractionDigits: 1,
+                            maximumFractionDigits: 1,
+                          })} m³`
                         : '—'}
                     </span>
                   </div>

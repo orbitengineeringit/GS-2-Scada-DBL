@@ -11,7 +11,11 @@ import { loginRateLimiter } from './auth/rateLimiter.js';
 import { scadaDb } from './storage/db.js';
 import { liveTelemetryStore } from './telemetry/liveStore.js';
 import { alarmEngine } from './alarms/alarmEngine.js';
-import { mqttGateway, convertMetersToLevelPct } from './ingest/mqttGateway.js';
+import {
+  mqttGateway,
+  convertMetersToLevelPct,
+  convertInvertedPctToLevelPct,
+} from './ingest/mqttGateway.js';
 import { sanitizeCsvCell, sanitizeSpreadsheetText } from './exports/exportWorker.js';
 
 describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
@@ -298,9 +302,66 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(checkRes.statusCode).toBe(401);
   });
 
-  it('RTU-01: OHT-01 is named OHT N 25 Hanspur with 4.5m staged height and converts inverted LT_leveL ullage meters to %', () => {
-    // Inverted air-gap / ullage calibration:
-    // fullOffsetMeters = 2.027 m (100%), tankHeightMeters = 4.5 m, emptyOffsetMeters = 6.527 m (0%)
+  it('RTU-01: OHT-01 (OHT N 25 Hanspur) converts inverted LT_level %, 10x totalizer, and legacy ullage meters', () => {
+    // 1. Live inverted % calibration: 100 = 0% water (empty), 0 = 100% water (full/overflow)
+    expect(convertInvertedPctToLevelPct(100)).toBe(0);
+    expect(convertInvertedPctToLevelPct(89)).toBe(11);
+    expect(convertInvertedPctToLevelPct(0)).toBe(100);
+    expect(convertInvertedPctToLevelPct(-1)).toBe(100);
+    expect(convertInvertedPctToLevelPct(102)).toBe(0);
+    expect(() => convertInvertedPctToLevelPct(Number.NaN)).toThrow(RangeError);
+
+    // Live RTU packet matching field payload (LT_level=89 -> 11%, totalizer=191.7 -> 1917.0 m3)
+    const liveFieldPayload = JSON.stringify({
+      params: {
+        dir: 'up',
+        id: '00601924123100031414',
+        r_data: [
+          { name: 'LT_level', value: '89', err: '0' },
+          { name: 'flow_rate', value: '0', err: '0' },
+          { name: 'totalizer', value: '191.7', err: '0' },
+          { name: 'chlorine', value: '0.01', err: '0' },
+          { name: 'temperature', value: '22.6698', err: '0' },
+        ],
+      },
+    });
+    mqttGateway.handleMessage(env.MQTT_OHT01_TOPIC, Buffer.from(liveFieldPayload, 'utf8'));
+
+    const liveFieldState = liveTelemetryStore.getOhtState('OHT-01');
+    expect(liveFieldState?.status).toBe('LIVE');
+    expect(liveFieldState?.metrics.level_pct).toBe(11);
+    expect(liveFieldState?.metrics.flow_m3h).toBe(0);
+    expect(liveFieldState?.metrics.totalizer_m3).toBe(1917);
+    expect(liveFieldState?.metrics.chlorine_mg_l).toBe(0.01);
+    expect(liveFieldState?.metrics.temperature_c).toBe(22.6698);
+
+    // LT_level = 0 -> 100% (overflow/full) and LT_level = 100 -> 0% (empty)
+    mqttGateway.handleMessage(
+      env.MQTT_OHT01_TOPIC,
+      Buffer.from(
+        JSON.stringify({ params: { dir: 'up', id: '00601924123100031414', r_data: [{ name: 'LT_level', value: '0', err: '0' }] } }),
+        'utf8'
+      )
+    );
+    expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(100);
+
+    mqttGateway.handleMessage(
+      env.MQTT_OHT01_TOPIC,
+      Buffer.from(
+        JSON.stringify({ params: { dir: 'up', id: '00601924123100031414', r_data: [{ name: 'LT_level', value: '100', err: '0' }] } }),
+        'utf8'
+      )
+    );
+    expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(0);
+
+    // Out-of-range LT_level (>110) must be rejected as bad quality (null)
+    const outOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT01_TOPIC, {
+      params: { dir: 'up', id: 'rtu-range', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
+    });
+    expect(outOfRange.metrics.level_pct).toBeNull();
+    expect(outOfRange.quality.level_pct).toBe('bad');
+
+    // 2. Legacy inverted air-gap / ullage calibration (meters_ullage mode)
     expect(convertMetersToLevelPct(1.5)).toBe(100);
     expect(convertMetersToLevelPct(0)).toBe(100);
     expect(convertMetersToLevelPct(-0.5)).toBe(100);
@@ -316,105 +377,112 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(convertMetersToLevelPct(3.0, 2.0, 4.0)).toBe(75);
     expect(() => convertMetersToLevelPct(Number.NaN)).toThrow(RangeError);
 
-    // Valid RTU packet on dbl/oht/n25/hanspur (LT_leveL = 4.277 m -> 50%)
-    const validPayload = JSON.stringify({
-      params: {
-        dir: 'up',
-        id: '00601924123100031414',
-        r_data: [
-          { name: 'LT_leveL', value: '4.277', err: '0' },
-          { name: 'Flow_rate', value: '132.996', err: '0' },
-          { name: 'Totalizer', value: '155451000', err: '0' },
-          { name: 'Chlorine', value: '0.45', err: '0' },
-          { name: 'Temperature', value: '23.2', err: '0' },
-        ],
-      },
-    });
-    mqttGateway.handleMessage(env.MQTT_OHT01_TOPIC, Buffer.from(validPayload, 'utf8'));
+    const prevMode = env.OHT01_LT_MODE;
+    env.OHT01_LT_MODE = 'meters_ullage';
+    try {
+      // Valid RTU packet on dbl/oht/n25/hanspur (LT_leveL = 4.277 m -> 50%)
+      const validPayload = JSON.stringify({
+        params: {
+          dir: 'up',
+          id: '00601924123100031414',
+          r_data: [
+            { name: 'LT_leveL', value: '4.277', err: '0' },
+            { name: 'Flow_rate', value: '132.996', err: '0' },
+            { name: 'Totalizer', value: '15545100', err: '0' },
+            { name: 'Chlorine', value: '0.45', err: '0' },
+            { name: 'Temperature', value: '23.2', err: '0' },
+          ],
+        },
+      });
+      mqttGateway.handleMessage(env.MQTT_OHT01_TOPIC, Buffer.from(validPayload, 'utf8'));
 
-    const stateAfterValid = liveTelemetryStore.getOhtState('OHT-01');
-    expect(stateAfterValid?.status).toBe('LIVE');
-    expect(stateAfterValid?.metrics.level_pct).toBe(50);
-    expect(stateAfterValid?.metrics.flow_m3h).toBe(132.996);
-    expect(stateAfterValid?.metrics.chlorine_mg_l).toBe(0.45);
-    expect(stateAfterValid?.metrics.temperature_c).toBe(23.2);
+      const stateAfterValid = liveTelemetryStore.getOhtState('OHT-01');
+      expect(stateAfterValid?.status).toBe('LIVE');
+      expect(stateAfterValid?.metrics.level_pct).toBe(50);
+      expect(stateAfterValid?.metrics.flow_m3h).toBe(132.996);
+      expect(stateAfterValid?.metrics.totalizer_m3).toBe(155451000);
+      expect(stateAfterValid?.metrics.chlorine_mg_l).toBe(0.45);
+      expect(stateAfterValid?.metrics.temperature_c).toBe(23.2);
 
-    // LT_leveL < 2.027 m clamps to 100% and never exceeds 100%
-    const overFullPayload = JSON.stringify({
-      params: {
-        dir: 'up',
-        id: '00601924123100031414',
-        r_data: [{ name: 'LT_leveL', value: '1.850', err: '0' }],
-      },
-    });
-    mqttGateway.handleMessage(env.MQTT_OHT01_TOPIC, Buffer.from(overFullPayload, 'utf8'));
-    expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(100);
+      // LT_leveL < 2.027 m clamps to 100% and never exceeds 100%
+      mqttGateway.handleMessage(
+        env.MQTT_OHT01_TOPIC,
+        Buffer.from(
+          JSON.stringify({ params: { dir: 'up', id: '00601924123100031414', r_data: [{ name: 'LT_leveL', value: '1.850', err: '0' }] } }),
+          'utf8'
+        )
+      );
+      expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(100);
 
-    // LT_leveL === 2.027 m -> exactly 100%
-    const fullPayload = JSON.stringify({
-      params: {
-        dir: 'up',
-        id: '00601924123100031414',
-        r_data: [{ name: 'LT_leveL', value: '2.027', err: '0' }],
-      },
-    });
-    mqttGateway.handleMessage(env.MQTT_OHT01_TOPIC, Buffer.from(fullPayload, 'utf8'));
-    expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(100);
+      // LT_leveL === 2.027 m -> exactly 100%
+      mqttGateway.handleMessage(
+        env.MQTT_OHT01_TOPIC,
+        Buffer.from(
+          JSON.stringify({ params: { dir: 'up', id: '00601924123100031414', r_data: [{ name: 'LT_leveL', value: '2.027', err: '0' }] } }),
+          'utf8'
+        )
+      );
+      expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(100);
 
-    // LT_leveL === 6.527 m -> exactly 0%, and > 6.527 m clamps to 0%
-    const emptyPayload = JSON.stringify({
-      params: {
-        dir: 'up',
-        id: '00601924123100031414',
-        r_data: [{ name: 'LT_leveL', value: '6.527', err: '0' }],
-      },
-    });
-    mqttGateway.handleMessage(env.MQTT_OHT01_TOPIC, Buffer.from(emptyPayload, 'utf8'));
-    expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(0);
+      // LT_leveL === 6.527 m -> exactly 0%, and > 6.527 m clamps to 0%
+      mqttGateway.handleMessage(
+        env.MQTT_OHT01_TOPIC,
+        Buffer.from(
+          JSON.stringify({ params: { dir: 'up', id: '00601924123100031414', r_data: [{ name: 'LT_leveL', value: '6.527', err: '0' }] } }),
+          'utf8'
+        )
+      );
+      expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(0);
 
-    const belowEmptyPayload = JSON.stringify({
-      params: {
-        dir: 'up',
-        id: '00601924123100031414',
-        r_data: [{ name: 'LT_leveL', value: '7.100', err: '0' }],
-      },
-    });
-    mqttGateway.handleMessage(env.MQTT_OHT01_TOPIC, Buffer.from(belowEmptyPayload, 'utf8'));
-    expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(0);
+      mqttGateway.handleMessage(
+        env.MQTT_OHT01_TOPIC,
+        Buffer.from(
+          JSON.stringify({ params: { dir: 'up', id: '00601924123100031414', r_data: [{ name: 'LT_leveL', value: '7.100', err: '0' }] } }),
+          'utf8'
+        )
+      );
+      expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(0);
 
-    // Restore a known reading before transient err="1" check
-    const restorePayload = JSON.stringify({
-      params: {
-        dir: 'up',
-        id: '00601924123100031414',
-        r_data: [{ name: 'LT_leveL', value: '2.077', err: '0' }],
-      },
-    });
-    mqttGateway.handleMessage(env.MQTT_OHT01_TOPIC, Buffer.from(restorePayload, 'utf8'));
-    expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(98.89);
+      // Restore a known reading before transient err="1" check
+      mqttGateway.handleMessage(
+        env.MQTT_OHT01_TOPIC,
+        Buffer.from(
+          JSON.stringify({ params: { dir: 'up', id: '00601924123100031414', r_data: [{ name: 'LT_leveL', value: '2.077', err: '0' }] } }),
+          'utf8'
+        )
+      );
+      expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(98.89);
 
-    // Transient err="1" packet from secondary RTU must NOT blank cached metrics
-    const errPayload = JSON.stringify({
-      params: {
-        dir: 'up',
-        id: '00601924123100045318',
-        r_data: [
-          { name: 'LT_level', err: '1' },
-          { name: 'flow_rate', err: '1' },
-          { name: 'totalizer', err: '1' },
-          { name: 'chlorine', err: '1' },
-          { name: 'temptrature', err: '1' },
-        ],
-      },
-    });
-    mqttGateway.handleMessage(env.MQTT_OHT01_TOPIC, Buffer.from(errPayload, 'utf8'));
+      // Transient err="1" packet from secondary RTU must NOT blank cached metrics
+      mqttGateway.handleMessage(
+        env.MQTT_OHT01_TOPIC,
+        Buffer.from(
+          JSON.stringify({
+            params: {
+              dir: 'up',
+              id: '00601924123100045318',
+              r_data: [
+                { name: 'LT_level', err: '1' },
+                { name: 'flow_rate', err: '1' },
+                { name: 'totalizer', err: '1' },
+                { name: 'chlorine', err: '1' },
+                { name: 'temptrature', err: '1' },
+              ],
+            },
+          }),
+          'utf8'
+        )
+      );
 
-    const stateAfterErr = liveTelemetryStore.getOhtState('OHT-01');
-    expect(stateAfterErr?.metrics.level_pct).toBe(98.89);
-    expect(stateAfterErr?.metrics.flow_m3h).toBe(132.996);
-    expect(stateAfterErr?.metrics.chlorine_mg_l).toBe(0.45);
-    expect(stateAfterErr?.metrics.temperature_c).toBe(23.2);
-    expect(stateAfterErr?.quality.level_pct).toBe('good');
+      const stateAfterErr = liveTelemetryStore.getOhtState('OHT-01');
+      expect(stateAfterErr?.metrics.level_pct).toBe(98.89);
+      expect(stateAfterErr?.metrics.flow_m3h).toBe(132.996);
+      expect(stateAfterErr?.metrics.chlorine_mg_l).toBe(0.45);
+      expect(stateAfterErr?.metrics.temperature_c).toBe(23.2);
+      expect(stateAfterErr?.quality.level_pct).toBe('good');
+    } finally {
+      env.OHT01_LT_MODE = prevMode;
+    }
   });
 
   it('RTU-01b: Bad, null, empty, or non-numeric LT_level stays null (never 0) on normalization and uncached state', () => {

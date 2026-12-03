@@ -88,6 +88,18 @@ export function convertMetersToLevelPct(
   return parseFloat(Math.max(0, Math.min(100, pct)).toFixed(2));
 }
 
+/**
+ * Convert an inverted LT percentage reading (100 = 0% empty tank, 0 = 100% full/overflow)
+ * to tank water fill percentage (0..100%), rounded to 2 decimals.
+ */
+export function convertInvertedPctToLevelPct(rawPct: number): number {
+  if (!Number.isFinite(rawPct)) {
+    throw new RangeError('Invalid non-finite inverted LT percentage reading');
+  }
+  const pct = 100 - rawPct;
+  return parseFloat(Math.max(0, Math.min(100, pct)).toFixed(2));
+}
+
 class MqttGateway {
   private client: MqttClient | null = null;
   private deviceTrackers = new Map<string, DeviceTracker>();
@@ -231,6 +243,14 @@ class MqttGateway {
           if (val === null) {
             metrics.level_pct = null;
             quality.level_pct = q;
+          } else if (env.OHT01_LT_MODE === 'inverted_pct') {
+            if (val < -5 || val > 110) {
+              metrics.level_pct = null;
+              quality.level_pct = 'bad';
+            } else {
+              metrics.level_pct = convertInvertedPctToLevelPct(val);
+              quality.level_pct = q;
+            }
           } else if (val < -2 || val > 50) {
             metrics.level_pct = null;
             quality.level_pct = 'bad';
@@ -250,7 +270,10 @@ class MqttGateway {
           metrics.flow_m3h = val;
           quality.flow_m3h = q;
         } else if (key === 'totalizer' || key === 'totalizer_m3') {
-          metrics.totalizer_m3 = val;
+          metrics.totalizer_m3 =
+            val !== null && defaultDeviceId === 'OHT-01'
+              ? parseFloat((val * env.OHT01_TOTALIZER_MULTIPLIER).toFixed(2))
+              : val;
           quality.totalizer_m3 = q;
         } else if (key === 'chlorine' || key === 'chlorine_mg_l') {
           metrics.chlorine_mg_l = val;
@@ -286,15 +309,30 @@ class MqttGateway {
     let normalizedLevelPct: number | undefined;
     if (rawLevelPct !== undefined && rawLevelPct !== null) {
       normalizedLevelPct = parseFloat(rawLevelPct.toFixed(2));
-    } else if (rawLtMeters !== undefined && rawLtMeters !== null && rawLtMeters >= -2 && rawLtMeters <= 50) {
-      try {
-        normalizedLevelPct = convertMetersToLevelPct(rawLtMeters);
-      } catch {
-        normalizedLevelPct = undefined;
+    } else if (rawLtMeters !== undefined && rawLtMeters !== null) {
+      if (env.OHT01_LT_MODE === 'inverted_pct') {
+        if (rawLtMeters >= -5 && rawLtMeters <= 110) {
+          normalizedLevelPct = convertInvertedPctToLevelPct(rawLtMeters);
+        }
+      } else if (rawLtMeters >= -2 && rawLtMeters <= 50) {
+        try {
+          normalizedLevelPct = convertMetersToLevelPct(rawLtMeters);
+        } catch {
+          normalizedLevelPct = undefined;
+        }
       }
     } else if (rawLevelFallback !== undefined && rawLevelFallback !== null) {
       normalizedLevelPct = parseFloat(rawLevelFallback.toFixed(2));
     }
+
+    const rawTotalizerExplicit = toNum(m.totalizer_m3);
+    const rawTotalizerUnscaled = toNum(m.totalizer ?? m.total_flow ?? m.tot);
+    const normalizedTotalizer =
+      rawTotalizerExplicit !== undefined
+        ? rawTotalizerExplicit
+        : rawTotalizerUnscaled !== undefined && rawTotalizerUnscaled !== null && defaultDeviceId === 'OHT-01'
+        ? parseFloat((rawTotalizerUnscaled * env.OHT01_TOTALIZER_MULTIPLIER).toFixed(2))
+        : rawTotalizerUnscaled;
 
     const resolvedTs =
       rawObj.ts !== undefined
@@ -316,7 +354,7 @@ class MqttGateway {
         level_pct: normalizedLevelPct,
         chlorine_mg_l: toNum(m.chlorine_mg_l ?? m.chlorine ?? m.cl2 ?? m.cl),
         flow_m3h: toNum(m.flow_m3h ?? m.flow ?? m.flow_rate),
-        totalizer_m3: toNum(m.totalizer_m3 ?? m.totalizer ?? m.total_flow ?? m.tot),
+        totalizer_m3: normalizedTotalizer,
         temperature_c: toNum(m.temperature_c ?? m.temperature ?? m.temp),
       },
       quality: rawObj.quality,

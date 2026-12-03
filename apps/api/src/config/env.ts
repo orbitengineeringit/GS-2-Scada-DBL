@@ -74,10 +74,13 @@ const RawEnvSchema = z.object({
   MQTT_CA_FILE: z.string().optional(),
   MQTT_RECONNECT_PERIOD_MS: z.coerce.number().int().positive().default(5000),
 
-  // OHT-01 Ultrasonic/Radar Level Transmitter (LT_level) Calibration
-  // Sensor reports inverted ullage / air-gap distance in meters (smaller reading = fuller tank)
+  // OHT-01 Level Transmitter (LT_level) & Totalizer Calibration
+  // inverted_pct: LT_level 100 = 0% water (empty), 0 = 100% water (full/overflow)
+  // meters_ullage: inverted air-gap distance in meters (2.027m full, 4.5m depth)
+  OHT01_LT_MODE: z.enum(['inverted_pct', 'meters_ullage']).default('inverted_pct'),
   OHT01_LT_FULL_OFFSET_METERS: z.coerce.number().finite().nonnegative().default(2.027),
   OHT01_LT_TANK_HEIGHT_METERS: z.coerce.number().finite().positive().default(4.5),
+  OHT01_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(10),
 
   // Freshness thresholds
   FRESHNESS_STALE_SECONDS: z.coerce.number().finite().positive().default(45),
@@ -113,8 +116,10 @@ export interface Env {
   MQTT_PASSWORD?: string;
   MQTT_CA_FILE?: string;
   MQTT_RECONNECT_PERIOD_MS: number;
+  OHT01_LT_MODE: 'inverted_pct' | 'meters_ullage';
   OHT01_LT_FULL_OFFSET_METERS: number;
   OHT01_LT_TANK_HEIGHT_METERS: number;
+  OHT01_TOTALIZER_MULTIPLIER: number;
   FRESHNESS_STALE_SECONDS: number;
   FRESHNESS_OFFLINE_SECONDS: number;
   STORAGE_MODE: 'postgres' | 'memory';
