@@ -100,7 +100,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(body.client).toBe('Dilip Buildcon Limited (DBL)');
     expect(body.projectTitle).toBe('Gandhisagar Package');
     expect(body.district).toBe('District Neemuch, Madhya Pradesh');
-    expect(body.systemName).toBe('DBL Gandhisagar WebSCADA');
+    expect(body.systemName).toBe('DBL Gandhisagar SCADA');
     expect(body.totalOhts).toBe(12);
 
     // Strict invariant: NO AMRUT anywhere in payload

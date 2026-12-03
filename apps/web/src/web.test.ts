@@ -9,16 +9,17 @@ import {
 } from './design/tokens.js';
 import { CONFIGURED_OHTS, OHT_IDS } from '@dbl-scada/contracts';
 
-describe('WebSCADA UI Engineering Verification', () => {
+describe('SCADA UI Engineering Verification', () => {
   it('A02: Strict branding verification - NO AMRUT 2.0', () => {
     expect(SCADA_TOKENS.client).toBe('Dilip Buildcon Limited (DBL)');
     expect(SCADA_TOKENS.project).toBe('Gandhisagar Package');
     expect(SCADA_TOKENS.district).toBe('District Neemuch, Madhya Pradesh');
-    expect(SCADA_TOKENS.appTitle).toBe('DBL Gandhisagar WebSCADA');
+    expect(SCADA_TOKENS.appTitle).toBe('DBL Gandhisagar SCADA');
 
     // Asserts no old project branding anywhere in configuration
     const tokensStr = JSON.stringify(SCADA_TOKENS).toLowerCase();
     expect(tokensStr).not.toContain('amrut');
+    expect(tokensStr).not.toContain('webscada');
     expect(tokensStr).not.toContain('bichhiya');
     expect(tokensStr).not.toContain('mandla');
   });

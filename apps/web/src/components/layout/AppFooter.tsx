@@ -9,7 +9,7 @@ export const AppFooter: React.FC = () => {
             Dilip Buildcon Limited (DBL) — Gandhisagar Package
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-            District Neemuch, Madhya Pradesh · 12 Overhead Tanks (OHT) Water WebSCADA
+            District Neemuch, Madhya Pradesh · 12 Overhead Tanks (OHT) Water SCADA
           </p>
         </div>
 

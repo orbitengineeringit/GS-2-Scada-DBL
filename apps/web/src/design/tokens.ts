@@ -2,7 +2,7 @@ export const SCADA_TOKENS = {
   client: 'Dilip Buildcon Limited (DBL)',
   project: 'Gandhisagar Package',
   district: 'District Neemuch, Madhya Pradesh',
-  appTitle: 'DBL Gandhisagar WebSCADA',
+  appTitle: 'DBL Gandhisagar SCADA',
   colors: {
     primary: '#0669D4',
     navy: '#073A79',

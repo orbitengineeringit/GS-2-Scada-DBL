@@ -25,7 +25,7 @@ export const ProjectIdentitySchema = z.object({
   client: z.literal('Dilip Buildcon Limited (DBL)'),
   projectTitle: z.literal('Gandhisagar Package'),
   district: z.literal('District Neemuch, Madhya Pradesh'),
-  systemName: z.literal('DBL Gandhisagar WebSCADA'),
+  systemName: z.literal('DBL Gandhisagar SCADA'),
   totalOhts: z.literal(12),
   environment: z.enum(['development', 'staging', 'production']),
   isDemo: z.boolean(),

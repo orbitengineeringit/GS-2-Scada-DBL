@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   try {
     // Start HTTP & WS server
     await server.listen({ port: env.PORT, host: env.HOST });
-    console.log(`[API] DBL Gandhisagar WebSCADA API running on http://${env.HOST}:${env.PORT}`);
+    console.log(`[API] DBL Gandhisagar SCADA API running on http://${env.HOST}:${env.PORT}`);
 
     // Start MQTT gateway subscriber
     mqttGateway.start();

@@ -11,7 +11,7 @@ export const projectRoutes: FastifyPluginAsync = async (fastify) => {
       client: 'Dilip Buildcon Limited (DBL)',
       projectTitle: 'Gandhisagar Package',
       district: 'District Neemuch, Madhya Pradesh',
-      systemName: 'DBL Gandhisagar WebSCADA',
+      systemName: 'DBL Gandhisagar SCADA',
       totalOhts: 12,
       environment: env.NODE_ENV === 'production' ? 'production' : 'development',
       isDemo: env.ENABLE_DEMO_SIMULATOR,

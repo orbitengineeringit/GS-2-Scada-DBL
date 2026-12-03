@@ -124,7 +124,7 @@ export const LoginPage: React.FC = () => {
 
             {/* Scheme Title */}
             <h2 className="text-[11px] font-bold text-[#1e40af] dark:text-blue-200 mt-1 leading-tight">
-              OHT Monitoring WebSCADA · Augmentation of Water Supply Scheme
+              OHT Monitoring SCADA · Augmentation of Water Supply Scheme
             </h2>
 
             {/* Location with Blue Map Pin */}

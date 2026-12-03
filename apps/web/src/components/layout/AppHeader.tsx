@@ -313,7 +313,7 @@ export const AppHeader: React.FC = () => {
                       DBL Gandhisagar
                     </div>
                     <div className="text-[11px] font-semibold text-scada-primary dark:text-blue-400">
-                      Read-Only WebSCADA
+                      Read-Only SCADA
                     </div>
                   </div>
                 </div>
