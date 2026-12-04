@@ -917,13 +917,17 @@ describe('SCADA UI Engineering Verification', () => {
     expect(historySrc).toContain('5-Minute Rollup');
   });
 
-  it('Pipe Flow State Machine: Inlet cross-checks totalizer, Outlet tracks decreasing LT level, STALE/OFFLINE stops all', async () => {
+  it('Pipe Flow State Machine: Inlet cross-checks totalizer with time+volume threshold, Outlet tracks decreasing LT level, STALE/OFFLINE stops all', async () => {
     const {
       createDefaultPipeFlowState,
       updatePipeFlowState,
       computePipeAnimationState,
-      MAX_STALLED_TOTALIZER_UPDATES,
+      MIN_CONTRADICTION_ELAPSED_SECONDS,
+      MIN_CONTRADICTION_VOLUME_M3,
     } = await import('./features/live/useLiveTelemetry.js');
+
+    expect(MIN_CONTRADICTION_ELAPSED_SECONDS).toBe(240);
+    expect(MIN_CONTRADICTION_VOLUME_M3).toBe(2.0);
 
     const makeOht = (overrides: {
       status?: 'LIVE' | 'DEMO' | 'STALE' | 'OFFLINE' | 'FAULT';
@@ -994,23 +998,84 @@ describe('SCADA UI Engineering Verification', () => {
     expect(anim.isInletFlowing).toBe(true);
     expect(anim.isOutletFlowing).toBe(false);
 
-    // 6. Contradicted/stalled totalizer across MAX_STALLED_TOTALIZER_UPDATES distinct updates pauses inlet
-    let stalledSample = s4;
-    for (let i = 1; i <= MAX_STALLED_TOTALIZER_UPDATES; i++) {
-      stalledSample = makeOht({
-        seq: 4 + i,
-        sampledAt: `2026-12-04T06:00:${30 + i}Z`,
-        level_pct: 50.2,
-        flow_m3h: 22.0,
-        totalizer_m3: 1917.4,
+    // 6. Integer totalizer (e.g. OHT-04: 24.68 m³/h, 86 m³) unchanged across 6 packets / 120s stays flowing
+    let intFlowState = createDefaultPipeFlowState();
+    let intSample = makeOht({
+      seq: 100,
+      sampledAt: '2026-12-04T06:00:00Z',
+      level_pct: 40.0,
+      flow_m3h: 24.68,
+      totalizer_m3: 86,
+    });
+    intFlowState = updatePipeFlowState(intFlowState, intSample);
+    for (let i = 1; i <= 6; i++) {
+      const sec = i * 20;
+      const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+      const ss = String(sec % 60).padStart(2, '0');
+      intSample = makeOht({
+        seq: 100 + i,
+        sampledAt: `2026-12-04T06:${mm}:${ss}Z`,
+        level_pct: 40.0,
+        flow_m3h: 24.68,
+        totalizer_m3: 86,
       });
-      flowState = updatePipeFlowState(flowState, stalledSample);
+      intFlowState = updatePipeFlowState(intFlowState, intSample);
     }
-    anim = computePipeAnimationState(stalledSample, flowState);
-    expect(anim.isTotalizerContradicted).toBe(true);
-    expect(anim.isInletFlowing).toBe(false);
+    let intAnim = computePipeAnimationState(intSample, intFlowState);
+    expect(intFlowState.totalizerUnchangedElapsedSeconds).toBe(120);
+    expect(intFlowState.accumulatedExpectedVolumeM3).toBeCloseTo((24.68 / 3600) * 120, 3);
+    expect(intAnim.isTotalizerContradicted).toBe(false);
+    expect(intAnim.isInletFlowing).toBe(true);
 
-    // 7. Advancing totalizer again immediately resumes inlet animation
+    // 6b. Genuine long contradiction (>= 240s AND >= 2.0 m³ expected) pauses inlet, then 87 m³ recovers immediately
+    for (let i = 7; i <= 15; i++) {
+      const sec = i * 20; // up to 300s (~2.06 m³ expected at 24.68 m³/h)
+      const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+      const ss = String(sec % 60).padStart(2, '0');
+      intSample = makeOht({
+        seq: 100 + i,
+        sampledAt: `2026-12-04T06:${mm}:${ss}Z`,
+        level_pct: 40.0,
+        flow_m3h: 24.68,
+        totalizer_m3: 86,
+      });
+      intFlowState = updatePipeFlowState(intFlowState, intSample);
+    }
+    intAnim = computePipeAnimationState(intSample, intFlowState);
+    expect(intFlowState.totalizerUnchangedElapsedSeconds).toBe(300);
+    expect(intFlowState.accumulatedExpectedVolumeM3).toBeGreaterThanOrEqual(2.0);
+    expect(intAnim.isTotalizerContradicted).toBe(true);
+    expect(intAnim.isInletFlowing).toBe(false);
+
+    // Advancing to 87 m³ resets timers/expected volume and resumes inlet immediately
+    const intRecovered = makeOht({
+      seq: 120,
+      sampledAt: '2026-12-04T06:05:20Z',
+      level_pct: 40.2,
+      flow_m3h: 24.68,
+      totalizer_m3: 87,
+    });
+    intFlowState = updatePipeFlowState(intFlowState, intRecovered);
+    intAnim = computePipeAnimationState(intRecovered, intFlowState);
+    expect(intFlowState.totalizerUnchangedElapsedSeconds).toBe(0);
+    expect(intFlowState.accumulatedExpectedVolumeM3).toBe(0);
+    expect(intAnim.isTotalizerContradicted).toBe(false);
+    expect(intAnim.isInletFlowing).toBe(true);
+
+    // 6c. Flow stopping (<= 0.1) resets accumulated volume & elapsed timer so resuming flow starts fresh
+    const stopFlowSample = makeOht({
+      seq: 121,
+      sampledAt: '2026-12-04T06:06:00Z',
+      level_pct: 40.2,
+      flow_m3h: 0.0,
+      totalizer_m3: 87,
+    });
+    intFlowState = updatePipeFlowState(intFlowState, stopFlowSample);
+    expect(intFlowState.totalizerUnchangedSinceMs).toBeNull();
+    expect(intFlowState.accumulatedExpectedVolumeM3).toBe(0);
+    expect(intFlowState.totalizerUnchangedElapsedSeconds).toBe(0);
+
+    // 7. Advancing totalizer again from s4 also keeps inlet flowing
     const sResumed = makeOht({ seq: 20, sampledAt: '2026-12-04T06:01:00Z', level_pct: 50.3, flow_m3h: 22.0, totalizer_m3: 1917.5 });
     flowState = updatePipeFlowState(flowState, sResumed);
     anim = computePipeAnimationState(sResumed, flowState);
@@ -1296,6 +1361,97 @@ describe('SCADA UI Engineering Verification', () => {
 
     const selectorSrc = fs.readFileSync(path.join(srcRoot, 'components/scada/OhtAssetSelector.tsx'), 'utf8');
     expect(selectorSrc).toContain('excludeNonFlowOhts');
+  });
+
+  it('FT-01 / TT-01 Pills: OHT-01 LIVE 0.00 m³/h shows No Flow & Good (never Stopped); OHT-04 integer totalizer stays Flowing', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { OHTDetailProcess } = await import('./components/scada/OHTDetailProcess.js');
+    const {
+      createDefaultPipeFlowState,
+      updatePipeFlowState,
+    } = await import('./features/live/useLiveTelemetry.js');
+
+    const oht01Meta = CONFIGURED_OHTS.find((o) => o.id === 'OHT-01')!;
+    const oht01ZeroFlowLive = {
+      ohtId: 'OHT-01' as const,
+      status: 'LIVE' as const,
+      metrics: {
+        level_pct: 64.2,
+        chlorine_mg_l: 0.38,
+        flow_m3h: 0.0,
+        totalizer_m3: 2053.7,
+        temperature_c: 24.5,
+      },
+      quality: {
+        level_pct: 'good' as const,
+        chlorine_mg_l: 'good' as const,
+        flow_m3h: 'good' as const,
+        totalizer_m3: 'good' as const,
+        temperature_c: 'good' as const,
+      },
+      sampledAt: '2026-12-04T11:30:00.000Z',
+      receivedAt: '2026-12-04T11:30:01.000Z',
+      ageSeconds: 2,
+      seq: 10,
+      bootId: 'rtu-hanspur',
+      isDemo: false,
+      activeAlarmsCount: 0,
+    };
+
+    const oht01Html = renderToStaticMarkup(
+      React.createElement(OHTDetailProcess, {
+        state: oht01ZeroFlowLive,
+        metadata: oht01Meta,
+        historyRecords: [],
+      })
+    );
+    expect(oht01Html).toContain('0.00');
+    expect(oht01Html).toContain('2,053.7');
+    expect(oht01Html).toContain('No Flow');
+    expect(oht01Html).toContain('Good');
+    expect(oht01Html).not.toContain('Stopped');
+
+    // OHT-04 at 24.68 m³/h with integer totalizer 86 m³ unchanged for 120s (6 packets) -> still Flowing
+    const oht04Meta = CONFIGURED_OHTS.find((o) => o.id === 'OHT-04')!;
+    let oht04FlowState = createDefaultPipeFlowState();
+    let oht04Live = {
+      ...oht01ZeroFlowLive,
+      ohtId: 'OHT-04' as const,
+      metrics: {
+        level_pct: 12.0,
+        chlorine_mg_l: 0.01,
+        flow_m3h: 24.68,
+        totalizer_m3: 86,
+        temperature_c: 25.2,
+      },
+      bootId: 'rtu-khetpaliya',
+    };
+    for (let i = 0; i <= 6; i++) {
+      const sec = i * 20;
+      const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+      const ss = String(sec % 60).padStart(2, '0');
+      oht04Live = {
+        ...oht04Live,
+        seq: 20 + i,
+        sampledAt: `2026-12-04T11:${mm}:${ss}.000Z`,
+      };
+      oht04FlowState = updatePipeFlowState(oht04FlowState, oht04Live);
+    }
+
+    const oht04Html = renderToStaticMarkup(
+      React.createElement(OHTDetailProcess, {
+        state: oht04Live,
+        metadata: oht04Meta,
+        pipeFlow: oht04FlowState,
+        historyRecords: [],
+      })
+    );
+    expect(oht04Html).toContain('24.68');
+    expect(oht04Html).toContain('86.0');
+    expect(oht04Html).toContain('Flowing');
+    expect(oht04Html).toContain('inlet-pipe-flow-active');
+    expect(oht04Html).not.toContain('Stopped');
   });
 });
 

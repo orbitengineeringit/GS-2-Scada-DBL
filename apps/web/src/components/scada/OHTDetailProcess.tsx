@@ -43,7 +43,7 @@ function getQualityPill(quality: SensorQuality | undefined, status: OhtLiveState
         'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
     };
   }
-  if (quality === 'bad') {
+  if (status === 'FAULT' || quality === 'bad') {
     return {
       label: 'Fault',
       className:
@@ -76,8 +76,75 @@ function getQualityPill(quality: SensorQuality | undefined, status: OhtLiveState
     className:
       status === 'DEMO'
         ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800'
-        : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
+        : 'bg-[#dcfce7] text-[#16a34a] border-[#bbf7d0] dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800/60',
   };
+}
+
+function renderInletInstrumentPill({
+  kind,
+  quality,
+  status,
+  isInletFlowing,
+  flowVal,
+  fallbackPill,
+  compact,
+  hideFallbackWhenCornerPillShown = false,
+}: {
+  kind: 'ft' | 'tt';
+  quality: SensorQuality | undefined;
+  status: OhtLiveState['status'];
+  isInletFlowing: boolean;
+  flowVal: number | null;
+  fallbackPill: { label: string; className: string };
+  compact: boolean;
+  hideFallbackWhenCornerPillShown?: boolean;
+}) {
+  const isDegradedStatus = status !== 'LIVE' && status !== 'DEMO';
+  const isDegradedQuality =
+    quality === 'bad' || quality === 'missing' || quality === 'uncertain';
+  const sizeClass = compact ? 'px-1.5 py-0.5 text-[9px] leading-none' : 'px-1.5 py-0.5 text-[10px]';
+
+  if (isDegradedStatus || isDegradedQuality) {
+    if (hideFallbackWhenCornerPillShown) return null;
+    return (
+      <span
+        className={`inline-flex items-center rounded-full border font-semibold shrink-0 whitespace-nowrap ${sizeClass} ${fallbackPill.className}`}
+      >
+        {fallbackPill.label}
+      </span>
+    );
+  }
+
+  if (isInletFlowing) {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold shrink-0 whitespace-nowrap ${sizeClass}`}
+      >
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
+        Flowing
+      </span>
+    );
+  }
+
+  if (kind === 'ft' && (flowVal === null || flowVal <= 0.1)) {
+    return (
+      <span
+        className={`inline-flex items-center rounded-full border bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 font-semibold shrink-0 whitespace-nowrap ${sizeClass}`}
+      >
+        No Flow
+      </span>
+    );
+  }
+
+  if (hideFallbackWhenCornerPillShown) return null;
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border font-semibold shrink-0 whitespace-nowrap ${sizeClass} ${fallbackPill.className}`}
+    >
+      {fallbackPill.label}
+    </span>
+  );
 }
 
 // Green bullseye probe icon for CL-01 (Chlorine Analyzer) matching target
@@ -605,16 +672,16 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-sm font-bold text-slate-900 dark:text-white leading-tight">FT-01</span>
-                    {isInletFlowing ? (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
-                        Flowing
-                      </span>
-                    ) : state.quality?.flow_m3h === 'missing' || state.quality?.flow_m3h === 'bad' ? null : (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-medium">
-                        Stopped
-                      </span>
-                    )}
+                    {renderInletInstrumentPill({
+                      kind: 'ft',
+                      quality: state.quality?.flow_m3h,
+                      status,
+                      isInletFlowing,
+                      flowVal,
+                      fallbackPill: ftPill,
+                      compact: false,
+                      hideFallbackWhenCornerPillShown: true,
+                    })}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Flow Meter (Inlet)</div>
                 </div>
@@ -648,16 +715,16 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-sm font-bold text-slate-900 dark:text-white leading-tight">TT-01</span>
-                    {isInletFlowing ? (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
-                        Flowing
-                      </span>
-                    ) : state.quality?.totalizer_m3 === 'missing' || state.quality?.totalizer_m3 === 'bad' ? null : (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-medium">
-                        Stopped
-                      </span>
-                    )}
+                    {renderInletInstrumentPill({
+                      kind: 'tt',
+                      quality: state.quality?.totalizer_m3,
+                      status,
+                      isInletFlowing,
+                      flowVal,
+                      fallbackPill: ttPill,
+                      compact: false,
+                      hideFallbackWhenCornerPillShown: true,
+                    })}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Flow Totalizer</div>
                 </div>
@@ -1136,20 +1203,15 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">FT-01</span>
-                        {isInletFlowing ? (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold leading-none">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
-                            Flowing
-                          </span>
-                        ) : state.quality?.flow_m3h === 'missing' || state.quality?.flow_m3h === 'bad' ? (
-                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none ${ftPill.className}`}>
-                            {ftPill.label}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-[9px] font-medium leading-none">
-                            Stopped
-                          </span>
-                        )}
+                        {renderInletInstrumentPill({
+                          kind: 'ft',
+                          quality: state.quality?.flow_m3h,
+                          status,
+                          isInletFlowing,
+                          flowVal,
+                          fallbackPill: ftPill,
+                          compact: true,
+                        })}
                       </div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Flow Meter</div>
                     </div>
@@ -1178,20 +1240,15 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">TT-01</span>
-                        {isInletFlowing ? (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold leading-none">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
-                            Flowing
-                          </span>
-                        ) : state.quality?.totalizer_m3 === 'missing' || state.quality?.totalizer_m3 === 'bad' ? (
-                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none ${ttPill.className}`}>
-                            {ttPill.label}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-[9px] font-medium leading-none">
-                            Stopped
-                          </span>
-                        )}
+                        {renderInletInstrumentPill({
+                          kind: 'tt',
+                          quality: state.quality?.totalizer_m3,
+                          status,
+                          isInletFlowing,
+                          flowVal,
+                          fallbackPill: ttPill,
+                          compact: true,
+                        })}
                       </div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Flow Totalizer</div>
                     </div>
