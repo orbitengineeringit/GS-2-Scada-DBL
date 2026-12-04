@@ -431,12 +431,12 @@ export const TrendsPage: React.FC = () => {
             {
               yAxis: 0.2,
               lineStyle: { color: '#18A975', type: 'dashed', opacity: 0.7 },
-              label: { formatter: '0.20 mg/L', fontSize: 10 },
+              label: { formatter: 'Std 0.20 mg/L', fontSize: 10, position: 'insideEndBottom' },
             },
             {
               yAxis: 0.5,
               lineStyle: { color: '#0669D4', type: 'dashed', opacity: 0.55 },
-              label: { formatter: '0.50 mg/L', fontSize: 10 },
+              label: { formatter: 'Std 0.50 mg/L', fontSize: 10, position: 'insideEndTop' },
             },
           ],
         };
@@ -514,7 +514,7 @@ export const TrendsPage: React.FC = () => {
         yAxis: {
           type: 'value',
           min: metric === 'level_pct' ? 0 : metric === 'totalizer_m3' ? undefined : 0,
-          max: metric === 'level_pct' ? 100 : undefined,
+          max: metric === 'level_pct' ? 100 : metric === 'chlorine_mg_l' ? 5 : undefined,
           scale: metric === 'totalizer_m3',
           axisLabel: {
             color: axisLabelColor,
@@ -717,9 +717,16 @@ export const TrendsPage: React.FC = () => {
       {/* Main Trends Chart Box */}
       <div className="rounded-2xl border border-scada-border-light dark:border-scada-border-dark bg-white dark:bg-scada-panel-dark p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm sm:text-base font-bold text-scada-navy dark:text-white">
-            {metricDetails[metric].title} ({metricDetails[metric].unit}) vs Time (IST)
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm sm:text-base font-bold text-scada-navy dark:text-white">
+              {metricDetails[metric].title} ({metricDetails[metric].unit}) vs Time (IST)
+            </h2>
+            {metric === 'chlorine_mg_l' && (
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                Range: 0–5 ppm · Std: 0.20–0.50 mg/L
+              </span>
+            )}
+          </div>
           <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
             Timezone: Asia/Kolkata · {mode === 'live' && !livePaused ? 'Live Stream Active' : mode === 'live' ? 'Live Paused' : 'Historical Query'}
           </span>

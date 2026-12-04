@@ -507,13 +507,13 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
           yAxis: 0.2,
           name: 'Min Potable 0.2',
           lineStyle: { color: '#18A975', type: 'dashed', opacity: 0.65 },
-          label: { formatter: '0.20 mg/L', fontSize: 9 },
+          label: { formatter: 'Std 0.20 mg/L', fontSize: 9, position: 'insideEndBottom' },
         },
         {
           yAxis: 0.5,
           name: 'Ref 0.5',
           lineStyle: { color: '#0669D4', type: 'dashed', opacity: 0.55 },
-          label: { formatter: '0.50 mg/L', fontSize: 9 },
+          label: { formatter: 'Std 0.50 mg/L', fontSize: 9, position: 'insideEndTop' },
         }
       );
     }
@@ -569,7 +569,7 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
         yAxis: {
           type: 'value',
           min: metric === 'level_pct' ? 0 : metric === 'totalizer_m3' ? undefined : 0,
-          max: metric === 'level_pct' ? 100 : undefined,
+          max: metric === 'level_pct' ? 100 : metric === 'chlorine_mg_l' ? 5 : undefined,
           scale: metric === 'totalizer_m3',
           axisLabel: {
             color: axisLabelColor,
@@ -646,7 +646,9 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
                 <h3 id={titleId} className="text-base sm:text-lg font-bold text-scada-navy dark:text-white truncate">
                   {currentInfo.title}
                 </h3>
-                <span className="text-xs text-slate-500 font-mono">({currentInfo.unit})</span>
+                <span className="text-xs text-slate-500 font-mono">
+                  ({currentInfo.unit}{metric === 'chlorine_mg_l' ? ' · 0–5 ppm' : ''})
+                </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 {displayName !== ohtId ? `${displayName} (${ohtId})` : `${ohtId} · ${metadata.siteLabel}`} · Realtime Trend &amp; Statistical Analysis
