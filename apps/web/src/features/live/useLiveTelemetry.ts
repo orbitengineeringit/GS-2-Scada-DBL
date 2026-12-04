@@ -8,9 +8,164 @@ import {
   WsServerMessageSchema,
   safeJsonParse,
 } from '@dbl-scada/contracts';
+import { SCADA_UNAUTHORIZED_EVENT } from '../../lib/apiFetch.js';
+
+export const MAX_STALLED_TOTALIZER_UPDATES = 4;
+
+export interface OhtPipeFlowState {
+  lastSampleKey: string | null;
+  lastValidTotalizer: number | null;
+  stalledTotalizerUpdates: number;
+  lastValidLevel: number | null;
+  isLevelDecreasing: boolean;
+}
+
+export interface PipeAnimationState {
+  isFlowMeterValid: boolean;
+  isFlowActive: boolean;
+  isTotalizerContradicted: boolean;
+  isInletFlowing: boolean;
+  isOutletFlowing: boolean;
+  isAnyPipeFlowing: boolean;
+}
+
+export function createDefaultPipeFlowState(): OhtPipeFlowState {
+  return {
+    lastSampleKey: null,
+    lastValidTotalizer: null,
+    stalledTotalizerUpdates: 0,
+    lastValidLevel: null,
+    isLevelDecreasing: false,
+  };
+}
+
+function getSampleKey(oht: OhtLiveState): string {
+  if (oht.sampledAt || oht.seq !== null) {
+    return `${oht.bootId ?? ''}|${oht.seq ?? ''}|${oht.sampledAt ?? ''}`;
+  }
+  return `vals|${oht.metrics.level_pct ?? 'null'}|${oht.metrics.flow_m3h ?? 'null'}|${oht.metrics.totalizer_m3 ?? 'null'}`;
+}
+
+export function updatePipeFlowState(
+  prev: OhtPipeFlowState | undefined,
+  next: OhtLiveState
+): OhtPipeFlowState {
+  const prevState = prev ?? createDefaultPipeFlowState();
+  const isActiveMode = next.status === 'LIVE' || next.status === 'DEMO';
+
+  if (!isActiveMode) {
+    return {
+      ...prevState,
+      stalledTotalizerUpdates: 0,
+      isLevelDecreasing: false,
+    };
+  }
+
+  const sampleKey = getSampleKey(next);
+  if (prevState.lastSampleKey === sampleKey) {
+    return prevState;
+  }
+
+  const levelValid =
+    typeof next.metrics.level_pct === 'number' &&
+    Number.isFinite(next.metrics.level_pct) &&
+    next.quality?.level_pct !== 'bad' &&
+    next.quality?.level_pct !== 'missing';
+
+  let nextLevel = prevState.lastValidLevel;
+  let isLevelDecreasing = false;
+  if (levelValid) {
+    const currLevel = next.metrics.level_pct!;
+    if (prevState.lastValidLevel !== null && currLevel < prevState.lastValidLevel - 0.001) {
+      isLevelDecreasing = true;
+    }
+    nextLevel = currLevel;
+  }
+
+  const flowValid =
+    typeof next.metrics.flow_m3h === 'number' &&
+    Number.isFinite(next.metrics.flow_m3h) &&
+    next.quality?.flow_m3h !== 'bad' &&
+    next.quality?.flow_m3h !== 'missing';
+  const flowActive = flowValid && next.metrics.flow_m3h! > 0.1;
+
+  const totValid =
+    typeof next.metrics.totalizer_m3 === 'number' &&
+    Number.isFinite(next.metrics.totalizer_m3) &&
+    next.quality?.totalizer_m3 !== 'bad' &&
+    next.quality?.totalizer_m3 !== 'missing';
+
+  let nextTotalizer = prevState.lastValidTotalizer;
+  let nextStalled = 0;
+
+  if (totValid) {
+    const currTotalizer = next.metrics.totalizer_m3!;
+    if (prevState.lastValidTotalizer === null) {
+      nextTotalizer = currTotalizer;
+      nextStalled = 0;
+    } else if (currTotalizer > prevState.lastValidTotalizer) {
+      nextTotalizer = currTotalizer;
+      nextStalled = 0;
+    } else if (currTotalizer < prevState.lastValidTotalizer) {
+      // Totalizer reset/rollover
+      nextTotalizer = currTotalizer;
+      nextStalled = 0;
+    } else {
+      nextTotalizer = currTotalizer;
+      nextStalled = flowActive ? prevState.stalledTotalizerUpdates + 1 : 0;
+    }
+  }
+
+  return {
+    lastSampleKey: sampleKey,
+    lastValidTotalizer: nextTotalizer,
+    stalledTotalizerUpdates: nextStalled,
+    lastValidLevel: nextLevel,
+    isLevelDecreasing,
+  };
+}
+
+export function computePipeAnimationState(
+  liveState: OhtLiveState,
+  pipeFlow?: OhtPipeFlowState
+): PipeAnimationState {
+  const isActiveMode = liveState.status === 'LIVE' || liveState.status === 'DEMO';
+  const flowVal =
+    typeof liveState.metrics.flow_m3h === 'number' && Number.isFinite(liveState.metrics.flow_m3h)
+      ? liveState.metrics.flow_m3h
+      : null;
+
+  const isFlowMeterValid =
+    liveState.quality?.flow_m3h !== 'bad' &&
+    liveState.quality?.flow_m3h !== 'missing' &&
+    flowVal !== null;
+
+  const isFlowActive = isActiveMode && isFlowMeterValid && flowVal! > 0.1;
+  const isTotalizerContradicted =
+    isFlowActive && (pipeFlow?.stalledTotalizerUpdates ?? 0) >= MAX_STALLED_TOTALIZER_UPDATES;
+  const isInletFlowing = isFlowActive && !isTotalizerContradicted;
+
+  const levelValid =
+    typeof liveState.metrics.level_pct === 'number' &&
+    Number.isFinite(liveState.metrics.level_pct) &&
+    liveState.quality?.level_pct !== 'bad' &&
+    liveState.quality?.level_pct !== 'missing';
+
+  const isOutletFlowing = isActiveMode && levelValid && Boolean(pipeFlow?.isLevelDecreasing);
+
+  return {
+    isFlowMeterValid,
+    isFlowActive,
+    isTotalizerContradicted,
+    isInletFlowing,
+    isOutletFlowing,
+    isAnyPipeFlowing: isInletFlowing || isOutletFlowing,
+  };
+}
 
 interface LiveTelemetryStore {
   ohts: Record<OhtId, OhtLiveState>;
+  pipeFlow: Record<OhtId, OhtPipeFlowState>;
   summary: FleetSummary;
   brokerConnected: boolean;
   storageHealthy: boolean;
@@ -61,6 +216,10 @@ const initialOhts = Object.fromEntries(
   CONFIGURED_OHTS.map((meta) => [meta.id, createDefaultOhtState(meta.id)])
 ) as Record<OhtId, OhtLiveState>;
 
+const initialPipeFlow = Object.fromEntries(
+  CONFIGURED_OHTS.map((meta) => [meta.id, createDefaultPipeFlowState()])
+) as Record<OhtId, OhtPipeFlowState>;
+
 const initialSummary: FleetSummary = {
   totalOhts: 12,
   onlineCount: 0,
@@ -79,6 +238,7 @@ const initialSummary: FleetSummary = {
 
 export const useLiveTelemetryStore = create<LiveTelemetryStore>((set) => ({
   ohts: initialOhts,
+  pipeFlow: initialPipeFlow,
   summary: initialSummary,
   brokerConnected: false,
   storageHealthy: true,
@@ -86,12 +246,19 @@ export const useLiveTelemetryStore = create<LiveTelemetryStore>((set) => ({
   lastMessageTime: null,
 
   setSnapshot: (snapshot) =>
-    set({
-      ohts: snapshot.ohts,
-      summary: snapshot.summary,
-      brokerConnected: snapshot.brokerConnected,
-      storageHealthy: snapshot.storageHealthy,
-      lastMessageTime: new Date().toISOString(),
+    set((state) => {
+      const nextPipeFlow = { ...state.pipeFlow };
+      for (const id of OHT_IDS) {
+        nextPipeFlow[id] = updatePipeFlowState(state.pipeFlow[id], snapshot.ohts[id]);
+      }
+      return {
+        ohts: snapshot.ohts,
+        pipeFlow: nextPipeFlow,
+        summary: snapshot.summary,
+        brokerConnected: snapshot.brokerConnected,
+        storageHealthy: snapshot.storageHealthy,
+        lastMessageTime: new Date().toISOString(),
+      };
     }),
 
   applyDelta: (ohtId, delta, summary) =>
@@ -99,6 +266,10 @@ export const useLiveTelemetryStore = create<LiveTelemetryStore>((set) => ({
       ohts: {
         ...state.ohts,
         [ohtId]: delta,
+      },
+      pipeFlow: {
+        ...state.pipeFlow,
+        [ohtId]: updatePipeFlowState(state.pipeFlow[ohtId], delta),
       },
       summary,
       lastMessageTime: new Date().toISOString(),
@@ -164,6 +335,7 @@ export function initLiveWebSocket(): () => void {
 
     try {
       const socket = new WebSocket(wsUrl);
+      let socketOpened = false;
       globalSocket = socket;
 
       socket.onopen = () => {
@@ -171,6 +343,7 @@ export function initLiveWebSocket(): () => void {
           socket.close(1000, 'Stale connection');
           return;
         }
+        socketOpened = true;
         useLiveTelemetryStore.getState().setWsConnected(true);
       };
 
@@ -223,7 +396,13 @@ export function initLiveWebSocket(): () => void {
         if (isDisposed) return;
         if (NON_RETRYABLE_CLOSE_CODES.has(event.code)) {
           console.warn(`[WS] Connection closed (${event.code}); automatic reconnect paused until re-authentication`);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event(SCADA_UNAUTHORIZED_EVENT));
+          }
           return;
+        }
+        if (!socketOpened && event.code === 1006 && typeof window !== 'undefined') {
+          window.dispatchEvent(new Event(SCADA_UNAUTHORIZED_EVENT));
         }
         scheduleReconnect();
       };
@@ -263,6 +442,13 @@ export function initLiveWebSocket(): () => void {
  */
 export function useOhtLiveState(ohtId: OhtId): OhtLiveState {
   return useLiveTelemetryStore((state) => state.ohts[ohtId]);
+}
+
+/**
+ * Hook to select per-OHT pipe flow & level delta tracking state
+ */
+export function useOhtPipeFlowState(ohtId: OhtId): OhtPipeFlowState {
+  return useLiveTelemetryStore((state) => state.pipeFlow[ohtId]);
 }
 
 /**

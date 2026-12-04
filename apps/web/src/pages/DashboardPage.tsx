@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { OHT_IDS, type TrendsResponse } from '@dbl-scada/contracts';
 import { useFleetSummary, useLiveTelemetryStore } from '../features/live/useLiveTelemetry.js';
+import { apiFetch } from '../lib/apiFetch.js';
 import { formatIstDateTime } from '../design/tokens.js';
 import {
   Building2,
@@ -166,8 +167,7 @@ export const DashboardPage: React.FC = () => {
   useEffect(() => {
     const controller = new AbortController();
     const ohtIdsParam = OHT_IDS.join(',');
-    fetch(`/api/v1/trends?ohtIds=${ohtIdsParam}&metric=level_pct&range=${levelRange}`, {
-      credentials: 'include',
+    apiFetch(`/api/v1/trends?ohtIds=${ohtIdsParam}&metric=level_pct&range=${levelRange}&resolution=5m`, {
       signal: controller.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -183,8 +183,7 @@ export const DashboardPage: React.FC = () => {
   useEffect(() => {
     const controller = new AbortController();
     const ohtIdsParam = OHT_IDS.join(',');
-    fetch(`/api/v1/trends?ohtIds=${ohtIdsParam}&metric=chlorine_mg_l&range=${chlorineRange}`, {
-      credentials: 'include',
+    apiFetch(`/api/v1/trends?ohtIds=${ohtIdsParam}&metric=chlorine_mg_l&range=${chlorineRange}&resolution=5m`, {
       signal: controller.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -197,7 +196,7 @@ export const DashboardPage: React.FC = () => {
     return () => controller.abort();
   }, [chlorineRange]);
 
-  // Group tanks by level brackets strictly from live telemetry
+  // Group tanks by level brackets strictly from live/demo valid telemetry (excluding STALE/OFFLINE)
   const { highTanks, midHighTanks, midLowTanks, lowTanks, offlineTanks } = useMemo(() => {
     let high = 0;
     let midHigh = 0;
@@ -208,7 +207,9 @@ export const DashboardPage: React.FC = () => {
     OHT_IDS.forEach((id) => {
       const s = ohtsState[id];
       const lvl = s?.metrics?.level_pct;
-      if (s && s.status !== 'OFFLINE' && typeof lvl === 'number' && Number.isFinite(lvl)) {
+      const isLiveOrDemo = s && (s.status === 'LIVE' || s.status === 'DEMO');
+      const isQualityOk = s?.quality?.level_pct !== 'bad' && s?.quality?.level_pct !== 'missing';
+      if (isLiveOrDemo && isQualityOk && typeof lvl === 'number' && Number.isFinite(lvl)) {
         if (lvl >= 80) high++;
         else if (lvl >= 60) midHigh++;
         else if (lvl >= 40) midLow++;
@@ -1101,7 +1102,7 @@ export const DashboardPage: React.FC = () => {
               <div className="flex items-center justify-between gap-3">
                 <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
                   <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600" />
-                  Offline
+                  Offline / Stale
                 </span>
                 <span className="font-bold text-slate-600 dark:text-slate-300 tabular-nums">
                   {offlineTanks}

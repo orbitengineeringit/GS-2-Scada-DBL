@@ -500,6 +500,158 @@ describe('SCADA UI Engineering Verification', () => {
     expect(formatFlow(Number.NaN)).toBe('—');
     expect(formatTotalizer(Number.NaN)).toBe('—');
   });
+
+  it('Process Mimic: Separated inlet/outlet risers, TT-01 under FT-01, To Distribution, and 5-minute rollup labels', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const srcRoot = path.resolve(__dirname);
+
+    const processSrc = fs.readFileSync(
+      path.join(srcRoot, 'components/scada/OHTDetailProcess.tsx'),
+      'utf8'
+    );
+    expect(processSrc).toContain('(To Distribution)');
+    expect(processSrc).not.toContain('To City');
+    expect(processSrc).toContain('inlet-pipe-flow-active');
+    expect(processSrc).toContain('outlet-pipe-flow-active');
+    // TT-01 positioned cleanly below FT-01 on the inlet (left) side
+    expect(processSrc).toContain('style={{ left: 161, top: 68, width: 170, height: 82 }}');
+    expect(processSrc).toContain('style={{ left: 161, top: 156, width: 170, height: 84 }}');
+
+    const detailSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTDetailPage.tsx'), 'utf8');
+    expect(detailSrc).toContain('5-minute rollup');
+    expect(detailSrc).not.toContain('1-minute rollup');
+    expect(detailSrc).toContain("resolution: '5m'");
+
+    const historySrc = fs.readFileSync(path.join(srcRoot, 'pages/HistoryPage.tsx'), 'utf8');
+    expect(historySrc).toContain("useState<ResolutionType>('5m')");
+    expect(historySrc).toContain('5-Minute Rollup');
+  });
+
+  it('Pipe Flow State Machine: Inlet cross-checks totalizer, Outlet tracks decreasing LT level, STALE/OFFLINE stops all', async () => {
+    const {
+      createDefaultPipeFlowState,
+      updatePipeFlowState,
+      computePipeAnimationState,
+      MAX_STALLED_TOTALIZER_UPDATES,
+    } = await import('./features/live/useLiveTelemetry.js');
+
+    const makeOht = (overrides: {
+      status?: 'LIVE' | 'DEMO' | 'STALE' | 'OFFLINE' | 'FAULT';
+      seq?: number;
+      sampledAt?: string;
+      level_pct?: number | null;
+      flow_m3h?: number | null;
+      totalizer_m3?: number | null;
+      levelQ?: 'good' | 'bad' | 'missing';
+      flowQ?: 'good' | 'bad' | 'missing';
+      totQ?: 'good' | 'bad' | 'missing';
+    }) => ({
+      ohtId: 'OHT-01' as const,
+      status: overrides.status ?? 'LIVE',
+      metrics: {
+        level_pct: overrides.level_pct !== undefined ? overrides.level_pct : 50,
+        chlorine_mg_l: 0.35,
+        flow_m3h: overrides.flow_m3h !== undefined ? overrides.flow_m3h : 15.2,
+        totalizer_m3: overrides.totalizer_m3 !== undefined ? overrides.totalizer_m3 : 1917.0,
+        temperature_c: 22.0,
+      },
+      quality: {
+        level_pct: overrides.levelQ ?? 'good',
+        chlorine_mg_l: 'good' as const,
+        flow_m3h: overrides.flowQ ?? 'good',
+        totalizer_m3: overrides.totQ ?? 'good',
+        temperature_c: 'good' as const,
+      },
+      sampledAt: overrides.sampledAt ?? '2026-12-04T06:00:00.000Z',
+      receivedAt: '2026-12-04T06:00:01.000Z',
+      ageSeconds: 1,
+      seq: overrides.seq ?? 1,
+      bootId: 'boot-1',
+      isDemo: overrides.status === 'DEMO',
+      activeAlarmsCount: 0,
+    });
+
+    // 1. Initial single LIVE sample with flow > 0.1 animates inlet cleanly, outlet off
+    const s1 = makeOht({ seq: 1, sampledAt: '2026-12-04T06:00:00Z', level_pct: 50.0, flow_m3h: 18.5, totalizer_m3: 1917.0 });
+    let flowState = updatePipeFlowState(createDefaultPipeFlowState(), s1);
+    let anim = computePipeAnimationState(s1, flowState);
+    expect(anim.isInletFlowing).toBe(true);
+    expect(anim.isOutletFlowing).toBe(false);
+
+    // 2. Subsequent sample with advancing totalizer AND decreasing LT level -> BOTH inlet & outlet animate
+    const s2 = makeOht({ seq: 2, sampledAt: '2026-12-04T06:00:10Z', level_pct: 49.5, flow_m3h: 18.5, totalizer_m3: 1917.2 });
+    flowState = updatePipeFlowState(flowState, s2);
+    anim = computePipeAnimationState(s2, flowState);
+    expect(anim.isInletFlowing).toBe(true);
+    expect(anim.isOutletFlowing).toBe(true);
+
+    // 3. Re-delivering identical sample (e.g. WS reconnect snapshot) preserves isOutletFlowing
+    flowState = updatePipeFlowState(flowState, s2);
+    anim = computePipeAnimationState(s2, flowState);
+    expect(anim.isOutletFlowing).toBe(true);
+
+    // 4. Steady level and zero flow -> both animations stop
+    const s3 = makeOht({ seq: 3, sampledAt: '2026-12-04T06:00:20Z', level_pct: 49.5, flow_m3h: 0.0, totalizer_m3: 1917.2 });
+    flowState = updatePipeFlowState(flowState, s3);
+    anim = computePipeAnimationState(s3, flowState);
+    expect(anim.isInletFlowing).toBe(false);
+    expect(anim.isOutletFlowing).toBe(false);
+
+    // 5. Rising level with active flow -> inlet animates, outlet stays stopped
+    const s4 = makeOht({ seq: 4, sampledAt: '2026-12-04T06:00:30Z', level_pct: 50.2, flow_m3h: 22.0, totalizer_m3: 1917.4 });
+    flowState = updatePipeFlowState(flowState, s4);
+    anim = computePipeAnimationState(s4, flowState);
+    expect(anim.isInletFlowing).toBe(true);
+    expect(anim.isOutletFlowing).toBe(false);
+
+    // 6. Contradicted/stalled totalizer across MAX_STALLED_TOTALIZER_UPDATES distinct updates pauses inlet
+    let stalledSample = s4;
+    for (let i = 1; i <= MAX_STALLED_TOTALIZER_UPDATES; i++) {
+      stalledSample = makeOht({
+        seq: 4 + i,
+        sampledAt: `2026-12-04T06:00:${30 + i}Z`,
+        level_pct: 50.2,
+        flow_m3h: 22.0,
+        totalizer_m3: 1917.4,
+      });
+      flowState = updatePipeFlowState(flowState, stalledSample);
+    }
+    anim = computePipeAnimationState(stalledSample, flowState);
+    expect(anim.isTotalizerContradicted).toBe(true);
+    expect(anim.isInletFlowing).toBe(false);
+
+    // 7. Advancing totalizer again immediately resumes inlet animation
+    const sResumed = makeOht({ seq: 20, sampledAt: '2026-12-04T06:01:00Z', level_pct: 50.3, flow_m3h: 22.0, totalizer_m3: 1917.5 });
+    flowState = updatePipeFlowState(flowState, sResumed);
+    anim = computePipeAnimationState(sResumed, flowState);
+    expect(anim.isTotalizerContradicted).toBe(false);
+    expect(anim.isInletFlowing).toBe(true);
+
+    // 8. STALE and OFFLINE stop ALL pipe animations even with prior active state
+    const sDrop = makeOht({ seq: 21, sampledAt: '2026-12-04T06:01:10Z', level_pct: 49.0, flow_m3h: 20.0, totalizer_m3: 1917.6 });
+    flowState = updatePipeFlowState(flowState, sDrop);
+    expect(computePipeAnimationState(sDrop, flowState).isOutletFlowing).toBe(true);
+
+    const sStale = makeOht({ status: 'STALE', seq: 21, sampledAt: '2026-12-04T06:01:10Z', level_pct: 49.0, flow_m3h: 20.0, totalizer_m3: 1917.6 });
+    flowState = updatePipeFlowState(flowState, sStale);
+    const staleAnim = computePipeAnimationState(sStale, flowState);
+    expect(staleAnim.isInletFlowing).toBe(false);
+    expect(staleAnim.isOutletFlowing).toBe(false);
+
+    const sOffline = makeOht({ status: 'OFFLINE', seq: 21, sampledAt: '2026-12-04T06:01:10Z', level_pct: 49.0, flow_m3h: 20.0, totalizer_m3: 1917.6 });
+    flowState = updatePipeFlowState(flowState, sOffline);
+    const offlineAnim = computePipeAnimationState(sOffline, flowState);
+    expect(offlineAnim.isInletFlowing).toBe(false);
+    expect(offlineAnim.isOutletFlowing).toBe(false);
+
+    // 9. Bad flow quality stops inlet animation
+    const sBadFlow = makeOht({ seq: 22, sampledAt: '2026-12-04T06:01:20Z', level_pct: 48.0, flow_m3h: 20.0, totalizer_m3: 1917.7, flowQ: 'bad' });
+    flowState = updatePipeFlowState(flowState, sBadFlow);
+    const badAnim = computePipeAnimationState(sBadFlow, flowState);
+    expect(badAnim.isInletFlowing).toBe(false);
+    expect(badAnim.isOutletFlowing).toBe(true);
+  });
 });
 
 

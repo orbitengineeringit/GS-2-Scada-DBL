@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { type OhtId, type ExportFormat, CONFIGURED_OHTS } from '@dbl-scada/contracts';
 import { useAuth } from '../context/AuthContext.js';
 import { useOhtLiveState } from '../features/live/useLiveTelemetry.js';
+import { apiFetch } from '../lib/apiFetch.js';
 import { OHTDetailProcess } from '../components/scada/OHTDetailProcess.js';
 import { TrendsModal } from '../components/trends/TrendsModal.js';
 import { Sparkline } from '../components/scada/Sparkline.js';
@@ -91,7 +92,9 @@ export const OHTDetailPage: React.FC = () => {
   // Historical records for this tank
   const [tankHistory, setTankHistory] = useState<any[]>([]);
   const [totalEstimated, setTotalEstimated] = useState<number>(0);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [loadingMoreHistory, setLoadingMoreHistory] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
 
   // Date controls
@@ -104,6 +107,10 @@ export const OHTDetailPage: React.FC = () => {
   const [customRangeModalOpen, setCustomRangeModalOpen] = useState(false);
   const [customFrom, setCustomFrom] = useState<string>(() => getTodayIstDateString());
   const [customTo, setCustomTo] = useState<string>(() => getTodayIstDateString());
+  const [appliedCustomRange, setAppliedCustomRange] = useState<{ from: string; to: string }>(() => {
+    const today = getTodayIstDateString();
+    return { from: today, to: today };
+  });
   const [customRangeError, setCustomRangeError] = useState<string | null>(null);
 
   // Export Modal
@@ -173,45 +180,95 @@ export const OHTDetailPage: React.FC = () => {
     setSearchParams(tab === 'process' ? {} : { tab });
   };
 
+  // Reset tank-specific history state immediately when switching tanks so prior tank records never leak
+  useEffect(() => {
+    setTankHistory([]);
+    setTotalEstimated(0);
+    setNextCursor(null);
+    setHistoryError(null);
+    setCurrentPage(1);
+  }, [validOhtId]);
+
+  const fetchTankHistory = useCallback(
+    async (opts?: { signal?: AbortSignal; cursor?: string }) => {
+      const isAppend = Boolean(opts?.cursor);
+      if (isAppend) {
+        setLoadingMoreHistory(true);
+      } else {
+        setLoadingHistory(true);
+        setHistoryError(null);
+        setTankHistory([]);
+        setTotalEstimated(0);
+        setNextCursor(null);
+      }
+      try {
+        const params = new URLSearchParams({
+          preset: selectedPreset,
+          ohtIds: validOhtId,
+          resolution: '5m',
+          limit: '250',
+        });
+        if (selectedPreset === 'custom' && appliedCustomRange.from && appliedCustomRange.to) {
+          const fromIso = new Date(`${appliedCustomRange.from}T00:00:00+05:30`).toISOString();
+          const toIso = new Date(`${appliedCustomRange.to}T23:59:59+05:30`).toISOString();
+          params.set('from', fromIso);
+          params.set('to', toIso);
+        }
+        if (opts?.cursor) {
+          params.set('cursor', opts.cursor);
+        }
+        const res = await apiFetch(`/api/v1/history?${params.toString()}`, {
+          signal: opts?.signal,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const recs = Array.isArray(data.records) ? data.records : [];
+          if (isAppend) {
+            setTankHistory((prev) => {
+              const seen = new Set(prev.map((r) => r.id));
+              const merged = [...prev];
+              for (const row of recs) {
+                if (!seen.has(row.id)) {
+                  seen.add(row.id);
+                  merged.push(row);
+                }
+              }
+              return merged;
+            });
+          } else {
+            setTankHistory(recs);
+          }
+          setNextCursor(typeof data.nextCursor === 'string' ? data.nextCursor : null);
+          setTotalEstimated(typeof data.totalEstimated === 'number' ? data.totalEstimated : recs.length);
+        } else if (res.status === 401) {
+          setHistoryError('Session expired. Redirecting to sign in...');
+        } else {
+          const errBody = await res.json().catch(() => null);
+          setHistoryError(
+            errBody?.message || `Unable to load historical records for this tank (${res.status}).`
+          );
+        }
+      } catch (err: any) {
+        if (err?.name !== 'AbortError') {
+          console.warn('Failed to fetch tank history:', err);
+          setHistoryError('Network error while loading historical records.');
+        }
+      } finally {
+        if (!opts?.signal?.aborted) {
+          setLoadingHistory(false);
+          setLoadingMoreHistory(false);
+        }
+      }
+    },
+    [validOhtId, selectedPreset, appliedCustomRange]
+  );
+
   useEffect(() => {
     if (activeTab !== 'history') return;
     const controller = new AbortController();
-    fetchTankHistory(controller.signal);
+    fetchTankHistory({ signal: controller.signal });
     return () => controller.abort();
-  }, [activeTab, validOhtId, selectedPreset, isAuthenticated]);
-
-  const fetchTankHistory = async (signal?: AbortSignal) => {
-    setLoadingHistory(true);
-    setHistoryError(null);
-    setTankHistory([]);
-    setTotalEstimated(0);
-    try {
-      let q = `/api/v1/history?preset=${selectedPreset}&ohtIds=${validOhtId}&limit=250`;
-      if (selectedPreset === 'custom' && customFrom && customTo) {
-        const fromIso = new Date(`${customFrom}T00:00:00+05:30`).toISOString();
-        const toIso = new Date(`${customTo}T23:59:59+05:30`).toISOString();
-        q = `/api/v1/history?preset=custom&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&ohtIds=${validOhtId}&limit=250`;
-      }
-      const res = await fetch(q, { credentials: 'include', signal });
-      if (res.ok) {
-        const data = await res.json();
-        const recs = Array.isArray(data.records) ? data.records : [];
-        setTankHistory(recs);
-        setTotalEstimated(typeof data.totalEstimated === 'number' ? data.totalEstimated : recs.length);
-      } else {
-        setHistoryError('Unable to load historical records for this tank.');
-      }
-    } catch (err: any) {
-      if (err?.name !== 'AbortError') {
-        console.warn('Failed to fetch tank history:', err);
-        setHistoryError('Network error while loading historical records.');
-      }
-    } finally {
-      if (!signal?.aborted) {
-        setLoadingHistory(false);
-      }
-    }
-  };
+  }, [activeTab, isAuthenticated, fetchTankHistory]);
 
   const handleSelectPreset = (preset: 'today' | 'yesterday' | '7d' | '30d', label: string) => {
     setSelectedPreset(preset);
@@ -227,11 +284,11 @@ export const OHTDetailPage: React.FC = () => {
       return;
     }
     setCustomRangeError(null);
+    setAppliedCustomRange({ from: customFrom, to: customTo });
     setSelectedPreset('custom');
     setSelectedDateLabel(`${customFrom} to ${customTo}`);
     setCustomRangeModalOpen(false);
     setCurrentPage(1);
-    fetchTankHistory();
   };
 
   const downloadExportFile = async (downloadUrl: string, fallbackFilename: string) => {
@@ -239,7 +296,7 @@ export const OHTDetailPage: React.FC = () => {
       setExportError('Invalid export download path returned by server.');
       return false;
     }
-    const dlRes = await fetch(downloadUrl, { credentials: 'include' });
+    const dlRes = await apiFetch(downloadUrl);
     if (!dlRes.ok) {
       const errData = await dlRes.json().catch(() => null);
       setExportError(errData?.message || 'Unable to download generated export file.');
@@ -272,11 +329,11 @@ export const OHTDetailPage: React.FC = () => {
         query: {
           preset: selectedPreset,
           ohtIds: [validOhtId],
-          resolution: '1m',
-          ...(selectedPreset === 'custom' && customFrom && customTo
+          resolution: '5m',
+          ...(selectedPreset === 'custom' && appliedCustomRange.from && appliedCustomRange.to
             ? {
-                from: new Date(`${customFrom}T00:00:00+05:30`).toISOString(),
-                to: new Date(`${customTo}T23:59:59+05:30`).toISOString(),
+                from: new Date(`${appliedCustomRange.from}T00:00:00+05:30`).toISOString(),
+                to: new Date(`${appliedCustomRange.to}T23:59:59+05:30`).toISOString(),
               }
             : {}),
         },
@@ -287,9 +344,8 @@ export const OHTDetailPage: React.FC = () => {
         headers['x-csrf-token'] = csrfToken;
       }
 
-      const res = await fetch('/api/v1/exports', {
+      const res = await apiFetch('/api/v1/exports', {
         method: 'POST',
-        credentials: 'include',
         headers,
         body: JSON.stringify(payload),
       });
@@ -307,9 +363,7 @@ export const OHTDetailPage: React.FC = () => {
 
       pollIntervalRef.current = window.setInterval(async () => {
         try {
-          const pollRes = await fetch(`/api/v1/exports/${encodeURIComponent(job.id)}`, {
-            credentials: 'include',
-          });
+          const pollRes = await apiFetch(`/api/v1/exports/${encodeURIComponent(job.id)}`);
           if (!pollRes.ok) return;
           const currentJob = await pollRes.json();
           setExportJobProgress(currentJob.progressPercent);
@@ -428,12 +482,13 @@ export const OHTDetailPage: React.FC = () => {
     .map((r) => r.totalizer_m3)
     .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
 
-  // Pagination calculation
-  const totalRecords = Math.max(totalEstimated, tankHistory.length);
-  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+  // Pagination calculation over loaded records (+ cursor batching)
+  const totalLoaded = tankHistory.length;
+  const totalRecords = Math.max(totalEstimated, totalLoaded);
+  const totalPages = Math.max(1, Math.ceil(totalLoaded / pageSize));
   const startIndex = (currentPage - 1) * pageSize;
   const displayedRecords = tankHistory.slice(startIndex, startIndex + pageSize);
-  const endRecord = Math.min(startIndex + pageSize, totalRecords);
+  const endRecord = Math.min(startIndex + displayedRecords.length, totalLoaded);
 
   const getPageNumbers = () => {
     if (totalPages <= 7) {
@@ -670,7 +725,7 @@ export const OHTDetailPage: React.FC = () => {
                   History Log: {tankDisplayName}
                 </h2>
                 <p className="text-xs text-slate-600 dark:text-slate-400 font-normal mt-0.5">
-                  Chronological 1-minute rollup records for {metadata.siteLabel} (IST)
+                  Chronological 5-minute rollup records for {metadata.siteLabel} (IST)
                 </p>
               </div>
             </div>
@@ -786,7 +841,7 @@ export const OHTDetailPage: React.FC = () => {
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="bg-white dark:bg-slate-850 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 transition-all overflow-hidden min-w-0">
+            <div className="bg-white dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700/80 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 dark:hover:border-slate-600 transition-all overflow-hidden min-w-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#eff6ff] dark:bg-blue-950/40 border border-blue-100/60 dark:border-blue-900/50 flex items-center justify-center shrink-0 text-[#0084ff] dark:text-blue-400">
                   <Droplets className="w-5 h-5" />
@@ -801,7 +856,7 @@ export const OHTDetailPage: React.FC = () => {
               <Sparkline data={levelSparkline} strokeColor="#0084ff" gradientId="lvlSpark" width={76} height={32} />
             </div>
 
-            <div className="bg-white dark:bg-slate-850 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 transition-all overflow-hidden min-w-0">
+            <div className="bg-white dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700/80 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 dark:hover:border-slate-600 transition-all overflow-hidden min-w-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#ecfdf5] dark:bg-emerald-950/40 border border-emerald-100/60 dark:border-emerald-900/50 flex items-center justify-center shrink-0 text-[#10b981] dark:text-emerald-400">
                   <FlaskConical className="w-5 h-5" />
@@ -816,7 +871,7 @@ export const OHTDetailPage: React.FC = () => {
               <Sparkline data={chlorineSparkline} strokeColor="#10b981" gradientId="chlSpark" width={76} height={32} />
             </div>
 
-            <div className="bg-white dark:bg-slate-850 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 transition-all overflow-hidden min-w-0">
+            <div className="bg-white dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700/80 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 dark:hover:border-slate-600 transition-all overflow-hidden min-w-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#eff6ff] dark:bg-blue-950/40 border border-blue-100/60 dark:border-blue-900/50 flex items-center justify-center shrink-0 text-[#0084ff] dark:text-blue-400">
                   <Waves className="w-5 h-5" />
@@ -831,7 +886,7 @@ export const OHTDetailPage: React.FC = () => {
               <Sparkline data={flowSparkline} strokeColor="#0084ff" gradientId="flwSpark" width={76} height={32} />
             </div>
 
-            <div className="bg-white dark:bg-slate-850 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 transition-all overflow-hidden min-w-0">
+            <div className="bg-white dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700/80 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 dark:hover:border-slate-600 transition-all overflow-hidden min-w-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#f5f3ff] dark:bg-purple-950/40 border border-purple-100/60 dark:border-purple-900/50 flex items-center justify-center shrink-0 text-[#a855f7] dark:text-purple-400">
                   <Database className="w-5 h-5" />
@@ -1032,8 +1087,8 @@ export const OHTDetailPage: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-4 px-1 py-1">
             <div className="text-xs text-slate-600 dark:text-slate-400 font-medium text-center sm:text-left">
-              Showing {tankHistory.length > 0 ? startIndex + 1 : 0} - {Math.min(endRecord, totalRecords)} of{' '}
-              {totalRecords.toLocaleString()} records
+              Showing {totalLoaded > 0 ? startIndex + 1 : 0} - {endRecord} of{' '}
+              {totalLoaded.toLocaleString('en-IN')} loaded ({totalRecords.toLocaleString('en-IN')} total)
             </div>
 
             <div className="flex items-center flex-wrap justify-center gap-1.5">
@@ -1085,6 +1140,17 @@ export const OHTDetailPage: React.FC = () => {
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
+
+              {nextCursor && (
+                <button
+                  type="button"
+                  onClick={() => fetchTankHistory({ cursor: nextCursor })}
+                  disabled={loadingMoreHistory}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 text-xs font-semibold cursor-pointer"
+                >
+                  {loadingMoreHistory ? 'Loading...' : 'Load Older Batch'}
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 font-medium">

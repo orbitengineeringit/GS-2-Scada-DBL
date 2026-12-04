@@ -1,6 +1,7 @@
 import React, { useState, useId, useEffect, useRef, useMemo } from 'react';
 import { type OhtLiveState, type OhtMetadata } from '@dbl-scada/contracts';
 import { ChevronDown } from 'lucide-react';
+import { apiFetch } from '../../lib/apiFetch.js';
 
 interface OHTProcessLiveKpiGraphsProps {
   state: OhtLiveState;
@@ -232,10 +233,22 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
       rangeVal: string
     ): Promise<TrendApiPoint[]> => {
       try {
-        const res = await fetch(
-          `/api/v1/trends?ohtIds=${encodeURIComponent(metadata.id)}&metric=${metricName}&range=${encodeURIComponent(rangeVal)}`,
-          { credentials: 'include', signal: controller.signal }
-        );
+        const params = new URLSearchParams({
+          ohtIds: metadata.id,
+          metric: metricName,
+          resolution: '5m',
+        });
+        if (rangeVal === '12h') {
+          const nowMs = Date.now();
+          params.set('range', 'custom');
+          params.set('from', new Date(nowMs - 12 * 3600 * 1000).toISOString());
+          params.set('to', new Date(nowMs).toISOString());
+        } else {
+          params.set('range', rangeVal);
+        }
+        const res = await apiFetch(`/api/v1/trends?${params.toString()}`, {
+          signal: controller.signal,
+        });
         if (!res.ok) return [];
         const data = await res.json();
         return Array.isArray(data?.series?.[0]?.points) ? data.series[0].points : [];
