@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { type OhtId, type ExportFormat } from '@dbl-scada/contracts';
 import { useAuth } from '../context/AuthContext.js';
 import { useOhtLiveState, useLiveTelemetryStore } from '../features/live/useLiveTelemetry.js';
-import { getOhtPrimaryName, useOhtMetadataList } from '../features/ohts/ohtMetadata.js';
+import { getOhtPrimaryName, isFlowMeterSupported, useOhtMetadataList } from '../features/ohts/ohtMetadata.js';
 import { matchesOhtSearch } from '../features/ohts/ohtGridUtils.js';
 import { apiFetch } from '../lib/apiFetch.js';
 import { OHTDetailProcess } from '../components/scada/OHTDetailProcess.js';
@@ -514,6 +514,7 @@ export const OHTDetailPage: React.FC = () => {
   };
 
   const tankDisplayName = getOhtPrimaryName(metadata);
+  const hasFlowMeter = isFlowMeterSupported(metadata);
 
   const liveOhtCount = ohtMetadataList.filter((m) => {
     const st = ohtsLiveMap[m.id]?.status;
@@ -809,7 +810,7 @@ export const OHTDetailPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className={hasFlowMeter ? 'grid grid-cols-1 md:grid-cols-3 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
             <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 min-w-0">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block mb-2">
                 Level (%) &amp; Storage Span
@@ -826,26 +827,28 @@ export const OHTDetailPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 min-w-0">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block mb-2">
-                Instantaneous Flow &amp; Totalizer
-              </span>
-              <div className="text-2xl sm:text-3xl font-mono tabular-nums font-bold text-slate-900 dark:text-white mb-2">
-                {typeof liveState?.metrics.flow_m3h === 'number' &&
-                Number.isFinite(liveState.metrics.flow_m3h) &&
-                liveState.status !== 'OFFLINE'
-                  ? `${liveState.metrics.flow_m3h.toFixed(1)} m³/h`
-                  : '—'}
+            {hasFlowMeter && (
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 min-w-0">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block mb-2">
+                  Instantaneous Flow &amp; Totalizer
+                </span>
+                <div className="text-2xl sm:text-3xl font-mono tabular-nums font-bold text-slate-900 dark:text-white mb-2">
+                  {typeof liveState?.metrics.flow_m3h === 'number' &&
+                  Number.isFinite(liveState.metrics.flow_m3h) &&
+                  liveState.status !== 'OFFLINE'
+                    ? `${liveState.metrics.flow_m3h.toFixed(1)} m³/h`
+                    : '—'}
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Cumulative:{' '}
+                  {typeof liveState?.metrics.totalizer_m3 === 'number' &&
+                  Number.isFinite(liveState.metrics.totalizer_m3) &&
+                  liveState.status !== 'OFFLINE'
+                    ? `${Number(liveState.metrics.totalizer_m3.toFixed(1)).toLocaleString('en-IN')} m³`
+                    : '—'}
+                </p>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                Cumulative:{' '}
-                {typeof liveState?.metrics.totalizer_m3 === 'number' &&
-                Number.isFinite(liveState.metrics.totalizer_m3) &&
-                liveState.status !== 'OFFLINE'
-                  ? `${Number(liveState.metrics.totalizer_m3.toFixed(1)).toLocaleString('en-IN')} m³`
-                  : '—'}
-              </p>
-            </div>
+            )}
 
             <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 min-w-0">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block mb-2">
@@ -994,7 +997,7 @@ export const OHTDetailPage: React.FC = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className={hasFlowMeter ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4' : 'grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4'}>
             <div className="bg-white dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700/80 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 dark:hover:border-slate-600 transition-all overflow-hidden min-w-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#eff6ff] dark:bg-blue-950/40 border border-blue-100/60 dark:border-blue-900/50 flex items-center justify-center shrink-0 text-[#0084ff] dark:text-blue-400">
@@ -1025,35 +1028,39 @@ export const OHTDetailPage: React.FC = () => {
               <Sparkline data={chlorineSparkline} strokeColor="#10b981" gradientId="chlSpark" width={76} height={32} />
             </div>
 
-            <div className="bg-white dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700/80 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 dark:hover:border-slate-600 transition-all overflow-hidden min-w-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#eff6ff] dark:bg-blue-950/40 border border-blue-100/60 dark:border-blue-900/50 flex items-center justify-center shrink-0 text-[#0084ff] dark:text-blue-400">
-                  <Waves className="w-5 h-5" />
+            {hasFlowMeter && (
+              <>
+                <div className="bg-white dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700/80 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 dark:hover:border-slate-600 transition-all overflow-hidden min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#eff6ff] dark:bg-blue-950/40 border border-blue-100/60 dark:border-blue-900/50 flex items-center justify-center shrink-0 text-[#0084ff] dark:text-blue-400">
+                      <Waves className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs text-slate-600 dark:text-slate-400 font-medium block">Average Flow</span>
+                      <span className="text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-white tracking-tight mt-0.5 block whitespace-nowrap">
+                        {avgFlowValue !== null ? `${avgFlowValue} m³/h` : '—'}
+                      </span>
+                    </div>
+                  </div>
+                  <Sparkline data={flowSparkline} strokeColor="#0084ff" gradientId="flwSpark" width={76} height={32} />
                 </div>
-                <div className="min-w-0">
-                  <span className="text-xs text-slate-600 dark:text-slate-400 font-medium block">Average Flow</span>
-                  <span className="text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-white tracking-tight mt-0.5 block whitespace-nowrap">
-                    {avgFlowValue !== null ? `${avgFlowValue} m³/h` : '—'}
-                  </span>
-                </div>
-              </div>
-              <Sparkline data={flowSparkline} strokeColor="#0084ff" gradientId="flwSpark" width={76} height={32} />
-            </div>
 
-            <div className="bg-white dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700/80 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 dark:hover:border-slate-600 transition-all overflow-hidden min-w-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#f5f3ff] dark:bg-purple-950/40 border border-purple-100/60 dark:border-purple-900/50 flex items-center justify-center shrink-0 text-[#a855f7] dark:text-purple-400">
-                  <Database className="w-5 h-5" />
+                <div className="bg-white dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700/80 rounded-2xl p-4 flex items-center justify-between gap-2 shadow-xs hover:border-slate-200 dark:hover:border-slate-600 transition-all overflow-hidden min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#f5f3ff] dark:bg-purple-950/40 border border-purple-100/60 dark:border-purple-900/50 flex items-center justify-center shrink-0 text-[#a855f7] dark:text-purple-400">
+                      <Database className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs text-slate-600 dark:text-slate-400 font-medium block">Latest Totalizer</span>
+                      <span className="text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-white tracking-tight mt-0.5 block whitespace-nowrap">
+                        {totalizerTodayValue !== null ? `${totalizerTodayValue} m³` : '—'}
+                      </span>
+                    </div>
+                  </div>
+                  <Sparkline data={totalizerSparkline} strokeColor="#a855f7" gradientId="totSpark" width={76} height={32} />
                 </div>
-                <div className="min-w-0">
-                  <span className="text-xs text-slate-600 dark:text-slate-400 font-medium block">Latest Totalizer</span>
-                  <span className="text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-white tracking-tight mt-0.5 block whitespace-nowrap">
-                    {totalizerTodayValue !== null ? `${totalizerTodayValue} m³` : '—'}
-                  </span>
-                </div>
-              </div>
-              <Sparkline data={totalizerSparkline} strokeColor="#a855f7" gradientId="totSpark" width={76} height={32} />
-            </div>
+              </>
+            )}
           </div>
 
           {/* MOBILE CARD LIST (<768px) */}
@@ -1099,25 +1106,29 @@ export const OHTDetailPage: React.FC = () => {
                             : '—'}
                         </span>
                       </div>
-                      <div>
-                        <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Flow</span>
-                        <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-200">
-                          {typeof r.flow_m3h === 'number' && Number.isFinite(r.flow_m3h)
-                            ? `${r.flow_m3h.toFixed(1)} m³/h`
-                            : '—'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Totalizer</span>
-                        <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-200">
-                          {typeof r.totalizer_m3 === 'number' && Number.isFinite(r.totalizer_m3)
-                            ? `${Number(r.totalizer_m3.toFixed(1)).toLocaleString('en-IN', {
-                                minimumFractionDigits: 1,
-                                maximumFractionDigits: 1,
-                              })} m³`
-                            : '—'}
-                        </span>
-                      </div>
+                      {hasFlowMeter && (
+                        <>
+                          <div>
+                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Flow</span>
+                            <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-200">
+                              {typeof r.flow_m3h === 'number' && Number.isFinite(r.flow_m3h)
+                                ? `${r.flow_m3h.toFixed(1)} m³/h`
+                                : '—'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Totalizer</span>
+                            <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-200">
+                              {typeof r.totalizer_m3 === 'number' && Number.isFinite(r.totalizer_m3)
+                                ? `${Number(r.totalizer_m3.toFixed(1)).toLocaleString('en-IN', {
+                                    minimumFractionDigits: 1,
+                                    maximumFractionDigits: 1,
+                                  })} m³`
+                                : '—'}
+                            </span>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -1148,18 +1159,22 @@ export const OHTDetailPage: React.FC = () => {
                       <span>Chlorine (mg/L)</span>
                     </span>
                   </th>
-                  <th className="px-4 py-3.5">
-                    <span className="flex items-center gap-1.5">
-                      <Waves className="w-3.5 h-3.5 text-[#0084ff]" />
-                      <span>Flow (m³/h)</span>
-                    </span>
-                  </th>
-                  <th className="px-4 py-3.5">
-                    <span className="flex items-center gap-1.5">
-                      <Database className="w-3.5 h-3.5 text-[#a855f7]" />
-                      <span>Totalizer (m³)</span>
-                    </span>
-                  </th>
+                  {hasFlowMeter && (
+                    <>
+                      <th className="px-4 py-3.5">
+                        <span className="flex items-center gap-1.5">
+                          <Waves className="w-3.5 h-3.5 text-[#0084ff]" />
+                          <span>Flow (m³/h)</span>
+                        </span>
+                      </th>
+                      <th className="px-4 py-3.5">
+                        <span className="flex items-center gap-1.5">
+                          <Database className="w-3.5 h-3.5 text-[#a855f7]" />
+                          <span>Totalizer (m³)</span>
+                        </span>
+                      </th>
+                    </>
+                  )}
                   <th className="px-4 py-3.5">
                     <span className="flex items-center gap-1.5">
                       <FileText className="w-3.5 h-3.5 text-slate-400" />
@@ -1177,7 +1192,7 @@ export const OHTDetailPage: React.FC = () => {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {displayedRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-500 dark:text-slate-400 font-sans">
+                    <td colSpan={hasFlowMeter ? 7 : 5} className="p-8 text-center text-slate-500 dark:text-slate-400 font-sans">
                       {loadingHistory ? 'Loading historical log...' : 'No historical records available for this window.'}
                     </td>
                   </tr>
@@ -1207,19 +1222,23 @@ export const OHTDetailPage: React.FC = () => {
                             ? `${r.chlorine_mg_l.toFixed(2)}`
                             : '—'}
                         </td>
-                        <td className="px-4 py-3.5 font-normal tabular-nums text-slate-700 dark:text-slate-200">
-                          {typeof r.flow_m3h === 'number' && Number.isFinite(r.flow_m3h)
-                            ? `${r.flow_m3h.toFixed(1)}`
-                            : '—'}
-                        </td>
-                        <td className="px-4 py-3.5 font-normal tabular-nums text-slate-700 dark:text-slate-200">
-                          {typeof r.totalizer_m3 === 'number' && Number.isFinite(r.totalizer_m3)
-                            ? Number(Number(r.totalizer_m3).toFixed(1)).toLocaleString('en-IN', {
-                                minimumFractionDigits: 1,
-                                maximumFractionDigits: 1,
-                              })
-                            : '—'}
-                        </td>
+                        {hasFlowMeter && (
+                          <>
+                            <td className="px-4 py-3.5 font-normal tabular-nums text-slate-700 dark:text-slate-200">
+                              {typeof r.flow_m3h === 'number' && Number.isFinite(r.flow_m3h)
+                                ? `${r.flow_m3h.toFixed(1)}`
+                                : '—'}
+                            </td>
+                            <td className="px-4 py-3.5 font-normal tabular-nums text-slate-700 dark:text-slate-200">
+                              {typeof r.totalizer_m3 === 'number' && Number.isFinite(r.totalizer_m3)
+                                ? Number(Number(r.totalizer_m3).toFixed(1)).toLocaleString('en-IN', {
+                                    minimumFractionDigits: 1,
+                                    maximumFractionDigits: 1,
+                                  })
+                                : '—'}
+                            </td>
+                          </>
+                        )}
                         <td className="px-4 py-3.5 text-slate-500 dark:text-slate-400 font-normal tabular-nums">
                           {r.sampleCount ?? '—'}
                         </td>

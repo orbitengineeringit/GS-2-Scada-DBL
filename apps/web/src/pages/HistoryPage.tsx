@@ -8,6 +8,7 @@ import { OhtAssetSelector } from '../components/scada/OhtAssetSelector.js';
 import {
   getOhtSecondaryLabel,
   getOhtSelectorLabel,
+  isFlowMeterSupported,
   useOhtMetadataMap,
 } from '../features/ohts/ohtMetadata.js';
 import {
@@ -541,6 +542,17 @@ export const HistoryPage: React.FC = () => {
   };
 
   const isViewer = user?.role === 'viewer';
+  const showFlowColumns = useMemo(() => {
+    if (selectedOht === 'ALL') return true;
+    return isFlowMeterSupported(ohtMetadataMap[selectedOht as OhtId] ?? selectedOht);
+  }, [selectedOht, ohtMetadataMap]);
+
+  useEffect(() => {
+    if (!showFlowColumns && (sortField === 'flow_m3h' || sortField === 'totalizer_m3')) {
+      setSortField('time');
+      setSortDir('desc');
+    }
+  }, [showFlowColumns, sortField]);
 
   return (
     <div className="space-y-5 font-sans min-w-0">
@@ -702,8 +714,8 @@ export const HistoryPage: React.FC = () => {
         )}
       </div>
 
-      {/* 4 KPI Metric Cards Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* KPI Metric Cards Row (4 for flow-capable scope, 2 for non-flow OHT) */}
+      <div className={showFlowColumns ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'}>
         {/* Card 1: Average Level */}
         <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xs overflow-hidden">
           <div className="flex items-center justify-between gap-2 min-w-0">
@@ -744,45 +756,49 @@ export const HistoryPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Card 3: Average Flow */}
-        <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xs overflow-hidden">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[#eff6ff] dark:bg-blue-950/40 border border-blue-100/60 dark:border-blue-900/50 flex items-center justify-center shrink-0 text-[#0084ff] dark:text-blue-400">
-                <Waves className="w-5 h-5" />
+        {showFlowColumns && (
+          <>
+            {/* Card 3: Average Flow */}
+            <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xs overflow-hidden">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-[#eff6ff] dark:bg-blue-950/40 border border-blue-100/60 dark:border-blue-900/50 flex items-center justify-center shrink-0 text-[#0084ff] dark:text-blue-400">
+                    <Waves className="w-5 h-5" />
+                  </div>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 font-medium leading-tight">
+                    Average Flow
+                  </span>
+                </div>
+                <Sparkline data={flowSparkline} strokeColor="#0084ff" gradientId="histFlwSpark" width={88} height={30} />
               </div>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium leading-tight">
-                Average Flow
-              </span>
+              <div className="min-w-0">
+                <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">
+                  {avgFlow !== '—' ? `${avgFlow} m³/h` : '—'}
+                </span>
+              </div>
             </div>
-            <Sparkline data={flowSparkline} strokeColor="#0084ff" gradientId="histFlwSpark" width={88} height={30} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">
-              {avgFlow !== '—' ? `${avgFlow} m³/h` : '—'}
-            </span>
-          </div>
-        </div>
 
-        {/* Card 4: Latest Totalizer */}
-        <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xs overflow-hidden">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[#f5f3ff] dark:bg-purple-950/40 border border-purple-100/60 dark:border-purple-900/50 flex items-center justify-center shrink-0 text-[#a855f7] dark:text-purple-400">
-                <Database className="w-5 h-5" />
+            {/* Card 4: Latest Totalizer */}
+            <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xs overflow-hidden">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-[#f5f3ff] dark:bg-purple-950/40 border border-purple-100/60 dark:border-purple-900/50 flex items-center justify-center shrink-0 text-[#a855f7] dark:text-purple-400">
+                    <Database className="w-5 h-5" />
+                  </div>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 font-medium leading-tight">
+                    Latest Totalizer
+                  </span>
+                </div>
+                <Sparkline data={totalizerSparkline} strokeColor="#a855f7" gradientId="histTotSpark" width={88} height={30} />
               </div>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium leading-tight">
-                Latest Totalizer
-              </span>
+              <div className="min-w-0">
+                <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">
+                  {totalizerDisplay !== '—' ? `${totalizerDisplay} m³` : '—'}
+                </span>
+              </div>
             </div>
-            <Sparkline data={totalizerSparkline} strokeColor="#a855f7" gradientId="histTotSpark" width={88} height={30} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">
-              {totalizerDisplay !== '—' ? `${totalizerDisplay} m³` : '—'}
-            </span>
-          </div>
-        </div>
+          </>
+        )}
       </div>
 
       {/* Main Historical Records Container */}
@@ -839,8 +855,12 @@ export const HistoryPage: React.FC = () => {
               <option value="ohtId:asc">Sort: Asset (OHT-01..12)</option>
               <option value="level_pct:desc">Sort: Level (High-Low)</option>
               <option value="level_pct:asc">Sort: Level (Low-High)</option>
-              <option value="flow_m3h:desc">Sort: Flow (High-Low)</option>
-              <option value="totalizer_m3:desc">Sort: Totalizer (High-Low)</option>
+              {showFlowColumns && (
+                <>
+                  <option value="flow_m3h:desc">Sort: Flow (High-Low)</option>
+                  <option value="totalizer_m3:desc">Sort: Totalizer (High-Low)</option>
+                </>
+              )}
             </select>
 
             <button
@@ -947,22 +967,26 @@ export const HistoryPage: React.FC = () => {
                             : '—'}
                         </span>
                       </div>
-                      <div className="rounded-lg bg-white dark:bg-slate-900 p-2.5 border border-slate-100 dark:border-slate-800">
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Flow</span>
-                        <span className="font-mono font-bold text-sm text-slate-800 dark:text-slate-100 tabular-nums">
-                          {r.flow_m3h !== null && r.flow_m3h !== undefined
-                            ? `${Number(r.flow_m3h).toFixed(1)} m³/h`
-                            : '—'}
-                        </span>
-                      </div>
-                      <div className="rounded-lg bg-white dark:bg-slate-900 p-2.5 border border-slate-100 dark:border-slate-800">
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Totalizer</span>
-                        <span className="font-mono font-bold text-sm text-slate-800 dark:text-slate-100 tabular-nums">
-                          {r.totalizer_m3 !== null && r.totalizer_m3 !== undefined
-                            ? `${formatTotalizerNumber(Number(r.totalizer_m3))} m³`
-                            : '—'}
-                        </span>
-                      </div>
+                      {showFlowColumns && isFlowMeterSupported(ohtMeta ?? r.ohtId) && (
+                        <>
+                          <div className="rounded-lg bg-white dark:bg-slate-900 p-2.5 border border-slate-100 dark:border-slate-800">
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Flow</span>
+                            <span className="font-mono font-bold text-sm text-slate-800 dark:text-slate-100 tabular-nums">
+                              {r.flow_m3h !== null && r.flow_m3h !== undefined
+                                ? `${Number(r.flow_m3h).toFixed(1)} m³/h`
+                                : '—'}
+                            </span>
+                          </div>
+                          <div className="rounded-lg bg-white dark:bg-slate-900 p-2.5 border border-slate-100 dark:border-slate-800">
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Totalizer</span>
+                            <span className="font-mono font-bold text-sm text-slate-800 dark:text-slate-100 tabular-nums">
+                              {r.totalizer_m3 !== null && r.totalizer_m3 !== undefined
+                                ? `${formatTotalizerNumber(Number(r.totalizer_m3))} m³`
+                                : '—'}
+                            </span>
+                          </div>
+                        </>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/60 dark:border-slate-700/60 font-mono">
@@ -1047,38 +1071,42 @@ export const HistoryPage: React.FC = () => {
                         <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
                       </button>
                     </th>
-                    <th
-                      scope="col"
-                      aria-sort={sortField === 'flow_m3h' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className="whitespace-nowrap"
-                    >
-                      <button
-                        type="button"
-                        aria-description="Sortable"
-                        onClick={() => handleToggleSort('flow_m3h', 'Flow')}
-                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
-                      >
-                        <Waves className="w-3.5 h-3.5 text-[#0084ff]" aria-hidden="true" />
-                        <span>Flow (m³/h)</span>
-                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th
-                      scope="col"
-                      aria-sort={sortField === 'totalizer_m3' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className="whitespace-nowrap"
-                    >
-                      <button
-                        type="button"
-                        aria-description="Sortable"
-                        onClick={() => handleToggleSort('totalizer_m3', 'Totalizer')}
-                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
-                      >
-                        <Database className="w-3.5 h-3.5 text-[#a855f7]" aria-hidden="true" />
-                        <span>Totalizer (m³)</span>
-                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
-                      </button>
-                    </th>
+                    {showFlowColumns && (
+                      <>
+                        <th
+                          scope="col"
+                          aria-sort={sortField === 'flow_m3h' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                          className="whitespace-nowrap"
+                        >
+                          <button
+                            type="button"
+                            aria-description="Sortable"
+                            onClick={() => handleToggleSort('flow_m3h', 'Flow')}
+                            className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                          >
+                            <Waves className="w-3.5 h-3.5 text-[#0084ff]" aria-hidden="true" />
+                            <span>Flow (m³/h)</span>
+                            <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                          </button>
+                        </th>
+                        <th
+                          scope="col"
+                          aria-sort={sortField === 'totalizer_m3' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                          className="whitespace-nowrap"
+                        >
+                          <button
+                            type="button"
+                            aria-description="Sortable"
+                            onClick={() => handleToggleSort('totalizer_m3', 'Totalizer')}
+                            className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                          >
+                            <Database className="w-3.5 h-3.5 text-[#a855f7]" aria-hidden="true" />
+                            <span>Totalizer (m³)</span>
+                            <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                          </button>
+                        </th>
+                      </>
+                    )}
                     <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
                       <span className="flex items-center gap-1.5">
                         <FileText className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
@@ -1133,16 +1161,20 @@ export const HistoryPage: React.FC = () => {
                             ? `${Number(r.chlorine_mg_l).toFixed(2)}`
                             : '—'}
                         </td>
-                        <td className="px-4 py-3.5 font-mono text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
-                          {r.flow_m3h !== null && r.flow_m3h !== undefined
-                            ? `${Number(r.flow_m3h).toFixed(1)}`
-                            : '—'}
-                        </td>
-                        <td className="px-4 py-3.5 font-mono text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
-                          {r.totalizer_m3 !== null && r.totalizer_m3 !== undefined
-                            ? formatTotalizerNumber(Number(r.totalizer_m3))
-                            : '—'}
-                        </td>
+                        {showFlowColumns && (
+                          <>
+                            <td className="px-4 py-3.5 font-mono text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                              {r.flow_m3h !== null && r.flow_m3h !== undefined
+                                ? `${Number(r.flow_m3h).toFixed(1)}`
+                                : '—'}
+                            </td>
+                            <td className="px-4 py-3.5 font-mono text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                              {r.totalizer_m3 !== null && r.totalizer_m3 !== undefined
+                                ? formatTotalizerNumber(Number(r.totalizer_m3))
+                                : '—'}
+                            </td>
+                          </>
+                        )}
                         <td className="px-4 py-3.5 font-mono text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
                           {r.sampleCount ?? '—'}
                         </td>

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { OHT_IDS, type TrendsResponse } from '@dbl-scada/contracts';
 import { useFleetSummary, useLiveTelemetryStore } from '../features/live/useLiveTelemetry.js';
-import { getOhtPrimaryName, useOhtMetadataMap } from '../features/ohts/ohtMetadata.js';
+import { getOhtPrimaryName, isFlowMeterSupported, useOhtMetadataMap } from '../features/ohts/ohtMetadata.js';
 import { apiFetch } from '../lib/apiFetch.js';
 import { formatIstDateTime } from '../design/tokens.js';
 import {
@@ -230,18 +230,22 @@ export const DashboardPage: React.FC = () => {
     };
   }, [ohtsState]);
 
+  const flowCapableOhtIds = useMemo(() => {
+    return OHT_IDS.filter((id) => isFlowMeterSupported(ohtMetadataMap[id] ?? id));
+  }, [ohtMetadataMap]);
+
   const liveFlowBars = useMemo(() => {
-    return OHT_IDS.map((id, index) => {
+    return flowCapableOhtIds.map((id) => {
       const s = ohtsState[id];
       const flow = s?.metrics?.flow_m3h;
       const valid = s && s.status !== 'OFFLINE' && typeof flow === 'number' && Number.isFinite(flow);
       return {
         id,
-        shortLabel: String(index + 1).padStart(2, '0'),
+        shortLabel: id.replace('OHT-', ''),
         flow: valid ? Math.max(0, flow!) : null,
       };
     });
-  }, [ohtsState]);
+  }, [ohtsState, flowCapableOhtIds]);
 
   const maxLiveFlow = useMemo(() => {
     const vals = liveFlowBars.map((b) => b.flow).filter((v): v is number => v !== null);
@@ -257,6 +261,20 @@ export const DashboardPage: React.FC = () => {
       ? Math.round(summary.fleetAverageLevelPct)
       : null;
 
+  const totalPhysicalSensors = useMemo(() => {
+    return OHT_IDS.reduce(
+      (acc, id) => acc + (isFlowMeterSupported(ohtMetadataMap[id] ?? id) ? 3 : 2),
+      0
+    );
+  }, [ohtMetadataMap]);
+
+  const totalLogicalMetrics = useMemo(() => {
+    return OHT_IDS.reduce(
+      (acc, id) => acc + (isFlowMeterSupported(ohtMetadataMap[id] ?? id) ? 4 : 2),
+      0
+    );
+  }, [ohtMetadataMap]);
+
   const validTagsCount = useMemo(() => {
     let count = 0;
     OHT_IDS.forEach((id) => {
@@ -264,12 +282,18 @@ export const DashboardPage: React.FC = () => {
       if (!s || s.status === 'OFFLINE') return;
       if (s.metrics.level_pct !== null && s.quality.level_pct === 'good') count++;
       if (s.metrics.chlorine_mg_l !== null && s.quality.chlorine_mg_l === 'good') count++;
-      if (s.metrics.flow_m3h !== null && s.quality.flow_m3h === 'good') count++;
+      if (
+        isFlowMeterSupported(ohtMetadataMap[id] ?? id) &&
+        s.metrics.flow_m3h !== null &&
+        s.quality.flow_m3h === 'good'
+      ) {
+        count++;
+      }
     });
     return count;
-  }, [ohtsState]);
+  }, [ohtsState, ohtMetadataMap]);
 
-  const onlineTags = `${validTagsCount} / 36 Tags Valid`;
+  const onlineTags = `${validTagsCount} / ${totalPhysicalSensors} Tags Valid`;
 
   const liveTotalFlowKld =
     summary.onlineCount > 0 ? Math.round(summary.totalInstantaneousFlow * 24) : null;
@@ -383,10 +407,10 @@ export const DashboardPage: React.FC = () => {
                   MONITORED FLEET
                 </div>
                 <div className="text-xs sm:text-[13px] font-bold text-slate-800 dark:text-slate-100 truncate mt-0.5">
-                  12 OHTs · 36 Sensors
+                  12 OHTs · {totalPhysicalSensors} Sensors
                 </div>
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  48 Logical Metrics
+                  {totalLogicalMetrics} Logical Metrics
                 </div>
               </div>
             </div>
@@ -916,7 +940,7 @@ export const DashboardPage: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <h3 className="font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm">
-              Measured Flow (OHT-01..12)
+              Measured Flow ({liveFlowBars.length} Flow-Metered OHTs)
             </h3>
             <span className="text-[10.5px] font-semibold text-blue-600 dark:text-blue-400">
               m³/h (Live)
@@ -948,7 +972,8 @@ export const DashboardPage: React.FC = () => {
                 })}
                 <line x1="28" y1="15" x2="28" y2="95" stroke="#cbd5e1" strokeWidth="1" className="dark:stroke-slate-700" />
                 {liveFlowBars.map((bar, idx) => {
-                  const x = 34 + idx * 23;
+                  const step = liveFlowBars.length > 1 ? 264 / (liveFlowBars.length - 1) : 0;
+                  const x = 34 + idx * step;
                   const h = bar.flow !== null ? Math.max(2, (bar.flow / maxLiveFlow) * 80) : 0;
                   return (
                     <g key={bar.id}>
@@ -971,7 +996,7 @@ export const DashboardPage: React.FC = () => {
                   No live flow readings
                 </span>
                 <span className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                  0/12 OHT flow transmitters online
+                  0/{liveFlowBars.length} OHT flow transmitters online
                 </span>
               </div>
             )}

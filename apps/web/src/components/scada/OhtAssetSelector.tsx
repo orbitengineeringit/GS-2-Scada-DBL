@@ -4,6 +4,7 @@ import { useLiveTelemetryStore } from '../../features/live/useLiveTelemetry.js';
 import {
   getOhtPrimaryName,
   getOhtSecondaryLabel,
+  isFlowMeterSupported,
   useOhtMetadataList,
 } from '../../features/ohts/ohtMetadata.js';
 import { matchesOhtSearch } from '../../features/ohts/ohtGridUtils.js';
@@ -13,6 +14,7 @@ interface SingleProps {
   mode: 'single';
   selectedId: string; // 'ALL' or OhtId
   onSelect: (id: string) => void;
+  excludeNonFlowOhts?: boolean;
   title?: string;
   hint?: string | null;
 }
@@ -23,6 +25,7 @@ interface MultiProps {
   onToggle: (id: OhtId) => void;
   onSelectLive?: (liveIds: OhtId[]) => void;
   seriesColors: readonly string[];
+  excludeNonFlowOhts?: boolean;
   title?: string;
   hint?: string | null;
 }
@@ -43,10 +46,15 @@ function getStatusDotClass(status: string, isSelected: boolean): string {
 }
 
 export const OhtAssetSelector: React.FC<OhtAssetSelectorProps> = (props) => {
-  const ohtMetadataList = useOhtMetadataList();
+  const rawMetadataList = useOhtMetadataList();
   const ohtsLiveMap = useLiveTelemetryStore((s) => s.ohts);
   const [filterMode, setFilterMode] = useState<'all' | 'live'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const ohtMetadataList = useMemo(() => {
+    if (!props.excludeNonFlowOhts) return rawMetadataList;
+    return rawMetadataList.filter((m) => isFlowMeterSupported(m));
+  }, [rawMetadataList, props.excludeNonFlowOhts]);
 
   const liveIds = useMemo(() => {
     return ohtMetadataList

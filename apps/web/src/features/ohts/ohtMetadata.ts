@@ -141,3 +141,32 @@ export function getOhtSecondaryLabel(
   }
   return meta.siteLabel?.trim() || meta.zone?.trim() || meta.id;
 }
+
+export type OhtFlowCapabilityInput =
+  | (Pick<OhtMetadata, 'id'> & { hasFlowMeter?: boolean })
+  | OhtId
+  | string
+  | null
+  | undefined;
+
+/**
+ * Whether an overhead tank / MBR station has a physical inlet flow meter (FT-01 / TT-01).
+ * Reads `metadata.hasFlowMeter` when provided by contracts/API, falling back cleanly
+ * to `id !== 'OHT-03'` (`OHMBR-01 Besala`, which carries LT-01 + CL-01 only).
+ */
+export function isFlowMeterSupported(metaOrId: OhtFlowCapabilityInput): boolean {
+  if (!metaOrId) return true;
+  if (typeof metaOrId === 'string') {
+    const meta = useOhtMetadataStore.getState().byId[metaOrId as OhtId] as
+      | (OhtMetadata & { hasFlowMeter?: boolean })
+      | undefined;
+    if (typeof meta?.hasFlowMeter === 'boolean') {
+      return meta.hasFlowMeter;
+    }
+    return metaOrId !== 'OHT-03';
+  }
+  if (typeof metaOrId.hasFlowMeter === 'boolean') {
+    return metaOrId.hasFlowMeter;
+  }
+  return metaOrId.id !== 'OHT-03';
+}

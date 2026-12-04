@@ -255,13 +255,17 @@ export const OHTGridPage: React.FC = () => {
       let validLevelCount = 0;
       let sumFlow = 0;
       let validFlowCount = 0;
+      let flowOnlineCount = 0;
       let onlineCount = 0;
       let live = 0;
       let stale = 0;
       let withAlarms = 0;
 
       tanks.forEach((t) => {
-        if (!t.isOffline) onlineCount++;
+        if (!t.isOffline) {
+          onlineCount++;
+          if (t.hasFlowMeter) flowOnlineCount++;
+        }
         if (t.isLive) live++;
         if (t.isStale) stale++;
         if (t.activeAlarmsCount > 0) withAlarms++;
@@ -269,7 +273,7 @@ export const OHTGridPage: React.FC = () => {
           sumLevel += t.levelVal;
           validLevelCount++;
         }
-        if (t.flowKld !== null) {
+        if (t.hasFlowMeter && t.flowKld !== null) {
           sumFlow += t.flowKld;
           validFlowCount++;
         }
@@ -283,8 +287,8 @@ export const OHTGridPage: React.FC = () => {
           : null;
 
       const finalAvgFlow: number | null =
-        summary.totalInstantaneousFlow > 0 && onlineCount > 0
-          ? Math.round((summary.totalInstantaneousFlow * 24) / onlineCount)
+        summary.totalInstantaneousFlow > 0 && flowOnlineCount > 0
+          ? Math.round((summary.totalInstantaneousFlow * 24) / flowOnlineCount)
           : validFlowCount > 0
           ? Math.round(sumFlow / validFlowCount)
           : null;
@@ -1048,23 +1052,27 @@ export const OHTGridPage: React.FC = () => {
                       {tank.chlorineMgL !== null ? `${tank.chlorineMgL.toFixed(2)} mg/L` : '—'}
                     </span>
                   </div>
-                  <div className="truncate tabular-nums">
-                    Flow:{' '}
-                    <span className="font-bold text-slate-900 dark:text-white">
-                      {tank.flowM3h !== null ? `${tank.flowM3h.toFixed(1)} m³/h` : '—'}
-                    </span>
-                  </div>
-                  <div className="truncate tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
-                    Tot:{' '}
-                    <span className="font-bold text-slate-700 dark:text-slate-200">
-                      {tank.totalizerM3 !== null
-                        ? `${tank.totalizerM3.toLocaleString('en-IN', {
-                            minimumFractionDigits: 1,
-                            maximumFractionDigits: 1,
-                          })} m³`
-                        : '—'}
-                    </span>
-                  </div>
+                  {tank.hasFlowMeter && (
+                    <>
+                      <div className="truncate tabular-nums">
+                        Flow:{' '}
+                        <span className="font-bold text-slate-900 dark:text-white">
+                          {tank.flowM3h !== null ? `${tank.flowM3h.toFixed(1)} m³/h` : '—'}
+                        </span>
+                      </div>
+                      <div className="truncate tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                        Tot:{' '}
+                        <span className="font-bold text-slate-700 dark:text-slate-200">
+                          {tank.totalizerM3 !== null
+                            ? `${tank.totalizerM3.toLocaleString('en-IN', {
+                                minimumFractionDigits: 1,
+                                maximumFractionDigits: 1,
+                              })} m³`
+                            : '—'}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <RadialProgressGauge
@@ -1290,13 +1298,15 @@ export const OHTGridPage: React.FC = () => {
           </div>
 
           <div className="w-full h-36 flex items-center justify-center">
-            {tanks.some((t) => t.flowKld !== null) ? (
+            {tanks.some((t) => t.hasFlowMeter && t.flowKld !== null) ? (
               <svg viewBox="0 0 300 130" className="w-full h-full overflow-visible select-none">
                 <line x1="30" y1="105" x2="292" y2="105" stroke="#e2e8f0" className="dark:stroke-slate-800" />
                 {(() => {
-                  const maxKld = Math.max(100, ...tanks.map((t) => t.flowKld ?? 0));
-                  return tanks.map((t, i) => {
-                    const x = 34 + i * 21.5;
+                  const flowTanks = tanks.filter((t) => t.hasFlowMeter);
+                  const maxKld = Math.max(100, ...flowTanks.map((t) => t.flowKld ?? 0));
+                  const step = flowTanks.length > 1 ? 236 / (flowTanks.length - 1) : 0;
+                  return flowTanks.map((t, i) => {
+                    const x = 34 + i * step;
                     const h = t.flowKld !== null ? Math.max(2, (t.flowKld / maxKld) * 85) : 0;
                     return (
                       <g key={t.id}>
@@ -1310,7 +1320,7 @@ export const OHTGridPage: React.FC = () => {
                           fill={t.flowKld !== null ? '#0284c7' : '#cbd5e1'}
                         />
                         <text x={x + 6} y="120" textAnchor="middle" className="text-[8px] fill-slate-400">
-                          {i + 1}
+                          {t.displayOrder}
                         </text>
                       </g>
                     );

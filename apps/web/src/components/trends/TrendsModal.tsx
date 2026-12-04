@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useId, useMemo, useCallback } from 
 import * as echarts from 'echarts';
 import { type OhtId } from '@dbl-scada/contracts';
 import { useOhtLiveState } from '../../features/live/useLiveTelemetry.js';
-import { getOhtPrimaryName, useOhtMetadata } from '../../features/ohts/ohtMetadata.js';
+import { getOhtPrimaryName, isFlowMeterSupported, useOhtMetadata } from '../../features/ohts/ohtMetadata.js';
 import { useTheme } from '../../context/ThemeContext.js';
 import { apiFetch } from '../../lib/apiFetch.js';
 import { formatIstDateTime } from '../../design/tokens.js';
@@ -145,9 +145,14 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
   const liveState = useOhtLiveState(ohtId);
   const metadata = useOhtMetadata(ohtId);
   const displayName = getOhtPrimaryName(metadata);
+  const hasFlowMeter = isFlowMeterSupported(metadata);
   const titleId = useId();
 
-  const [metric, setMetric] = useState<MetricKey>(initialMetric);
+  const [metric, setMetric] = useState<MetricKey>(
+    !hasFlowMeter && (initialMetric === 'flow_m3h' || initialMetric === 'totalizer_m3')
+      ? 'level_pct'
+      : initialMetric
+  );
   const [tab, setTab] = useState<'realtime' | 'historical'>('realtime');
   const [mode, setMode] = useState<'color' | 'minmax' | 'rate'>('color');
   const [range, setRange] = useState('1h');
@@ -165,9 +170,19 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setMetric(initialMetric);
+      if (!hasFlowMeter && (initialMetric === 'flow_m3h' || initialMetric === 'totalizer_m3')) {
+        setMetric('level_pct');
+      } else {
+        setMetric(initialMetric);
+      }
     }
-  }, [initialMetric, isOpen]);
+  }, [initialMetric, isOpen, hasFlowMeter]);
+
+  useEffect(() => {
+    if (!hasFlowMeter && (metric === 'flow_m3h' || metric === 'totalizer_m3')) {
+      setMetric('level_pct');
+    }
+  }, [hasFlowMeter, metric]);
 
   // Escape key & focus restore accessibility
   useEffect(() => {
@@ -289,6 +304,9 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
     },
   };
 
+  const visibleMetricKeys: MetricKey[] = hasFlowMeter
+    ? ['level_pct', 'chlorine_mg_l', 'flow_m3h', 'totalizer_m3']
+    : ['level_pct', 'chlorine_mg_l'];
   const currentInfo = metricLabels[metric];
   const points: ModalPoint[] = useMemo(() => {
     const raw = tab === 'realtime' ? liveBuffer : trendSeries?.points || [];
@@ -656,7 +674,7 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
         <div className="flex-1 overflow-y-auto overscroll-contain min-h-0 p-4 sm:p-6 space-y-4">
           {/* Metric Switcher Pills */}
           <div className="grid grid-cols-1 min-[440px]:grid-cols-2 sm:flex sm:flex-wrap gap-2">
-            {(Object.keys(metricLabels) as MetricKey[]).map((key) => {
+            {visibleMetricKeys.map((key) => {
               const item = metricLabels[key];
               const active = metric === key;
               return (

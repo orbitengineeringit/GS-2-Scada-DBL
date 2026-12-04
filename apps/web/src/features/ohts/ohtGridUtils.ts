@@ -1,5 +1,5 @@
 import type { OhtId, OhtLiveState, OhtMetadata } from '@dbl-scada/contracts';
-import { getOhtPrimaryName } from './ohtMetadata.js';
+import { getOhtPrimaryName, isFlowMeterSupported } from './ohtMetadata.js';
 
 export type GridStatusFilter = 'All' | 'Live' | 'Stale' | 'Offline' | 'Has Alarms';
 
@@ -53,6 +53,7 @@ export interface OhtGridCardItem {
   siteLabel: string;
   zone: string;
   capacityKl: number;
+  hasFlowMeter: boolean;
   status: OhtLiveState['status'];
   isLive: boolean;
   isStale: boolean;
@@ -116,11 +117,14 @@ export function buildOhtGridItem(
     : null;
   const levelVal = levelPctRaw !== null ? Math.round(levelPctRaw) : null;
 
-  const flowM3h = isValidFiniteMetric(live?.metrics?.flow_m3h, live?.quality?.flow_m3h)
-    ? Number(live!.metrics.flow_m3h!.toFixed(1))
-    : null;
+  const hasFlowMeter = isFlowMeterSupported(meta);
+
+  const flowM3h =
+    hasFlowMeter && isValidFiniteMetric(live?.metrics?.flow_m3h, live?.quality?.flow_m3h)
+      ? Number(live!.metrics.flow_m3h!.toFixed(1))
+      : null;
   const flowKld =
-    isValidFiniteMetric(live?.metrics?.flow_m3h, live?.quality?.flow_m3h)
+    hasFlowMeter && isValidFiniteMetric(live?.metrics?.flow_m3h, live?.quality?.flow_m3h)
       ? Math.round(live!.metrics.flow_m3h! * 24)
       : null;
 
@@ -131,12 +135,10 @@ export function buildOhtGridItem(
     ? Number(live!.metrics.chlorine_mg_l!.toFixed(2))
     : null;
 
-  const totalizerM3 = isValidFiniteMetric(
-    live?.metrics?.totalizer_m3,
-    live?.quality?.totalizer_m3
-  )
-    ? Number(live!.metrics.totalizer_m3!.toFixed(1))
-    : null;
+  const totalizerM3 =
+    hasFlowMeter && isValidFiniteMetric(live?.metrics?.totalizer_m3, live?.quality?.totalizer_m3)
+      ? Number(live!.metrics.totalizer_m3!.toFixed(1))
+      : null;
 
   const hasAnyCached =
     levelPctRaw !== null ||
@@ -156,6 +158,7 @@ export function buildOhtGridItem(
     siteLabel: meta.siteLabel,
     zone: meta.zone,
     capacityKl: meta.capacityKl ?? 500,
+    hasFlowMeter,
     status,
     isLive,
     isStale,

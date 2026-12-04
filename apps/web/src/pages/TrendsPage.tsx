@@ -7,6 +7,7 @@ import { OhtAssetSelector } from '../components/scada/OhtAssetSelector.js';
 import {
   getOhtPrimaryName,
   getOhtSelectorLabel,
+  isFlowMeterSupported,
   useOhtMetadataMap,
 } from '../features/ohts/ohtMetadata.js';
 import { apiFetch } from '../lib/apiFetch.js';
@@ -180,6 +181,18 @@ export const TrendsPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [selectionHint, setSelectionHint] = useState<string | null>(null);
   const [chartWidth, setChartWidth] = useState<number>(800);
+
+  const isFlowMetric = metric === 'flow_m3h' || metric === 'totalizer_m3';
+
+  // Auto-drop non-flow stations (e.g. OHT-03 / OHMBR-01 Besala) when viewing Flow or Totalizer metrics
+  useEffect(() => {
+    if (!isFlowMetric) return;
+    setSelectedOhts((prev) => {
+      const filtered = prev.filter((id) => isFlowMeterSupported(ohtMetadataMap[id] ?? id));
+      if (filtered.length === prev.length) return prev;
+      return filtered.length > 0 ? filtered : ['OHT-01'];
+    });
+  }, [isFlowMetric, ohtMetadataMap]);
 
   const chartHostRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useRef<echarts.ECharts | null>(null);
@@ -689,6 +702,7 @@ export const TrendsPage: React.FC = () => {
             setSelectionHint(null);
             setSelectedOhts(liveIds.slice(0, 6));
           }}
+          excludeNonFlowOhts={isFlowMetric}
           seriesColors={SERIES_COLORS}
           title="Select Tanks to Compare (1–6):"
           hint={selectionHint}
