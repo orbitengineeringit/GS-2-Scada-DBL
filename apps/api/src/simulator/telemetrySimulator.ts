@@ -1,5 +1,5 @@
 import mqtt, { type MqttClient } from 'mqtt';
-import { OHT_IDS, type OhtId } from '@dbl-scada/contracts';
+import { OHT_IDS, ohtHasFlowMeter, type OhtId } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
 
 interface SimulatedTankState {
@@ -137,6 +137,7 @@ export class TelemetrySimulator {
       state.totalizer += (state.flow / 3600) * (env.SIMULATOR_PUBLISH_INTERVAL_MS / 1000);
 
       // Construct verified JSON payload
+      const supportsFlowMeter = ohtHasFlowMeter(id);
       const payload = {
         schema_version: 1,
         device_id: id,
@@ -146,14 +147,14 @@ export class TelemetrySimulator {
         metrics: {
           level_pct: parseFloat(state.level.toFixed(1)),
           chlorine_mg_l: 0.45,
-          flow_m3h: parseFloat(state.flow.toFixed(1)),
-          totalizer_m3: parseFloat(state.totalizer.toFixed(1)),
+          flow_m3h: supportsFlowMeter ? parseFloat(state.flow.toFixed(1)) : null,
+          totalizer_m3: supportsFlowMeter ? parseFloat(state.totalizer.toFixed(1)) : null,
         },
         quality: {
           level_pct: 'good',
           chlorine_mg_l: 'good',
-          flow_m3h: 'good',
-          totalizer_m3: 'good',
+          flow_m3h: supportsFlowMeter ? 'good' : 'missing',
+          totalizer_m3: supportsFlowMeter ? 'good' : 'missing',
         },
       };
 

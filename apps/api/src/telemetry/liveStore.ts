@@ -1,5 +1,6 @@
 import {
   OHT_IDS,
+  ohtHasFlowMeter,
   type OhtId,
   type OhtLiveState,
   type FleetSummary,
@@ -154,10 +155,15 @@ class LiveTelemetryStore {
       };
     };
 
+    const supportsFlowMeter = ohtHasFlowMeter(ohtId);
     const levelResolved = resolveMetric(metrics.level_pct, quality.level_pct, existing?.metrics.level_pct, existing?.quality.level_pct);
     const chlorineResolved = resolveMetric(metrics.chlorine_mg_l, quality.chlorine_mg_l, existing?.metrics.chlorine_mg_l, existing?.quality.chlorine_mg_l);
-    const flowResolved = resolveMetric(metrics.flow_m3h, quality.flow_m3h, existing?.metrics.flow_m3h, existing?.quality.flow_m3h);
-    const totalizerResolved = resolveMetric(metrics.totalizer_m3, quality.totalizer_m3, existing?.metrics.totalizer_m3, existing?.quality.totalizer_m3);
+    const flowResolved = supportsFlowMeter
+      ? resolveMetric(metrics.flow_m3h, quality.flow_m3h, existing?.metrics.flow_m3h, existing?.quality.flow_m3h)
+      : { value: null, quality: 'missing' as SensorQuality };
+    const totalizerResolved = supportsFlowMeter
+      ? resolveMetric(metrics.totalizer_m3, quality.totalizer_m3, existing?.metrics.totalizer_m3, existing?.quality.totalizer_m3)
+      : { value: null, quality: 'missing' as SensorQuality };
     const tempResolved = resolveMetric(metrics.temperature_c, quality.temperature_c, existing?.metrics.temperature_c, existing?.quality.temperature_c);
 
     const activeAlarmsCount = alarmEngine.events.filter(
@@ -272,6 +278,7 @@ class LiveTelemetryStore {
 
         // Flow
         if (
+          ohtHasFlowMeter(state.ohtId) &&
           typeof state.metrics.flow_m3h === 'number' &&
           Number.isFinite(state.metrics.flow_m3h) &&
           state.quality.flow_m3h !== 'bad' &&

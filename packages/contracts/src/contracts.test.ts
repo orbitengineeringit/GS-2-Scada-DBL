@@ -3,6 +3,8 @@ import {
   OHT_IDS,
   CONFIGURED_OHTS,
   OhtIdSchema,
+  OhtMetadataSchema,
+  ohtHasFlowMeter,
   MqttTelemetryPayloadSchema,
   LogicalMetricsSchema,
   OhtLiveStateSchema,
@@ -39,7 +41,27 @@ describe('Contracts & Schema Acceptance Verification', () => {
       name: 'OHMBR-01 Besala',
       siteLabel: 'Besala',
       zone: 'Besala',
+      hasFlowMeter: false,
     });
+
+    // OHT-03 has no flow meter; all other OHTs have hasFlowMeter: true
+    expect(ohtHasFlowMeter('OHT-03')).toBe(false);
+    expect(ohtHasFlowMeter(CONFIGURED_OHTS[2])).toBe(false);
+    expect(ohtHasFlowMeter('OHT-01')).toBe(true);
+    expect(ohtHasFlowMeter('OHT-02')).toBe(true);
+    for (const oht of CONFIGURED_OHTS) {
+      expect(oht.hasFlowMeter).toBe(oht.id !== 'OHT-03');
+      expect(ohtHasFlowMeter(oht)).toBe(oht.id !== 'OHT-03');
+    }
+
+    // OhtMetadataSchema defaults hasFlowMeter to true when omitted
+    const parsedDefaultFlow = OhtMetadataSchema.parse({
+      id: 'OHT-04',
+      name: 'OHT-04',
+      siteLabel: 'Rampura',
+      displayOrder: 4,
+    });
+    expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
 
     // Confirm OhtIdSchema accepts valid IDs and rejects invalid
     expect(OhtIdSchema.safeParse('OHT-01').success).toBe(true);
