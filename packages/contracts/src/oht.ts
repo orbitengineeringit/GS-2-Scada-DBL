@@ -26,6 +26,8 @@ export const OhtMetadataSchema = z.object({
   zone: z.string().default('Neemuch Sector'),
   capacityKl: z.number().positive().nullable().optional(),
   stagedHeightMeters: z.number().positive().nullable().optional(),
+  latitude: z.number().finite().min(-90).max(90).nullable().optional(),
+  longitude: z.number().finite().min(-180).max(180).nullable().optional(),
   hasFlowMeter: z.boolean().default(true),
   active: z.boolean().default(true),
   displayOrder: z.number().int().min(1).max(12),
@@ -41,6 +43,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Hanspur',
     capacityKl: 230,
     stagedHeightMeters: 4.5,
+    latitude: 24.447765,
+    longitude: 75.189505,
     hasFlowMeter: true,
     active: true,
     displayOrder: 1,
@@ -52,6 +56,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Khimla',
     capacityKl: 80,
     stagedHeightMeters: 20,
+    latitude: 23.25825,
+    longitude: 75.686362,
     hasFlowMeter: true,
     active: true,
     displayOrder: 2,
@@ -63,6 +69,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Besala',
     capacityKl: 5700,
     stagedHeightMeters: 22,
+    latitude: 24.54385,
+    longitude: 75.477632,
     hasFlowMeter: false,
     active: true,
     displayOrder: 3,
@@ -74,6 +82,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Khetpaliya',
     capacityKl: 50,
     stagedHeightMeters: 12,
+    latitude: 24.495926,
+    longitude: 75.403064,
     hasFlowMeter: true,
     active: true,
     displayOrder: 4,
@@ -85,6 +95,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Jodmi',
     capacityKl: 150,
     stagedHeightMeters: 12,
+    latitude: 24.440528,
+    longitude: 75.429021,
     hasFlowMeter: true,
     active: true,
     displayOrder: 5,
@@ -96,6 +108,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Kundaliya',
     capacityKl: 80,
     stagedHeightMeters: 14,
+    latitude: 24.470427,
+    longitude: 75.334413,
     hasFlowMeter: true,
     active: true,
     displayOrder: 6,
@@ -107,6 +121,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Jawad Rural',
     capacityKl: 350,
     stagedHeightMeters: 15,
+    latitude: null,
+    longitude: null,
     hasFlowMeter: true,
     active: true,
     displayOrder: 7,
@@ -118,6 +134,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Neemuch Central',
     capacityKl: 700,
     stagedHeightMeters: 20,
+    latitude: null,
+    longitude: null,
     hasFlowMeter: true,
     active: true,
     displayOrder: 8,
@@ -129,6 +147,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Jawad South',
     capacityKl: 500,
     stagedHeightMeters: 18,
+    latitude: null,
+    longitude: null,
     hasFlowMeter: true,
     active: true,
     displayOrder: 9,
@@ -140,6 +160,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Manasa Rural',
     capacityKl: 650,
     stagedHeightMeters: 19,
+    latitude: null,
+    longitude: null,
     hasFlowMeter: true,
     active: true,
     displayOrder: 10,
@@ -151,6 +173,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Neemuch South',
     capacityKl: 400,
     stagedHeightMeters: 16,
+    latitude: null,
+    longitude: null,
     hasFlowMeter: true,
     active: true,
     displayOrder: 11,
@@ -162,6 +186,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Manasa East',
     capacityKl: 550,
     stagedHeightMeters: 18,
+    latitude: null,
+    longitude: null,
     hasFlowMeter: true,
     active: true,
     displayOrder: 12,
@@ -170,6 +196,29 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
 
 const OHT_FLOW_METER_BY_ID = new Map<OhtId, boolean>(
   CONFIGURED_OHTS.map((oht) => [oht.id, oht.hasFlowMeter])
+);
+
+function normalizeCoordinates(
+  latitude: number | null | undefined,
+  longitude: number | null | undefined
+): { latitude: number; longitude: number } | null {
+  if (
+    typeof latitude === 'number' &&
+    Number.isFinite(latitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    typeof longitude === 'number' &&
+    Number.isFinite(longitude) &&
+    longitude >= -180 &&
+    longitude <= 180
+  ) {
+    return { latitude, longitude };
+  }
+  return null;
+}
+
+const OHT_COORDINATES_BY_ID = new Map<OhtId, { latitude: number; longitude: number } | null>(
+  CONFIGURED_OHTS.map((oht) => [oht.id, normalizeCoordinates(oht.latitude, oht.longitude)])
 );
 
 /**
@@ -186,4 +235,32 @@ export function ohtHasFlowMeter(
     return ohtOrId.hasFlowMeter;
   }
   return OHT_FLOW_METER_BY_ID.get(ohtOrId.id) ?? true;
+}
+
+/**
+ * Returns verified GPS coordinates for the given OHT asset or ID, or null when unavailable.
+ */
+export function getOhtCoordinates(
+  ohtOrId: OhtId | Pick<OhtMetadata, 'id' | 'latitude' | 'longitude'>
+): { latitude: number; longitude: number } | null {
+  if (typeof ohtOrId === 'string') {
+    const cached = OHT_COORDINATES_BY_ID.get(ohtOrId) ?? null;
+    return cached ? { ...cached } : null;
+  }
+  if (ohtOrId.latitude === undefined && ohtOrId.longitude === undefined) {
+    const cached = OHT_COORDINATES_BY_ID.get(ohtOrId.id) ?? null;
+    return cached ? { ...cached } : null;
+  }
+  return normalizeCoordinates(ohtOrId.latitude, ohtOrId.longitude);
+}
+
+/**
+ * Returns the canonical Google Maps search URL for the given OHT asset's coordinates, or null when unavailable.
+ */
+export function getOhtGoogleMapsUrl(
+  ohtOrId: OhtId | Pick<OhtMetadata, 'id' | 'latitude' | 'longitude'>
+): string | null {
+  const coords = getOhtCoordinates(ohtOrId);
+  if (!coords) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${coords.latitude},${coords.longitude}`;
 }
