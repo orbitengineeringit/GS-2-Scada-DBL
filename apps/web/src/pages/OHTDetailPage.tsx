@@ -724,11 +724,11 @@ export const OHTDetailPage: React.FC = () => {
       </div>
 
       {/* 3. ROW 3: View Tabs (Process | Trends | Historical Records) + Direct Location Link */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap sm:items-center justify-between gap-2.5 mb-4">
         <div
           role="tablist"
           aria-label="Tank data views"
-          className="grid grid-cols-3 sm:inline-flex items-center gap-1.5 sm:gap-2.5 w-full sm:w-auto"
+          className="grid grid-cols-3 sm:inline-flex sm:flex-wrap items-center gap-1.5 sm:gap-2.5 w-full sm:w-auto"
         >
           <button
             type="button"
