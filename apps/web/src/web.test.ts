@@ -153,28 +153,41 @@ describe('SCADA UI Engineering Verification', () => {
       displayOrder: 4,
       hasFlowMeter: true,
     };
-    const generic = {
+    const jodmi = {
       id: 'OHT-05' as const,
-      name: 'OHT-05',
+      name: 'OHT N08-02 Jodmi',
+      siteLabel: 'Jodmi',
+      zone: 'Jodmi',
+      capacityKl: 500,
+      stagedHeightMeters: 16,
+      active: true,
+      displayOrder: 5,
+      hasFlowMeter: true,
+    };
+    const generic = {
+      id: 'OHT-06' as const,
+      name: 'OHT-06',
       siteLabel: 'Singoli Highway Junction (Feeder 3)',
       zone: 'Singoli Sector',
       capacityKl: 450,
       stagedHeightMeters: 16,
       active: true,
-      displayOrder: 5,
+      displayOrder: 6,
     };
 
     expect(getOhtPrimaryName(hanspur)).toBe('OHT N 25 Hanspur');
     expect(getOhtPrimaryName(khimla)).toBe('OHT N03-01 Khimla');
     expect(getOhtPrimaryName(besala)).toBe('OHMBR-01 Besala');
     expect(getOhtPrimaryName(khetpaliya)).toBe('OHT N07 Khetpaliya');
-    expect(getOhtPrimaryName(generic)).toBe('OHT-05');
+    expect(getOhtPrimaryName(jodmi)).toBe('OHT N08-02 Jodmi');
+    expect(getOhtPrimaryName(generic)).toBe('OHT-06');
 
     expect(getOhtFullTitle(hanspur)).toBe('OHT N 25 Hanspur');
     expect(getOhtFullTitle(khimla)).toBe('OHT N03-01 Khimla');
     expect(getOhtFullTitle(besala)).toBe('OHMBR-01 Besala');
     expect(getOhtFullTitle(khetpaliya)).toBe('OHT N07 Khetpaliya');
-    expect(getOhtFullTitle(generic)).toBe('OHT-05 — Singoli Highway Junction (Feeder 3)');
+    expect(getOhtFullTitle(jodmi)).toBe('OHT N08-02 Jodmi');
+    expect(getOhtFullTitle(generic)).toBe('OHT-06 — Singoli Highway Junction (Feeder 3)');
 
     expect(getOhtShortWallLabel(hanspur)).toBe('OHT N 25');
     expect(getOhtShortWallLabel(khimla)).toBe('OHT N03-01');
@@ -183,15 +196,18 @@ describe('SCADA UI Engineering Verification', () => {
       getOhtShortWallLabel({ id: 'OHT-03', name: 'OHMBR-01 Besala', siteLabel: 'Besala Sector' })
     ).toBe('OHMBR-01');
     expect(getOhtShortWallLabel(khetpaliya)).toBe('OHT N07');
-    expect(getOhtShortWallLabel(generic)).toBe('OHT-05');
+    expect(getOhtShortWallLabel(jodmi)).toBe('OHT N08-02');
+    expect(getOhtShortWallLabel(generic)).toBe('OHT-06');
 
     expect(getOhtSelectorLabel(hanspur)).toBe('OHT-01 · OHT N 25 Hanspur');
     expect(getOhtSelectorLabel(khimla)).toBe('OHT-02 · OHT N03-01 Khimla');
     expect(getOhtSelectorLabel(besala)).toBe('OHT-03 · OHMBR-01 Besala');
     expect(getOhtSelectorLabel(khetpaliya)).toBe('OHT-04 · OHT N07 Khetpaliya');
-    expect(getOhtSelectorLabel(generic)).toBe('OHT-05 · Singoli Highway Junction (Feeder 3)');
+    expect(getOhtSelectorLabel(jodmi)).toBe('OHT-05 · OHT N08-02 Jodmi');
+    expect(getOhtSelectorLabel(generic)).toBe('OHT-06 · Singoli Highway Junction (Feeder 3)');
 
     expect(isFlowMeterSupported(khetpaliya)).toBe(true);
+    expect(isFlowMeterSupported(jodmi)).toBe(true);
   });
 
   it('OHT Grid Filters & Sorting: search, status, level band, dynamic zone, and all 8 sort modes', async () => {
@@ -247,13 +263,24 @@ describe('SCADA UI Engineering Verification', () => {
       },
       {
         id: 'OHT-05' as const,
-        name: 'OHT-05',
+        name: 'OHT N08-02 Jodmi',
+        siteLabel: 'Jodmi',
+        zone: 'Jodmi',
+        capacityKl: 500,
+        stagedHeightMeters: 16,
+        active: true,
+        displayOrder: 5,
+        hasFlowMeter: true,
+      },
+      {
+        id: 'OHT-06' as const,
+        name: 'OHT-06',
         siteLabel: 'Singoli Tower',
         zone: 'Singoli Block',
         capacityKl: 600,
         stagedHeightMeters: 18,
         active: true,
-        displayOrder: 5,
+        displayOrder: 6,
       },
     ];
 
@@ -349,12 +376,24 @@ describe('SCADA UI Engineering Verification', () => {
           sampledAt: '2026-12-04T07:02:00Z',
         })
       ),
+      buildOhtGridItem(
+        metas[5],
+        makeLive('OHT-06', {
+          status: 'LIVE',
+          level: 60,
+          flow: 10.0,
+          tot: 1200,
+          alarms: 0,
+          sampledAt: '2026-12-04T07:01:00Z',
+        })
+      ),
     ];
 
     // Dynamic zones
     expect(extractDynamicZones(metas)).toEqual([
       'Besala',
       'Hanspur',
+      'Jodmi',
       'Khetpaliya',
       'Khimla',
       'Singoli Block',
@@ -382,6 +421,16 @@ describe('SCADA UI Engineering Verification', () => {
       )
     ).toEqual(['OHT-04']);
     expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'jodmi' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-05']);
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'singoli' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-06']);
+    expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'oht-04' }).map(
         (x) => x.id
       )
@@ -392,7 +441,7 @@ describe('SCADA UI Engineering Verification', () => {
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, statusFilter: 'Live' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-02', 'OHT-05']);
+    ).toEqual(['OHT-01', 'OHT-02', 'OHT-05', 'OHT-06']);
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, statusFilter: 'Stale' }).map(
         (x) => x.id
@@ -421,7 +470,7 @@ describe('SCADA UI Engineering Verification', () => {
         ...DEFAULT_GRID_FILTERS,
         levelBandFilter: 'Normal (25-90%)',
       }).map((x) => x.id)
-    ).toEqual(['OHT-02']);
+    ).toEqual(['OHT-02', 'OHT-06']);
     expect(
       filterAndSortOhtGridItems(items, {
         ...DEFAULT_GRID_FILTERS,
@@ -441,49 +490,49 @@ describe('SCADA UI Engineering Verification', () => {
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'default' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-02', 'OHT-03', 'OHT-04', 'OHT-05']);
+    ).toEqual(['OHT-01', 'OHT-02', 'OHT-03', 'OHT-04', 'OHT-05', 'OHT-06']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'live-first' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-02', 'OHT-05', 'OHT-03', 'OHT-04']);
+    ).toEqual(['OHT-01', 'OHT-02', 'OHT-05', 'OHT-06', 'OHT-03', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'name-asc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-03', 'OHT-01', 'OHT-02', 'OHT-04', 'OHT-05']);
+    ).toEqual(['OHT-03', 'OHT-01', 'OHT-02', 'OHT-04', 'OHT-05', 'OHT-06']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'level-desc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-03', 'OHT-02', 'OHT-05', 'OHT-01', 'OHT-04']);
+    ).toEqual(['OHT-03', 'OHT-06', 'OHT-02', 'OHT-05', 'OHT-01', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'level-asc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-05', 'OHT-02', 'OHT-03', 'OHT-04']);
+    ).toEqual(['OHT-01', 'OHT-05', 'OHT-02', 'OHT-06', 'OHT-03', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'flow-desc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-02', 'OHT-01', 'OHT-05', 'OHT-03', 'OHT-04']);
+    ).toEqual(['OHT-02', 'OHT-01', 'OHT-06', 'OHT-05', 'OHT-03', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'totalizer-desc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-05', 'OHT-02', 'OHT-03', 'OHT-04']);
+    ).toEqual(['OHT-01', 'OHT-06', 'OHT-05', 'OHT-02', 'OHT-03', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'recent' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-02', 'OHT-05', 'OHT-01', 'OHT-03', 'OHT-04']);
+    ).toEqual(['OHT-02', 'OHT-05', 'OHT-06', 'OHT-01', 'OHT-03', 'OHT-04']);
 
     expect(countActiveGridFilters(DEFAULT_GRID_FILTERS)).toBe(0);
     expect(
@@ -1184,6 +1233,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(isFlowMeterSupported('OHT-03')).toBe(false);
     expect(isFlowMeterSupported('OHT-01')).toBe(true);
     expect(isFlowMeterSupported('OHT-04')).toBe(true);
+    expect(isFlowMeterSupported('OHT-05')).toBe(true);
     expect(isFlowMeterSupported({ id: 'OHT-03' })).toBe(false);
     expect(isFlowMeterSupported({ id: 'OHT-03', hasFlowMeter: false })).toBe(false);
     expect(isFlowMeterSupported({ id: 'OHT-03', hasFlowMeter: true })).toBe(true);
@@ -1196,7 +1246,17 @@ describe('SCADA UI Engineering Verification', () => {
         hasFlowMeter: true,
       })
     ).toBe(true);
+    expect(
+      isFlowMeterSupported({
+        id: 'OHT-05',
+        name: 'OHT N08-02 Jodmi',
+        siteLabel: 'Jodmi',
+        zone: 'Jodmi',
+        hasFlowMeter: true,
+      })
+    ).toBe(true);
     expect(isFlowMeterSupported({ id: 'OHT-04', hasFlowMeter: false })).toBe(false);
+    expect(isFlowMeterSupported({ id: 'OHT-05', hasFlowMeter: false })).toBe(false);
     for (const meta of CONFIGURED_OHTS) {
       expect(isFlowMeterSupported(meta)).toBe(meta.id !== 'OHT-03');
     }
@@ -1324,6 +1384,54 @@ describe('SCADA UI Engineering Verification', () => {
     expect(khetpaliyaHtml).toContain('24.65');
     expect(khetpaliyaHtml).toContain('86');
     expect(khetpaliyaHtml).toContain('0.01');
+
+    const jodmiMeta = {
+      id: 'OHT-05' as const,
+      name: 'OHT N08-02 Jodmi',
+      siteLabel: 'Jodmi',
+      zone: 'Jodmi',
+      capacityKl: 500,
+      stagedHeightMeters: 16,
+      active: true,
+      displayOrder: 5,
+      hasFlowMeter: true,
+    };
+    const jodmiLive = {
+      ...liveBesala,
+      ohtId: 'OHT-05' as const,
+      metrics: {
+        level_pct: 75,
+        chlorine_mg_l: 0.01,
+        flow_m3h: 0,
+        totalizer_m3: 3056,
+        temperature_c: 24.5087,
+      },
+      bootId: 'rtu-jodmi',
+    };
+    const jodmiHtml = renderToStaticMarkup(
+      React.createElement(OHTDetailProcess, {
+        state: jodmiLive,
+        metadata: jodmiMeta,
+        historyRecords: [],
+      })
+    );
+    const jodmiText = jodmiHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(jodmiHtml).toContain('OHT N08-02 Jodmi');
+    expect(jodmiHtml).toContain('OHT N08-02');
+    expect(jodmiHtml).toContain('/assets/mimic_base_empty_tank.png?v=20261204c');
+    expect(jodmiHtml).toContain('FT-01');
+    expect(jodmiHtml).toContain('TT-01');
+    expect(jodmiHtml).toContain('CL-01');
+    expect(jodmiHtml).toContain('LT-01');
+    expect(jodmiText).toContain('75.00 %');
+    expect(jodmiText).toContain('0.00 m³/h');
+    expect(jodmiHtml).toContain('No Flow');
+    expect(jodmiText).toContain('3,056.0 m³');
+    expect(jodmiHtml).toContain('Good');
+    expect(jodmiText).toContain('0.01 mg/L');
+    expect(jodmiText).toContain('24.5 °C');
+    expect(jodmiHtml).not.toContain('Stopped');
+    expect(jodmiHtml).not.toContain('inlet-pipe-flow-active');
 
     // 5. SSR render of OHTProcessLiveKpiGraphs for OHT-03 uses 2-column grids only
     const kpiHtml03 = renderToStaticMarkup(
