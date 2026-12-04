@@ -43,12 +43,20 @@ describe('Contracts & Schema Acceptance Verification', () => {
       zone: 'Besala',
       hasFlowMeter: false,
     });
+    expect(CONFIGURED_OHTS[3]).toMatchObject({
+      id: 'OHT-04',
+      name: 'OHT N07 Khetpaliya',
+      siteLabel: 'Khetpaliya',
+      zone: 'Khetpaliya',
+      hasFlowMeter: true,
+    });
 
     // OHT-03 has no flow meter; all other OHTs have hasFlowMeter: true
     expect(ohtHasFlowMeter('OHT-03')).toBe(false);
     expect(ohtHasFlowMeter(CONFIGURED_OHTS[2])).toBe(false);
     expect(ohtHasFlowMeter('OHT-01')).toBe(true);
     expect(ohtHasFlowMeter('OHT-02')).toBe(true);
+    expect(ohtHasFlowMeter('OHT-04')).toBe(true);
     for (const oht of CONFIGURED_OHTS) {
       expect(oht.hasFlowMeter).toBe(oht.id !== 'OHT-03');
       expect(ohtHasFlowMeter(oht)).toBe(oht.id !== 'OHT-03');
@@ -56,10 +64,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
     // OhtMetadataSchema defaults hasFlowMeter to true when omitted
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-04',
-      name: 'OHT-04',
-      siteLabel: 'Rampura',
-      displayOrder: 4,
+      id: 'OHT-05',
+      name: 'OHT-05',
+      siteLabel: 'Singoli',
+      displayOrder: 5,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
 

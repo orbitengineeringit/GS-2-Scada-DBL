@@ -74,6 +74,7 @@ const RawEnvSchema = z.object({
   MQTT_OHT01_TOPIC: z.string().min(1).default('dbl/oht/n25/hanspur'),
   MQTT_OHT02_TOPIC: z.string().min(1).default('dbl/oht/n03-01/khimla'),
   MQTT_OHT03_TOPIC: z.string().min(1).default('dbl/oht/OHMBR-01'),
+  MQTT_OHT04_TOPIC: z.string().min(1).default('dbl/oht/n07/khetpaliya'),
   MQTT_USERNAME: z.string().optional(),
   MQTT_PASSWORD: z.string().optional(),
   MQTT_CA_FILE: z.string().optional(),
@@ -97,6 +98,12 @@ const RawEnvSchema = z.object({
   // Uses same 006019241231... RTU series (inverted_pct: 100 = 0% water, 0 = 100% water)
   OHT03_LT_MODE: LtModeSchema.default('inverted_pct'),
   OHT03_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-04 (OHT N07 Khetpaliya) Level Transmitter (LT_level) & Totalizer Calibration
+  // Uses same 006019241231... RTU series (inverted_pct: 100 = 0% water, 0 = 100% water)
+  // Khetpaliya physical SBEM 151 MFM display equals MQTT totalizer directly (multiplier = 1)
+  OHT04_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT04_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
 
   // Operational Chlorine Analyzer Range (ppm / mg/L)
   CHLORINE_RANGE_MIN_PPM: z.coerce.number().finite().min(0).max(20).default(0),
@@ -134,6 +141,7 @@ export interface Env {
   MQTT_OHT01_TOPIC: string;
   MQTT_OHT02_TOPIC: string;
   MQTT_OHT03_TOPIC: string;
+  MQTT_OHT04_TOPIC: string;
   MQTT_USERNAME?: string;
   MQTT_PASSWORD?: string;
   MQTT_CA_FILE?: string;
@@ -146,6 +154,8 @@ export interface Env {
   OHT02_TOTALIZER_MULTIPLIER: number;
   OHT03_LT_MODE: LtMode;
   OHT03_TOTALIZER_MULTIPLIER: number;
+  OHT04_LT_MODE: LtMode;
+  OHT04_TOTALIZER_MULTIPLIER: number;
   CHLORINE_RANGE_MIN_PPM: number;
   CHLORINE_RANGE_MAX_PPM: number;
   FRESHNESS_STALE_SECONDS: number;

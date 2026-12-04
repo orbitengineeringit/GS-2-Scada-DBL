@@ -69,9 +69,9 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
   },
   {
     id: 'OHT-04',
-    name: 'OHT-04',
-    siteLabel: 'Rampura Highway Junction (Feeder 3)',
-    zone: 'Rampura Sector',
+    name: 'OHT N07 Khetpaliya',
+    siteLabel: 'Khetpaliya',
+    zone: 'Khetpaliya',
     capacityKl: 450,
     stagedHeightMeters: 16,
     hasFlowMeter: true,
