@@ -1,9 +1,14 @@
-import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
-import { type AlarmEvent, type AlarmSummary, CONFIGURED_OHTS } from '@dbl-scada/contracts';
+import React, { useState, useEffect, useRef, useId, useCallback, useMemo } from 'react';
+import { type AlarmEvent, type AlarmSummary, type OhtId } from '@dbl-scada/contracts';
 import { useAuth } from '../context/AuthContext.js';
 import { useFleetSummary } from '../features/live/useLiveTelemetry.js';
 import { apiFetch } from '../lib/apiFetch.js';
 import { formatIstDateTime } from '../design/tokens.js';
+import { OhtAssetSelector } from '../components/scada/OhtAssetSelector.js';
+import {
+  getOhtSecondaryLabel,
+  useOhtMetadataMap,
+} from '../features/ohts/ohtMetadata.js';
 import {
   Bell,
   CheckCircle,
@@ -16,10 +21,14 @@ import {
   X,
   AlertCircle,
   Check,
+  Search,
+  ArrowUpDown,
 } from 'lucide-react';
 
 type PriorityFilter = 'ALL' | 'CRITICAL' | 'HIGH' | 'LOW';
 type StateFilter = 'ALL' | 'ACTIVE' | 'UNACK' | 'ACK' | 'CLEARED';
+type AlarmSortField = 'time' | 'severity' | 'ohtId' | 'state';
+type AlarmSortDir = 'asc' | 'desc';
 
 function getSeverityMeta(severity: AlarmEvent['severity']) {
   if (severity === 'CRITICAL') {
@@ -46,6 +55,7 @@ function getSeverityMeta(severity: AlarmEvent['severity']) {
 export const AlarmsPage: React.FC = () => {
   const { csrfToken, user } = useAuth();
   const fleetSummary = useFleetSummary();
+  const ohtMetadataMap = useOhtMetadataMap();
 
   const [alarms, setAlarms] = useState<AlarmEvent[]>([]);
   const [summary, setSummary] = useState<AlarmSummary>({
@@ -62,6 +72,10 @@ export const AlarmsPage: React.FC = () => {
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('ALL');
   const [stateFilter, setStateFilter] = useState<StateFilter>('ALL');
   const [selectedOht, setSelectedOht] = useState<string>('ALL');
+  const [alarmSearch, setAlarmSearch] = useState<string>('');
+  const [sortField, setSortField] = useState<AlarmSortField>('time');
+  const [sortDir, setSortDir] = useState<AlarmSortDir>('desc');
+  const [sortAnnouncement, setSortAnnouncement] = useState<string>('');
 
   // Confirmation dialogs for Single Ack & Bulk Ack
   const [confirmSingleAlarm, setConfirmSingleAlarm] = useState<AlarmEvent | null>(null);
@@ -263,6 +277,49 @@ export const AlarmsPage: React.FC = () => {
     toastTimerRef.current = window.setTimeout(() => setInfoToast(null), 6000);
   };
 
+  const handleToggleSort = (field: AlarmSortField, label: string) => {
+    const nextDir: AlarmSortDir =
+      sortField === field ? (sortDir === 'desc' ? 'asc' : 'desc') : field === 'ohtId' ? 'asc' : 'desc';
+    setSortField(field);
+    setSortDir(nextDir);
+    setSortAnnouncement(`Sorted by ${label}, ${nextDir === 'asc' ? 'ascending' : 'descending'}`);
+  };
+
+  const displayedAlarms = useMemo(() => {
+    const q = alarmSearch.trim().toLowerCase();
+    const filtered = !q
+      ? alarms
+      : alarms.filter((alarm) => {
+          const meta = ohtMetadataMap[alarm.ohtId as OhtId];
+          return (
+            alarm.ohtId.toLowerCase().includes(q) ||
+            (meta?.name?.toLowerCase().includes(q) ?? false) ||
+            (meta?.siteLabel?.toLowerCase().includes(q) ?? false) ||
+            alarm.message.toLowerCase().includes(q) ||
+            alarm.source.toLowerCase().includes(q)
+          );
+        });
+
+    const factor = sortDir === 'asc' ? 1 : -1;
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    const severityRank: Record<string, number> = { CRITICAL: 3, HIGH: 2, LOW: 1 };
+
+    return [...filtered].sort((a, b) => {
+      if (sortField === 'time') {
+        const at = Date.parse(a.raisedAt) || 0;
+        const bt = Date.parse(b.raisedAt) || 0;
+        return factor * (at - bt);
+      }
+      if (sortField === 'severity') {
+        return factor * ((severityRank[a.severity] ?? 0) - (severityRank[b.severity] ?? 0));
+      }
+      if (sortField === 'ohtId') {
+        return factor * collator.compare(a.ohtId, b.ohtId);
+      }
+      return factor * collator.compare(a.state, b.state);
+    });
+  }, [alarms, alarmSearch, sortField, sortDir, ohtMetadataMap]);
+
   return (
     <div className="space-y-6 min-w-0">
       {/* Compliance Notice Toast */}
@@ -388,41 +445,13 @@ export const AlarmsPage: React.FC = () => {
 
       {/* Filter Toolbar: Asset Pills & Priorities */}
       <div className="rounded-2xl border border-scada-border-light dark:border-scada-border-dark bg-white dark:bg-scada-panel-dark p-4 shadow-sm space-y-3">
-        {/* Asset Pills (Wraps cleanly without horizontal scroll overflow) */}
-        <div className="space-y-2">
-          <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-            Filter by Asset:
-          </span>
-          <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSelectedOht('ALL')}
-              aria-pressed={selectedOht === 'ALL'}
-              className={`min-h-[44px] px-3 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer col-span-3 sm:col-span-1 ${
-                selectedOht === 'ALL'
-                  ? 'bg-scada-primary text-white shadow-xs'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-              }`}
-            >
-              All Assets (12)
-            </button>
-            {CONFIGURED_OHTS.map((oht) => (
-              <button
-                key={oht.id}
-                type="button"
-                onClick={() => setSelectedOht(oht.id)}
-                aria-pressed={selectedOht === oht.id}
-                className={`min-h-[44px] px-2.5 py-2 text-xs font-mono font-bold rounded-lg transition-all cursor-pointer ${
-                  selectedOht === oht.id
-                    ? 'bg-scada-primary text-white shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                {oht.id}
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Asset Pills (ID + Name + Status Dot + Quick Filter) */}
+        <OhtAssetSelector
+          mode="single"
+          selectedId={selectedOht}
+          onSelect={setSelectedOht}
+          title="Filter by Asset:"
+        />
 
         {/* Priority and Status Tabs */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -466,23 +495,73 @@ export const AlarmsPage: React.FC = () => {
 
       {/* Alarms List / Table */}
       <div className="rounded-2xl border border-scada-border-light dark:border-scada-border-dark bg-white dark:bg-scada-panel-dark shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <p role="status" className="sr-only">
+          {sortAnnouncement}
+        </p>
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <span className="font-bold text-sm text-scada-navy dark:text-white">Recent Alarms</span>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">
-              {alarms.length} events
+              {displayedAlarms.length} events
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={fetchAlarms}
-            disabled={loading}
-            aria-label="Refresh alarms"
-            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-700 dark:text-slate-300 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-scada-primary' : ''}`} />
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 sm:w-56 min-w-[160px]">
+              <Search
+                className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                aria-label="Search alarms by OHT, message, or source"
+                value={alarmSearch}
+                onChange={(e) => setAlarmSearch(e.target.value)}
+                placeholder="Search alarm message or OHT..."
+                className="w-full min-h-[44px] pl-8 pr-8 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              />
+              {alarmSearch && (
+                <button
+                  type="button"
+                  onClick={() => setAlarmSearch('')}
+                  aria-label="Clear alarm search"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <label htmlFor="alarm-sort-select" className="sr-only">
+              Sort alarms
+            </label>
+            <select
+              id="alarm-sort-select"
+              value={`${sortField}:${sortDir}`}
+              onChange={(e) => {
+                const [f, d] = e.target.value.split(':') as [AlarmSortField, AlarmSortDir];
+                setSortField(f);
+                setSortDir(d);
+              }}
+              className="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              <option value="time:desc">Sort: Newest First</option>
+              <option value="time:asc">Sort: Oldest First</option>
+              <option value="severity:desc">Sort: Severity (Critical First)</option>
+              <option value="ohtId:asc">Sort: OHT (A-Z)</option>
+              <option value="state:asc">Sort: State</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={fetchAlarms}
+              disabled={loading}
+              aria-label="Refresh alarms"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-700 dark:text-slate-300 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-scada-primary' : ''}`} />
+            </button>
+          </div>
         </div>
 
         {fetchError && (
@@ -518,7 +597,7 @@ export const AlarmsPage: React.FC = () => {
           </div>
         )}
 
-        {alarms.length === 0 ? (
+        {displayedAlarms.length === 0 ? (
           <div className="p-10 text-center text-slate-400">
             <CheckCircle className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-75" />
             <p className="font-semibold text-sm text-slate-700 dark:text-slate-200">
@@ -532,10 +611,12 @@ export const AlarmsPage: React.FC = () => {
           <>
             {/* Mobile Scannable Cards (<768px) */}
             <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-              {alarms.map((alarm) => {
+              {displayedAlarms.map((alarm) => {
                 const isUnack = alarm.state === 'ACTIVE_UNACK' || alarm.state === 'CLEARED_UNACK';
                 const isActive = alarm.state === 'ACTIVE_UNACK' || alarm.state === 'ACTIVE_ACK';
                 const sev = getSeverityMeta(alarm.severity);
+                const ohtMeta = ohtMetadataMap[alarm.ohtId as OhtId];
+                const ohtName = ohtMeta ? getOhtSecondaryLabel(ohtMeta) : alarm.ohtId;
 
                 return (
                   <article
@@ -545,10 +626,15 @@ export const AlarmsPage: React.FC = () => {
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span className="font-mono font-bold text-sm text-scada-navy dark:text-white">
                           {alarm.ohtId}
                         </span>
+                        {ohtName !== alarm.ohtId && (
+                          <span className="text-xs font-semibold text-blue-700 dark:text-blue-300 truncate">
+                            {ohtName}
+                          </span>
+                        )}
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border ${sev.badge}`}
                         >
@@ -617,27 +703,88 @@ export const AlarmsPage: React.FC = () => {
             </div>
 
             {/* Desktop Full Table (>=768px) */}
-            <div className="hidden md:block overflow-x-auto">
+            <div
+              role="region"
+              aria-label="Alarms table"
+              tabIndex={0}
+              className="hidden md:block overflow-x-auto"
+            >
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
                   <tr>
-                    <th className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 p-3.5 whitespace-nowrap">
-                      Time (IST)
+                    <th
+                      scope="col"
+                      aria-sort={sortField === 'time' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 whitespace-nowrap"
+                    >
+                      <button
+                        type="button"
+                        aria-description="Sortable"
+                        onClick={() => handleToggleSort('time', 'Time')}
+                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary"
+                      >
+                        <span>Time (IST)</span>
+                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                      </button>
                     </th>
-                    <th className="p-3.5 whitespace-nowrap">Tag / OHT</th>
-                    <th className="p-3.5 whitespace-nowrap">Priority</th>
-                    <th className="p-3.5 whitespace-nowrap">Value</th>
-                    <th className="p-3.5">Message</th>
-                    <th className="p-3.5 whitespace-nowrap">Source</th>
-                    <th className="p-3.5 whitespace-nowrap">Status</th>
-                    <th className="p-3.5 text-right whitespace-nowrap">Action</th>
+                    <th
+                      scope="col"
+                      aria-sort={sortField === 'ohtId' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className="whitespace-nowrap"
+                    >
+                      <button
+                        type="button"
+                        aria-description="Sortable"
+                        onClick={() => handleToggleSort('ohtId', 'Tag / OHT')}
+                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary"
+                      >
+                        <span>Tag / OHT</span>
+                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th
+                      scope="col"
+                      aria-sort={sortField === 'severity' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className="whitespace-nowrap"
+                    >
+                      <button
+                        type="button"
+                        aria-description="Sortable"
+                        onClick={() => handleToggleSort('severity', 'Priority')}
+                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary"
+                      >
+                        <span>Priority</span>
+                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th scope="col" className="p-3.5 whitespace-nowrap">Value</th>
+                    <th scope="col" className="p-3.5">Message</th>
+                    <th scope="col" className="p-3.5 whitespace-nowrap">Source</th>
+                    <th
+                      scope="col"
+                      aria-sort={sortField === 'state' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className="whitespace-nowrap"
+                    >
+                      <button
+                        type="button"
+                        aria-description="Sortable"
+                        onClick={() => handleToggleSort('state', 'Status')}
+                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary"
+                      >
+                        <span>Status</span>
+                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th scope="col" className="p-3.5 text-right whitespace-nowrap">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {alarms.map((alarm) => {
+                  {displayedAlarms.map((alarm) => {
                     const isUnack = alarm.state === 'ACTIVE_UNACK' || alarm.state === 'CLEARED_UNACK';
                     const isActive = alarm.state === 'ACTIVE_UNACK' || alarm.state === 'ACTIVE_ACK';
                     const sev = getSeverityMeta(alarm.severity);
+                    const ohtMeta = ohtMetadataMap[alarm.ohtId as OhtId];
+                    const ohtName = ohtMeta ? getOhtSecondaryLabel(ohtMeta) : alarm.ohtId;
 
                     return (
                       <tr
@@ -649,8 +796,15 @@ export const AlarmsPage: React.FC = () => {
                         <td className="sticky left-0 z-10 bg-white dark:bg-scada-panel-dark p-3.5 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
                           {formatIstDateTime(alarm.raisedAt)}
                         </td>
-                        <td className="p-3.5 font-bold font-mono text-scada-navy dark:text-white whitespace-nowrap">
-                          {alarm.ohtId}
+                        <td className="p-3.5 whitespace-nowrap">
+                          <div className="font-bold font-mono text-scada-navy dark:text-white">
+                            {alarm.ohtId}
+                          </div>
+                          {ohtName !== alarm.ohtId && (
+                            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 max-w-[160px] truncate">
+                              {ohtName}
+                            </div>
+                          )}
                         </td>
                         <td className="p-3.5 whitespace-nowrap">
                           <span
@@ -752,6 +906,9 @@ export const AlarmsPage: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono font-bold text-sm text-scada-navy dark:text-white">
                     {confirmSingleAlarm.ohtId}
+                    {ohtMetadataMap[confirmSingleAlarm.ohtId as OhtId]
+                      ? ` · ${getOhtSecondaryLabel(ohtMetadataMap[confirmSingleAlarm.ohtId as OhtId])}`
+                      : ''}
                   </span>
                   <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
                     {confirmSingleAlarm.measuredValue !== null

@@ -93,52 +93,362 @@ describe('SCADA UI Engineering Verification', () => {
     expect(latestTotalizer).toBe(25128.2);
   });
 
-  it('A17: OHT Network Overview configuration and math verification', async () => {
-    const { OHT_CONFIGS } = await import('./pages/OHTGridPage.js');
-    expect(OHT_CONFIGS).toHaveLength(12);
+  it('A17: OHT Network Overview uses CONFIGURED_OHTS without hardcoded Jawad/OHT_CONFIGS duplicates', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const srcRoot = path.resolve(__dirname);
 
-    // Verify all 12 OHT IDs are present
-    const ids = OHT_CONFIGS.map((c) => c.id);
-    expect(ids).toEqual([
-      'OHT-01', 'OHT-02', 'OHT-03', 'OHT-04',
-      'OHT-05', 'OHT-06', 'OHT-07', 'OHT-08',
-      'OHT-09', 'OHT-10', 'OHT-11', 'OHT-12',
+    const gridSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTGridPage.tsx'), 'utf8');
+    expect(gridSrc).not.toContain('OHT_CONFIGS');
+    expect(gridSrc).not.toContain('Jawad');
+    expect(gridSrc).toContain('useOhtMetadataList');
+    expect(gridSrc).toContain('filterAndSortOhtGridItems');
+
+    const {
+      getOhtPrimaryName,
+      getOhtFullTitle,
+      getOhtShortWallLabel,
+      getOhtSelectorLabel,
+    } = await import('./features/ohts/ohtMetadata.js');
+
+    const hanspur = {
+      id: 'OHT-01' as const,
+      name: 'OHT N 25 Hanspur',
+      siteLabel: 'Hanspur',
+      zone: 'Hanspur',
+      capacityKl: 500,
+      stagedHeightMeters: 4.5,
+      active: true,
+      displayOrder: 1,
+    };
+    const khimla = {
+      id: 'OHT-02' as const,
+      name: 'OHT N03-01 Khimla',
+      siteLabel: 'Khimla',
+      zone: 'Khimla',
+      capacityKl: 750,
+      stagedHeightMeters: 20,
+      active: true,
+      displayOrder: 2,
+    };
+    const generic = {
+      id: 'OHT-03' as const,
+      name: 'OHT-03',
+      siteLabel: 'Manasa Main Reservoir (Zone 1)',
+      zone: 'Manasa Sub-Division',
+      capacityKl: 1000,
+      stagedHeightMeters: 22,
+      active: true,
+      displayOrder: 3,
+    };
+
+    expect(getOhtPrimaryName(hanspur)).toBe('OHT N 25 Hanspur');
+    expect(getOhtPrimaryName(khimla)).toBe('OHT N03-01 Khimla');
+    expect(getOhtPrimaryName(generic)).toBe('OHT-03');
+
+    expect(getOhtFullTitle(hanspur)).toBe('OHT N 25 Hanspur');
+    expect(getOhtFullTitle(khimla)).toBe('OHT N03-01 Khimla');
+    expect(getOhtFullTitle(generic)).toBe('OHT-03 — Manasa Main Reservoir (Zone 1)');
+
+    expect(getOhtShortWallLabel(hanspur)).toBe('OHT N 25');
+    expect(getOhtShortWallLabel(khimla)).toBe('OHT N03-01');
+    expect(getOhtShortWallLabel(generic)).toBe('OHT-03');
+
+    expect(getOhtSelectorLabel(hanspur)).toBe('OHT-01 · OHT N 25 Hanspur');
+    expect(getOhtSelectorLabel(khimla)).toBe('OHT-02 · OHT N03-01 Khimla');
+    expect(getOhtSelectorLabel(generic)).toBe('OHT-03 · Manasa Main Reservoir (Zone 1)');
+  });
+
+  it('OHT Grid Filters & Sorting: search, status, level band, dynamic zone, and all 8 sort modes', async () => {
+    const {
+      buildOhtGridItem,
+      extractDynamicZones,
+      filterAndSortOhtGridItems,
+      countActiveGridFilters,
+      DEFAULT_GRID_FILTERS,
+    } = await import('./features/ohts/ohtGridUtils.js');
+
+    const metas = [
+      {
+        id: 'OHT-01' as const,
+        name: 'OHT N 25 Hanspur',
+        siteLabel: 'Hanspur',
+        zone: 'Hanspur',
+        capacityKl: 500,
+        stagedHeightMeters: 4.5,
+        active: true,
+        displayOrder: 1,
+      },
+      {
+        id: 'OHT-02' as const,
+        name: 'OHT N03-01 Khimla',
+        siteLabel: 'Khimla',
+        zone: 'Khimla',
+        capacityKl: 750,
+        stagedHeightMeters: 20,
+        active: true,
+        displayOrder: 2,
+      },
+      {
+        id: 'OHT-03' as const,
+        name: 'OHT-03',
+        siteLabel: 'Manasa Main',
+        zone: 'Manasa Sub-Division',
+        capacityKl: 1000,
+        stagedHeightMeters: 22,
+        active: true,
+        displayOrder: 3,
+      },
+      {
+        id: 'OHT-04' as const,
+        name: 'OHT-04',
+        siteLabel: 'Rampura Junction',
+        zone: 'Rampura Sector',
+        capacityKl: 450,
+        stagedHeightMeters: 16,
+        active: true,
+        displayOrder: 4,
+      },
+      {
+        id: 'OHT-05' as const,
+        name: 'OHT-05',
+        siteLabel: 'Singoli Tower',
+        zone: 'Singoli Block',
+        capacityKl: 600,
+        stagedHeightMeters: 18,
+        active: true,
+        displayOrder: 5,
+      },
+    ];
+
+    const makeLive = (
+      ohtId: (typeof metas)[number]['id'],
+      opts: {
+        status: 'LIVE' | 'STALE' | 'OFFLINE' | 'DEMO';
+        level?: number | null;
+        flow?: number | null;
+        tot?: number | null;
+        alarms?: number;
+        sampledAt?: string | null;
+      }
+    ) => ({
+      ohtId,
+      status: opts.status,
+      metrics: {
+        level_pct: opts.level ?? null,
+        chlorine_mg_l: opts.status === 'OFFLINE' ? null : 0.35,
+        flow_m3h: opts.flow ?? null,
+        totalizer_m3: opts.tot ?? null,
+        temperature_c: 23,
+      },
+      quality: {
+        level_pct: (opts.level === null || opts.level === undefined ? 'missing' : 'good') as 'missing' | 'good',
+        chlorine_mg_l: 'good' as const,
+        flow_m3h: (opts.flow === null || opts.flow === undefined ? 'missing' : 'good') as 'missing' | 'good',
+        totalizer_m3: (opts.tot === null || opts.tot === undefined ? 'missing' : 'good') as 'missing' | 'good',
+        temperature_c: 'good' as const,
+      },
+      sampledAt: opts.sampledAt ?? null,
+      receivedAt: opts.sampledAt ?? null,
+      ageSeconds: opts.status === 'LIVE' ? 4 : null,
+      seq: 1,
+      bootId: 'boot-1',
+      isDemo: opts.status === 'DEMO',
+      activeAlarmsCount: opts.alarms ?? 0,
+    });
+
+    const items = [
+      buildOhtGridItem(
+        metas[0],
+        makeLive('OHT-01', {
+          status: 'LIVE',
+          level: 0,
+          flow: 18.2,
+          tot: 1917.5,
+          alarms: 1,
+          sampledAt: '2026-12-04T07:00:00Z',
+        })
+      ),
+      buildOhtGridItem(
+        metas[1],
+        makeLive('OHT-02', {
+          status: 'LIVE',
+          level: 53,
+          flow: 38.5,
+          tot: 326,
+          alarms: 0,
+          sampledAt: '2026-12-04T07:05:00Z',
+        })
+      ),
+      buildOhtGridItem(
+        metas[2],
+        makeLive('OHT-03', {
+          status: 'STALE',
+          level: 92,
+          flow: 12.0,
+          tot: 2500,
+          alarms: 2,
+          sampledAt: '2026-12-04T06:50:00Z',
+        })
+      ),
+      buildOhtGridItem(
+        metas[3],
+        makeLive('OHT-04', {
+          status: 'OFFLINE',
+          level: null,
+          flow: null,
+          tot: null,
+          alarms: 0,
+          sampledAt: null,
+        })
+      ),
+      buildOhtGridItem(
+        metas[4],
+        makeLive('OHT-05', {
+          status: 'LIVE',
+          level: 24.9,
+          flow: 5.0,
+          tot: 800,
+          alarms: 0,
+          sampledAt: '2026-12-04T07:02:00Z',
+        })
+      ),
+    ];
+
+    // Dynamic zones
+    expect(extractDynamicZones(metas)).toEqual([
+      'Hanspur',
+      'Khimla',
+      'Manasa Sub-Division',
+      'Rampura Sector',
+      'Singoli Block',
     ]);
 
-    // Verify display IDs (OHT N 25 Hanspur for OHT-01, OHT-2 through OHT-12)
-    const displayIds = OHT_CONFIGS.map((c) => c.displayId);
-    expect(displayIds).toEqual([
-      'OHT N 25 Hanspur', 'OHT-2', 'OHT-3', 'OHT-4',
-      'OHT-5', 'OHT-6', 'OHT-7', 'OHT-8',
-      'OHT-9', 'OHT-10', 'OHT-11', 'OHT-12',
-    ]);
+    // Search by name / ID / zone / siteLabel
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'khimla' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-02']);
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'hanspur' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-01']);
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'oht-04' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-04']);
 
-    // Verify exactly 4 zones
-    const uniqueZones = Array.from(new Set(OHT_CONFIGS.map((c) => c.zoneGroup))).sort();
-    expect(uniqueZones).toEqual(['Zone A', 'Zone B', 'Zone C', 'Zone D']);
+    // Status filters
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, statusFilter: 'Live' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-01', 'OHT-02', 'OHT-05']);
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, statusFilter: 'Stale' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-03']);
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, statusFilter: 'Offline' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-04']);
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, statusFilter: 'Has Alarms' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-01', 'OHT-03']);
 
-    // Verify baseline mathematical averages
-    const sumLevel = OHT_CONFIGS.reduce((acc, c) => acc + c.defaultLevel, 0);
-    const avgLevel = Math.round(sumLevel / 12);
-    expect(avgLevel).toBe(68);
+    // Level band filters (Rule 7: 0% is valid Low; null is NOT Low)
+    expect(
+      filterAndSortOhtGridItems(items, {
+        ...DEFAULT_GRID_FILTERS,
+        levelBandFilter: 'Low (<25%)',
+      }).map((x) => x.id)
+    ).toEqual(['OHT-01', 'OHT-05']);
+    expect(
+      filterAndSortOhtGridItems(items, {
+        ...DEFAULT_GRID_FILTERS,
+        levelBandFilter: 'Normal (25-90%)',
+      }).map((x) => x.id)
+    ).toEqual(['OHT-02']);
+    expect(
+      filterAndSortOhtGridItems(items, {
+        ...DEFAULT_GRID_FILTERS,
+        levelBandFilter: 'High/Overflow (>=90%)',
+      }).map((x) => x.id)
+    ).toEqual(['OHT-03']);
 
-    const sumFlow = OHT_CONFIGS.reduce((acc, c) => acc + c.defaultFlowKld, 0);
-    expect(sumFlow).toBe(5210);
-    expect(Math.round(sumFlow / 12)).toBe(434);
+    // Zone filter
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, zoneFilter: 'Khimla' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-02']);
 
-    // Verify baseline statuses matching target donut chart (8 Normal, 1 Maintenance, 3 Low, 0 High)
-    const normalCount = OHT_CONFIGS.filter((c) => c.defaultStatus === 'Normal').length;
-    const maintCount = OHT_CONFIGS.filter((c) => c.defaultStatus === 'Maintenance').length;
-    const lowCount = OHT_CONFIGS.filter((c) => c.defaultStatus === 'Low').length;
-    const highCount = OHT_CONFIGS.filter((c) => c.defaultStatus === 'High').length;
+    // All 8 Sort modes
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'default' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-01', 'OHT-02', 'OHT-03', 'OHT-04', 'OHT-05']);
 
-    expect(normalCount + maintCount + lowCount + highCount).toBe(12);
-    expect(maintCount).toBe(1); // OHT-7 Maintenance
-    expect(lowCount).toBe(3);   // OHT-3, OHT-5, OHT-10 Low
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'live-first' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-01', 'OHT-02', 'OHT-05', 'OHT-03', 'OHT-04']);
 
-    // Verify target distribution buckets sum to 12
-    const targetLevelDist = { under40: 1, from40to60: 2, from60to80: 5, from80to100: 4 };
-    expect(targetLevelDist.under40 + targetLevelDist.from40to60 + targetLevelDist.from60to80 + targetLevelDist.from80to100).toBe(12);
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'name-asc' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-01', 'OHT-02', 'OHT-03', 'OHT-04', 'OHT-05']);
+
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'level-desc' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-03', 'OHT-02', 'OHT-05', 'OHT-01', 'OHT-04']);
+
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'level-asc' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-01', 'OHT-05', 'OHT-02', 'OHT-03', 'OHT-04']);
+
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'flow-desc' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-02', 'OHT-01', 'OHT-03', 'OHT-05', 'OHT-04']);
+
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'totalizer-desc' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-03', 'OHT-01', 'OHT-05', 'OHT-02', 'OHT-04']);
+
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'recent' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-02', 'OHT-05', 'OHT-01', 'OHT-03', 'OHT-04']);
+
+    expect(countActiveGridFilters(DEFAULT_GRID_FILTERS)).toBe(0);
+    expect(
+      countActiveGridFilters({
+        ...DEFAULT_GRID_FILTERS,
+        statusFilter: 'Live',
+        levelBandFilter: 'Normal (25-90%)',
+        zoneFilter: 'Khimla',
+        sortBy: 'flow-desc',
+      })
+    ).toBe(4);
   });
 
   it('A18: Process Mimic Live KPI Metrics & 3 Trend Graphs verification (Rule 2: Level, Flow, Chlorine - NO FCV)', async () => {
@@ -512,6 +822,8 @@ describe('SCADA UI Engineering Verification', () => {
     );
     expect(processSrc).toContain('(To Distribution)');
     expect(processSrc).not.toContain('To City');
+    expect(processSrc).toContain('/assets/mimic_base_empty_tank.png?v=20261204');
+    expect(processSrc).toContain('/assets/mimic_tank_ladder_fg.png?v=20261204');
     expect(processSrc).toContain('inlet-pipe-flow-active');
     expect(processSrc).toContain('outlet-pipe-flow-active');
     // TT-01 positioned cleanly below FT-01 on the inlet (left) side

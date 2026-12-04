@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useId, useMemo, useCallback } from 
 import * as echarts from 'echarts';
 import { type OhtId } from '@dbl-scada/contracts';
 import { useOhtLiveState } from '../../features/live/useLiveTelemetry.js';
+import { getOhtPrimaryName, useOhtMetadata } from '../../features/ohts/ohtMetadata.js';
 import { useTheme } from '../../context/ThemeContext.js';
 import { apiFetch } from '../../lib/apiFetch.js';
 import { formatIstDateTime } from '../../design/tokens.js';
@@ -142,6 +143,8 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const liveState = useOhtLiveState(ohtId);
+  const metadata = useOhtMetadata(ohtId);
+  const displayName = getOhtPrimaryName(metadata);
   const titleId = useId();
 
   const [metric, setMetric] = useState<MetricKey>(initialMetric);
@@ -646,7 +649,7 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
                 <span className="text-xs text-slate-500 font-mono">({currentInfo.unit})</span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                {ohtId} · Realtime Trend &amp; Statistical Analysis
+                {displayName !== ohtId ? `${displayName} (${ohtId})` : `${ohtId} · ${metadata.siteLabel}`} · Realtime Trend &amp; Statistical Analysis
               </p>
             </div>
           </div>

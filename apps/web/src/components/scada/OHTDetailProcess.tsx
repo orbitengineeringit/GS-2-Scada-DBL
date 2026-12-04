@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { OHTProcessLiveKpiGraphs } from './OHTProcessLiveKpiGraphs.js';
 import { CENTER_TANK_BOUNDS, computeCenterTankWaterState } from './tankGeometry.js';
+import { getOhtFullTitle, getOhtShortWallLabel } from '../../features/ohts/ohtMetadata.js';
 
 interface OHTDetailProcessProps {
   state: OhtLiveState;
@@ -453,10 +454,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
       ? 'OFFLINE (Cached)'
       : 'OFFLINE';
 
-  const displayTitle =
-    metadata.id === 'OHT-01'
-      ? 'OHT N 25 Hanspur'
-      : `${metadata.id} — ${metadata.siteLabel.replace('Ward 1-4', 'Ward 1 - 4')}`;
+  const displayTitle = getOhtFullTitle(metadata);
+  const tankWallLabel = getOhtShortWallLabel(metadata);
 
   const pipeAnim = computePipeAnimationState(state, pipeFlow);
   const isInletFlowing = pipeAnim.isInletFlowing;
@@ -689,7 +688,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400 font-medium mt-0.5">
-              Zone: {metadata.zone} · Usable Capacity: {metadata.capacityKl || 500} KL
+              {metadata.id} · Zone: {metadata.zone} · Usable Capacity: {metadata.capacityKl || 500} KL
             </p>
           </div>
 
@@ -814,7 +813,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           >
             {/* Background 3D Render with clean empty tank bowl (no baked-in static water) */}
             <img
-              src="/assets/mimic_base_empty_tank.png"
+              src="/assets/mimic_base_empty_tank.png?v=20261204"
               alt="DBL Gandhisagar Process Mimic & Instrumentation"
               className="absolute inset-0 w-[1380px] h-[378px] object-cover pointer-events-none rounded-2xl"
             />
@@ -977,7 +976,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
 
             {/* Foreground left ladder overlay so water rises behind ladder rails/rungs */}
             <img
-              src="/assets/mimic_tank_ladder_fg.png"
+              src="/assets/mimic_tank_ladder_fg.png?v=20261204"
               alt=""
               aria-hidden="true"
               className="absolute inset-0 w-[1380px] h-[378px] object-cover pointer-events-none rounded-2xl z-10"
@@ -1009,7 +1008,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             </span>
           </div>
           <p className="text-[12px] text-slate-600 font-medium mt-0.5 whitespace-nowrap">
-            Zone: {metadata.zone} · Usable Capacity: {metadata.capacityKl || 500} KL
+            {metadata.id} · Zone: {metadata.zone} · Usable Capacity: {metadata.capacityKl || 500} KL
           </p>
         </div>
 
@@ -1075,7 +1074,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
         >
           <div className="px-3 py-1 rounded-lg bg-white/90 dark:bg-slate-900/90 backdrop-blur-[2px] border border-slate-200/80 dark:border-slate-700/80 shadow-xs">
             <div className="text-[15px] font-extrabold tracking-tight text-[#073a79] dark:text-sky-100 leading-tight whitespace-nowrap">
-              {metadata.id === 'OHT-01' ? 'OHT N 25' : metadata.id}
+              {tankWallLabel}
             </div>
             <div className="text-[12px] font-bold text-[#0369a1] dark:text-sky-300 leading-none mt-0.5">
               {metadata.capacityKl || 500} KL
