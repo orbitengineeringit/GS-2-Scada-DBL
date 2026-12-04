@@ -175,3 +175,116 @@ export function isFlowMeterSupported(metaOrId: OhtFlowCapabilityInput): boolean 
   }
   return metaOrId.id !== 'OHT-03';
 }
+
+export interface OhtCoordinates {
+  latitude: number;
+  longitude: number;
+}
+
+export interface OhtLocationInfo extends OhtCoordinates {
+  mapsUrl: string;
+}
+
+export type OhtLocationInput =
+  | (Pick<OhtMetadata, 'id'> & {
+      name?: string;
+      siteLabel?: string;
+      latitude?: number | null;
+      longitude?: number | null;
+    })
+  | OhtId
+  | string
+  | null
+  | undefined;
+
+/**
+ * Known field GPS coordinates for commissioned stations (OHT-01..OHT-06).
+ * Acts as fallback until contracts/API populate `latitude` and `longitude` directly.
+ */
+const FALLBACK_OHT_COORDINATES: Readonly<Partial<Record<OhtId, OhtCoordinates>>> = {
+  'OHT-01': { latitude: 24.447765, longitude: 75.189505 },
+  'OHT-02': { latitude: 23.25825, longitude: 75.686362 },
+  'OHT-03': { latitude: 24.54385, longitude: 75.477632 },
+  'OHT-04': { latitude: 24.495926, longitude: 75.403064 },
+  'OHT-05': { latitude: 24.440528, longitude: 75.429021 },
+  'OHT-06': { latitude: 24.470427, longitude: 75.334413 },
+};
+
+function isValidCoordinatePair(
+  latitude: unknown,
+  longitude: unknown
+): latitude is number {
+  return (
+    typeof latitude === 'number' &&
+    Number.isFinite(latitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    typeof longitude === 'number' &&
+    Number.isFinite(longitude) &&
+    longitude >= -180 &&
+    longitude <= 180
+  );
+}
+
+/**
+ * Builds the canonical Google Maps search URL for a latitude/longitude pair.
+ */
+export function buildGoogleMapsLocationUrl(latitude: number, longitude: number): string {
+  return `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
+}
+
+/**
+ * Resolves GPS coordinates and Google Maps URL for an OHT metadata object or ID.
+ * Returns `null` when coordinates are missing (e.g. OHT-07..OHT-12).
+ */
+export function getOhtLocationInfo(metaOrId: OhtLocationInput): OhtLocationInfo | null {
+  if (!metaOrId) return null;
+
+  if (typeof metaOrId !== 'string') {
+    if (metaOrId.latitude === null || metaOrId.longitude === null) {
+      return null;
+    }
+    if (
+      metaOrId.latitude !== undefined &&
+      metaOrId.longitude !== undefined &&
+      isValidCoordinatePair(metaOrId.latitude, metaOrId.longitude) &&
+      typeof metaOrId.longitude === 'number'
+    ) {
+      return {
+        latitude: metaOrId.latitude,
+        longitude: metaOrId.longitude,
+        mapsUrl: buildGoogleMapsLocationUrl(metaOrId.latitude, metaOrId.longitude),
+      };
+    }
+  }
+
+  const ohtId = (typeof metaOrId === 'string' ? metaOrId : metaOrId.id) as OhtId;
+  const storeMeta = useOhtMetadataStore.getState().byId[ohtId] as
+    | (OhtMetadata & { latitude?: number | null; longitude?: number | null })
+    | undefined;
+
+  if (storeMeta) {
+    if (storeMeta.latitude === null || storeMeta.longitude === null) {
+      return null;
+    }
+    if (
+      isValidCoordinatePair(storeMeta.latitude, storeMeta.longitude) &&
+      typeof storeMeta.longitude === 'number'
+    ) {
+      return {
+        latitude: storeMeta.latitude,
+        longitude: storeMeta.longitude,
+        mapsUrl: buildGoogleMapsLocationUrl(storeMeta.latitude, storeMeta.longitude),
+      };
+    }
+  }
+
+  const fallback = FALLBACK_OHT_COORDINATES[ohtId];
+  if (!fallback) return null;
+
+  return {
+    latitude: fallback.latitude,
+    longitude: fallback.longitude,
+    mapsUrl: buildGoogleMapsLocationUrl(fallback.latitude, fallback.longitude),
+  };
+}
