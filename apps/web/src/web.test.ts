@@ -109,6 +109,7 @@ describe('SCADA UI Engineering Verification', () => {
       getOhtFullTitle,
       getOhtShortWallLabel,
       getOhtSelectorLabel,
+      isFlowMeterSupported,
     } = await import('./features/ohts/ohtMetadata.js');
 
     const hanspur = {
@@ -141,26 +142,39 @@ describe('SCADA UI Engineering Verification', () => {
       active: true,
       displayOrder: 3,
     };
-    const generic = {
+    const khetpaliya = {
       id: 'OHT-04' as const,
-      name: 'OHT-04',
-      siteLabel: 'Rampura Highway Junction (Feeder 3)',
-      zone: 'Rampura Sector',
-      capacityKl: 450,
+      name: 'OHT N07 Khetpaliya',
+      siteLabel: 'Khetpaliya',
+      zone: 'Khetpaliya',
+      capacityKl: 500,
       stagedHeightMeters: 16,
       active: true,
       displayOrder: 4,
+      hasFlowMeter: true,
+    };
+    const generic = {
+      id: 'OHT-05' as const,
+      name: 'OHT-05',
+      siteLabel: 'Singoli Highway Junction (Feeder 3)',
+      zone: 'Singoli Sector',
+      capacityKl: 450,
+      stagedHeightMeters: 16,
+      active: true,
+      displayOrder: 5,
     };
 
     expect(getOhtPrimaryName(hanspur)).toBe('OHT N 25 Hanspur');
     expect(getOhtPrimaryName(khimla)).toBe('OHT N03-01 Khimla');
     expect(getOhtPrimaryName(besala)).toBe('OHMBR-01 Besala');
-    expect(getOhtPrimaryName(generic)).toBe('OHT-04');
+    expect(getOhtPrimaryName(khetpaliya)).toBe('OHT N07 Khetpaliya');
+    expect(getOhtPrimaryName(generic)).toBe('OHT-05');
 
     expect(getOhtFullTitle(hanspur)).toBe('OHT N 25 Hanspur');
     expect(getOhtFullTitle(khimla)).toBe('OHT N03-01 Khimla');
     expect(getOhtFullTitle(besala)).toBe('OHMBR-01 Besala');
-    expect(getOhtFullTitle(generic)).toBe('OHT-04 — Rampura Highway Junction (Feeder 3)');
+    expect(getOhtFullTitle(khetpaliya)).toBe('OHT N07 Khetpaliya');
+    expect(getOhtFullTitle(generic)).toBe('OHT-05 — Singoli Highway Junction (Feeder 3)');
 
     expect(getOhtShortWallLabel(hanspur)).toBe('OHT N 25');
     expect(getOhtShortWallLabel(khimla)).toBe('OHT N03-01');
@@ -168,12 +182,16 @@ describe('SCADA UI Engineering Verification', () => {
     expect(
       getOhtShortWallLabel({ id: 'OHT-03', name: 'OHMBR-01 Besala', siteLabel: 'Besala Sector' })
     ).toBe('OHMBR-01');
-    expect(getOhtShortWallLabel(generic)).toBe('OHT-04');
+    expect(getOhtShortWallLabel(khetpaliya)).toBe('OHT N07');
+    expect(getOhtShortWallLabel(generic)).toBe('OHT-05');
 
     expect(getOhtSelectorLabel(hanspur)).toBe('OHT-01 · OHT N 25 Hanspur');
     expect(getOhtSelectorLabel(khimla)).toBe('OHT-02 · OHT N03-01 Khimla');
     expect(getOhtSelectorLabel(besala)).toBe('OHT-03 · OHMBR-01 Besala');
-    expect(getOhtSelectorLabel(generic)).toBe('OHT-04 · Rampura Highway Junction (Feeder 3)');
+    expect(getOhtSelectorLabel(khetpaliya)).toBe('OHT-04 · OHT N07 Khetpaliya');
+    expect(getOhtSelectorLabel(generic)).toBe('OHT-05 · Singoli Highway Junction (Feeder 3)');
+
+    expect(isFlowMeterSupported(khetpaliya)).toBe(true);
   });
 
   it('OHT Grid Filters & Sorting: search, status, level band, dynamic zone, and all 8 sort modes', async () => {
@@ -218,13 +236,14 @@ describe('SCADA UI Engineering Verification', () => {
       },
       {
         id: 'OHT-04' as const,
-        name: 'OHT-04',
-        siteLabel: 'Rampura Junction',
-        zone: 'Rampura Sector',
-        capacityKl: 450,
+        name: 'OHT N07 Khetpaliya',
+        siteLabel: 'Khetpaliya',
+        zone: 'Khetpaliya',
+        capacityKl: 500,
         stagedHeightMeters: 16,
         active: true,
         displayOrder: 4,
+        hasFlowMeter: true,
       },
       {
         id: 'OHT-05' as const,
@@ -336,8 +355,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(extractDynamicZones(metas)).toEqual([
       'Besala',
       'Hanspur',
+      'Khetpaliya',
       'Khimla',
-      'Rampura Sector',
       'Singoli Block',
     ]);
 
@@ -357,6 +376,11 @@ describe('SCADA UI Engineering Verification', () => {
         (x) => x.id
       )
     ).toEqual(['OHT-01']);
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'khetpaliya' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-04']);
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'oht-04' }).map(
         (x) => x.id
@@ -1094,9 +1118,19 @@ describe('SCADA UI Engineering Verification', () => {
     // 1. Capability helper checks explicit hasFlowMeter and OHT-03 fallback
     expect(isFlowMeterSupported('OHT-03')).toBe(false);
     expect(isFlowMeterSupported('OHT-01')).toBe(true);
+    expect(isFlowMeterSupported('OHT-04')).toBe(true);
     expect(isFlowMeterSupported({ id: 'OHT-03' })).toBe(false);
     expect(isFlowMeterSupported({ id: 'OHT-03', hasFlowMeter: false })).toBe(false);
     expect(isFlowMeterSupported({ id: 'OHT-03', hasFlowMeter: true })).toBe(true);
+    expect(
+      isFlowMeterSupported({
+        id: 'OHT-04',
+        name: 'OHT N07 Khetpaliya',
+        siteLabel: 'Khetpaliya',
+        zone: 'Khetpaliya',
+        hasFlowMeter: true,
+      })
+    ).toBe(true);
     expect(isFlowMeterSupported({ id: 'OHT-04', hasFlowMeter: false })).toBe(false);
     for (const meta of CONFIGURED_OHTS) {
       expect(isFlowMeterSupported(meta)).toBe(meta.id !== 'OHT-03');
@@ -1184,6 +1218,47 @@ describe('SCADA UI Engineering Verification', () => {
     expect(hanspurHtml).toContain('TT-01');
     expect(hanspurHtml).toContain('INLET FLOW RATE');
     expect(hanspurHtml).toContain('Inlet Flow Trend (m³/h)');
+
+    const khetpaliyaMeta = {
+      id: 'OHT-04' as const,
+      name: 'OHT N07 Khetpaliya',
+      siteLabel: 'Khetpaliya',
+      zone: 'Khetpaliya',
+      capacityKl: 500,
+      stagedHeightMeters: 16,
+      active: true,
+      displayOrder: 4,
+      hasFlowMeter: true,
+    };
+    const khetpaliyaLive = {
+      ...liveBesala,
+      ohtId: 'OHT-04' as const,
+      metrics: {
+        level_pct: 12,
+        chlorine_mg_l: 0.01,
+        flow_m3h: 24.65,
+        totalizer_m3: 86,
+        temperature_c: 25.2,
+      },
+      bootId: 'rtu-khetpaliya',
+    };
+    const khetpaliyaHtml = renderToStaticMarkup(
+      React.createElement(OHTDetailProcess, {
+        state: khetpaliyaLive,
+        metadata: khetpaliyaMeta,
+        historyRecords: [],
+      })
+    );
+    expect(khetpaliyaHtml).toContain('OHT N07 Khetpaliya');
+    expect(khetpaliyaHtml).toContain('OHT N07');
+    expect(khetpaliyaHtml).toContain('/assets/mimic_base_empty_tank.png?v=20261204c');
+    expect(khetpaliyaHtml).toContain('FT-01');
+    expect(khetpaliyaHtml).toContain('TT-01');
+    expect(khetpaliyaHtml).toContain('CL-01');
+    expect(khetpaliyaHtml).toContain('LT-01');
+    expect(khetpaliyaHtml).toContain('24.65');
+    expect(khetpaliyaHtml).toContain('86');
+    expect(khetpaliyaHtml).toContain('0.01');
 
     // 5. SSR render of OHTProcessLiveKpiGraphs for OHT-03 uses 2-column grids only
     const kpiHtml03 = renderToStaticMarkup(
