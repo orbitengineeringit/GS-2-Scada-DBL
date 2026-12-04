@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import {
   CONFIGURED_OHTS,
   OhtIdSchema,
+  getOhtCoordinates,
   ohtHasFlowMeter,
   type HistoryResolution,
   type OhtId,
@@ -299,22 +300,32 @@ class ScadaDatabase {
     }
   }
 
+  private enrichOhtMetadata(oht: OhtMetadata): OhtMetadata {
+    const coords = getOhtCoordinates(oht.id);
+    return {
+      ...oht,
+      hasFlowMeter: ohtHasFlowMeter(oht.id),
+      latitude: coords?.latitude ?? null,
+      longitude: coords?.longitude ?? null,
+    };
+  }
+
   private seedOhts(): void {
     for (const oht of CONFIGURED_OHTS) {
-      this.ohts.set(oht.id, { ...oht, hasFlowMeter: ohtHasFlowMeter(oht.id) });
+      this.ohts.set(oht.id, this.enrichOhtMetadata(oht));
     }
   }
 
   getOhts(): OhtMetadata[] {
     return Array.from(this.ohts.values())
-      .map((oht) => ({ ...oht, hasFlowMeter: ohtHasFlowMeter(oht.id) }))
+      .map((oht) => this.enrichOhtMetadata(oht))
       .sort((a, b) => a.displayOrder - b.displayOrder);
   }
 
   getOhtById(id: string): OhtMetadata | null {
     const oht = this.ohts.get(id);
     if (!oht) return null;
-    return { ...oht, hasFlowMeter: ohtHasFlowMeter(oht.id) };
+    return this.enrichOhtMetadata(oht);
   }
 
   async saveMinuteRecord(record: MinuteRecord): Promise<void> {

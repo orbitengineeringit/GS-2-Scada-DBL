@@ -5,6 +5,8 @@ import {
   OhtIdSchema,
   OhtMetadataSchema,
   ohtHasFlowMeter,
+  getOhtCoordinates,
+  getOhtGoogleMapsUrl,
   MqttTelemetryPayloadSchema,
   LogicalMetricsSchema,
   OhtLiveStateSchema,
@@ -30,6 +32,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       siteLabel: 'Hanspur',
       zone: 'Hanspur',
       capacityKl: 230,
+      latitude: 24.447765,
+      longitude: 75.189505,
     });
     expect(CONFIGURED_OHTS[1]).toMatchObject({
       id: 'OHT-02',
@@ -37,6 +41,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       siteLabel: 'Khimla',
       zone: 'Khimla',
       capacityKl: 80,
+      latitude: 23.25825,
+      longitude: 75.686362,
     });
     expect(CONFIGURED_OHTS[2]).toMatchObject({
       id: 'OHT-03',
@@ -44,6 +50,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       siteLabel: 'Besala',
       zone: 'Besala',
       capacityKl: 5700,
+      latitude: 24.54385,
+      longitude: 75.477632,
       hasFlowMeter: false,
     });
     expect(CONFIGURED_OHTS[3]).toMatchObject({
@@ -53,6 +61,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       zone: 'Khetpaliya',
       capacityKl: 50,
       stagedHeightMeters: 12,
+      latitude: 24.495926,
+      longitude: 75.403064,
       hasFlowMeter: true,
     });
     expect(CONFIGURED_OHTS[4]).toMatchObject({
@@ -62,6 +72,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       zone: 'Jodmi',
       capacityKl: 150,
       stagedHeightMeters: 12,
+      latitude: 24.440528,
+      longitude: 75.429021,
       hasFlowMeter: true,
     });
     expect(CONFIGURED_OHTS[5]).toMatchObject({
@@ -71,8 +83,57 @@ describe('Contracts & Schema Acceptance Verification', () => {
       zone: 'Kundaliya',
       capacityKl: 80,
       stagedHeightMeters: 14,
+      latitude: 24.470427,
+      longitude: 75.334413,
       hasFlowMeter: true,
     });
+    expect(CONFIGURED_OHTS[6]).toMatchObject({
+      id: 'OHT-07',
+      latitude: null,
+      longitude: null,
+    });
+
+    // GPS coordinates and canonical Google Maps URL helpers
+    expect(getOhtCoordinates('OHT-01')).toEqual({ latitude: 24.447765, longitude: 75.189505 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[1])).toEqual({ latitude: 23.25825, longitude: 75.686362 });
+    expect(getOhtCoordinates({ id: 'OHT-03' })).toEqual({ latitude: 24.54385, longitude: 75.477632 });
+    expect(getOhtCoordinates('OHT-04')).toEqual({ latitude: 24.495926, longitude: 75.403064 });
+    expect(getOhtCoordinates('OHT-05')).toEqual({ latitude: 24.440528, longitude: 75.429021 });
+    expect(getOhtCoordinates('OHT-06')).toEqual({ latitude: 24.470427, longitude: 75.334413 });
+    expect(getOhtCoordinates('OHT-07')).toBeNull();
+    expect(getOhtCoordinates(CONFIGURED_OHTS[6])).toBeNull();
+    expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
+
+    expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.447765,75.189505'
+    );
+    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[5])).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.470427,75.334413'
+    );
+    expect(getOhtGoogleMapsUrl('OHT-07')).toBeNull();
+    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[6])).toBeNull();
+    expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
+
+    expect(
+      OhtMetadataSchema.safeParse({
+        id: 'OHT-01',
+        name: 'OHT N 25 Hanspur',
+        siteLabel: 'Hanspur',
+        displayOrder: 1,
+        latitude: 95,
+        longitude: 75,
+      }).success
+    ).toBe(false);
+    expect(
+      OhtMetadataSchema.safeParse({
+        id: 'OHT-01',
+        name: 'OHT N 25 Hanspur',
+        siteLabel: 'Hanspur',
+        displayOrder: 1,
+        latitude: 24,
+        longitude: 185,
+      }).success
+    ).toBe(false);
 
     // OHT-03 has no flow meter; all other OHTs have hasFlowMeter: true
     expect(ohtHasFlowMeter('OHT-03')).toBe(false);

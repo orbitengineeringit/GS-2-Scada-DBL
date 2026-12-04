@@ -134,6 +134,8 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       siteLabel: 'Hanspur',
       zone: 'Hanspur',
       capacityKl: 230,
+      latitude: 24.447765,
+      longitude: 75.189505,
       hasFlowMeter: true,
     });
     expect(ohts[1]).toMatchObject({
@@ -142,6 +144,8 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       siteLabel: 'Khimla',
       zone: 'Khimla',
       capacityKl: 80,
+      latitude: 23.25825,
+      longitude: 75.686362,
       hasFlowMeter: true,
     });
     expect(ohts[2]).toMatchObject({
@@ -150,6 +154,8 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       siteLabel: 'Besala',
       zone: 'Besala',
       capacityKl: 5700,
+      latitude: 24.54385,
+      longitude: 75.477632,
       hasFlowMeter: false,
     });
     expect(ohts[3]).toMatchObject({
@@ -159,6 +165,8 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       zone: 'Khetpaliya',
       capacityKl: 50,
       stagedHeightMeters: 12,
+      latitude: 24.495926,
+      longitude: 75.403064,
       hasFlowMeter: true,
     });
     expect(ohts[4]).toMatchObject({
@@ -168,6 +176,8 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       zone: 'Jodmi',
       capacityKl: 150,
       stagedHeightMeters: 12,
+      latitude: 24.440528,
+      longitude: 75.429021,
       hasFlowMeter: true,
     });
     expect(ohts[5]).toMatchObject({
@@ -177,7 +187,14 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       zone: 'Kundaliya',
       capacityKl: 80,
       stagedHeightMeters: 14,
+      latitude: 24.470427,
+      longitude: 75.334413,
       hasFlowMeter: true,
+    });
+    expect(ohts[6]).toMatchObject({
+      id: 'OHT-07',
+      latitude: null,
+      longitude: null,
     });
     expect(ohts[11].id).toBe('OHT-12');
 
@@ -192,6 +209,8 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     const snapshotBody = JSON.parse(snapshotRes.payload);
     expect(snapshotBody.metadata.id).toBe('OHT-03');
     expect(snapshotBody.metadata.hasFlowMeter).toBe(false);
+    expect(snapshotBody.metadata.latitude).toBe(24.54385);
+    expect(snapshotBody.metadata.longitude).toBe(75.477632);
   });
 
   it('A07: Ingests live telemetry and updates in-memory live store without DB blocking', async () => {
