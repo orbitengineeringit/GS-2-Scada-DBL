@@ -10,12 +10,17 @@ import {
 } from '@dbl-scada/contracts';
 import { SCADA_UNAUTHORIZED_EVENT } from '../../lib/apiFetch.js';
 
-export const MAX_STALLED_TOTALIZER_UPDATES = 4;
+export const MIN_CONTRADICTION_ELAPSED_SECONDS = 240;
+export const MIN_CONTRADICTION_VOLUME_M3 = 2.0;
 
 export interface OhtPipeFlowState {
   lastSampleKey: string | null;
+  lastSampleTimeMs: number | null;
+  lastFlowM3h: number | null;
   lastValidTotalizer: number | null;
-  stalledTotalizerUpdates: number;
+  totalizerUnchangedSinceMs: number | null;
+  accumulatedExpectedVolumeM3: number;
+  totalizerUnchangedElapsedSeconds: number;
   lastValidLevel: number | null;
   isLevelDecreasing: boolean;
 }
@@ -32,8 +37,12 @@ export interface PipeAnimationState {
 export function createDefaultPipeFlowState(): OhtPipeFlowState {
   return {
     lastSampleKey: null,
+    lastSampleTimeMs: null,
+    lastFlowM3h: null,
     lastValidTotalizer: null,
-    stalledTotalizerUpdates: 0,
+    totalizerUnchangedSinceMs: null,
+    accumulatedExpectedVolumeM3: 0,
+    totalizerUnchangedElapsedSeconds: 0,
     lastValidLevel: null,
     isLevelDecreasing: false,
   };
@@ -46,6 +55,13 @@ function getSampleKey(oht: OhtLiveState): string {
   return `vals|${oht.metrics.level_pct ?? 'null'}|${oht.metrics.flow_m3h ?? 'null'}|${oht.metrics.totalizer_m3 ?? 'null'}`;
 }
 
+function getSampleTimestampMs(oht: OhtLiveState): number | null {
+  const raw = oht.sampledAt ?? oht.receivedAt;
+  if (!raw) return null;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function updatePipeFlowState(
   prev: OhtPipeFlowState | undefined,
   next: OhtLiveState
@@ -56,7 +72,11 @@ export function updatePipeFlowState(
   if (!isActiveMode) {
     return {
       ...prevState,
-      stalledTotalizerUpdates: 0,
+      lastSampleTimeMs: null,
+      lastFlowM3h: null,
+      totalizerUnchangedSinceMs: null,
+      accumulatedExpectedVolumeM3: 0,
+      totalizerUnchangedElapsedSeconds: 0,
       isLevelDecreasing: false,
     };
   }
@@ -82,12 +102,14 @@ export function updatePipeFlowState(
     nextLevel = currLevel;
   }
 
+  const currTimeMs = getSampleTimestampMs(next);
   const flowValid =
     typeof next.metrics.flow_m3h === 'number' &&
     Number.isFinite(next.metrics.flow_m3h) &&
     next.quality?.flow_m3h !== 'bad' &&
     next.quality?.flow_m3h !== 'missing';
-  const flowActive = flowValid && next.metrics.flow_m3h! > 0.1;
+  const currFlowM3h = flowValid ? next.metrics.flow_m3h! : null;
+  const flowActive = currFlowM3h !== null && currFlowM3h > 0.1;
 
   const totValid =
     typeof next.metrics.totalizer_m3 === 'number' &&
@@ -96,30 +118,52 @@ export function updatePipeFlowState(
     next.quality?.totalizer_m3 !== 'missing';
 
   let nextTotalizer = prevState.lastValidTotalizer;
-  let nextStalled = 0;
+  let nextUnchangedSinceMs: number | null = null;
+  let nextExpectedVolumeM3 = 0;
+  let nextElapsedSeconds = 0;
 
   if (totValid) {
     const currTotalizer = next.metrics.totalizer_m3!;
-    if (prevState.lastValidTotalizer === null) {
-      nextTotalizer = currTotalizer;
-      nextStalled = 0;
-    } else if (currTotalizer > prevState.lastValidTotalizer) {
-      nextTotalizer = currTotalizer;
-      nextStalled = 0;
-    } else if (currTotalizer < prevState.lastValidTotalizer) {
-      // Totalizer reset/rollover
-      nextTotalizer = currTotalizer;
-      nextStalled = 0;
+    nextTotalizer = currTotalizer;
+
+    const isFirstTotalizer = prevState.lastValidTotalizer === null;
+    const didAdvance = !isFirstTotalizer && currTotalizer > prevState.lastValidTotalizer!;
+    const didRollover = !isFirstTotalizer && currTotalizer < prevState.lastValidTotalizer!;
+
+    if (!flowActive || isFirstTotalizer || didAdvance || didRollover) {
+      // Reset unchanged timer & expected volume whenever flow stops, totalizer increments, or totalizer resets.
+      nextUnchangedSinceMs = flowActive ? currTimeMs : null;
+      nextExpectedVolumeM3 = 0;
+      nextElapsedSeconds = 0;
+    } else if (prevState.totalizerUnchangedSinceMs === null) {
+      nextUnchangedSinceMs = currTimeMs;
+      nextExpectedVolumeM3 = 0;
+      nextElapsedSeconds = 0;
     } else {
-      nextTotalizer = currTotalizer;
-      nextStalled = flowActive ? prevState.stalledTotalizerUpdates + 1 : 0;
+      nextUnchangedSinceMs = prevState.totalizerUnchangedSinceMs;
+      const deltaSeconds =
+        prevState.lastSampleTimeMs !== null && currTimeMs !== null
+          ? Math.max(0, (currTimeMs - prevState.lastSampleTimeMs) / 1000)
+          : 0;
+      const avgFlowM3h =
+        prevState.lastFlowM3h !== null && currFlowM3h !== null
+          ? (prevState.lastFlowM3h + currFlowM3h) / 2
+          : (currFlowM3h ?? 0);
+      nextExpectedVolumeM3 =
+        prevState.accumulatedExpectedVolumeM3 + (avgFlowM3h / 3600) * deltaSeconds;
+      nextElapsedSeconds =
+        currTimeMs !== null ? Math.max(0, (currTimeMs - nextUnchangedSinceMs) / 1000) : 0;
     }
   }
 
   return {
     lastSampleKey: sampleKey,
+    lastSampleTimeMs: currTimeMs,
+    lastFlowM3h: flowActive ? currFlowM3h : null,
     lastValidTotalizer: nextTotalizer,
-    stalledTotalizerUpdates: nextStalled,
+    totalizerUnchangedSinceMs: nextUnchangedSinceMs,
+    accumulatedExpectedVolumeM3: nextExpectedVolumeM3,
+    totalizerUnchangedElapsedSeconds: nextElapsedSeconds,
     lastValidLevel: nextLevel,
     isLevelDecreasing,
   };
@@ -142,7 +186,9 @@ export function computePipeAnimationState(
 
   const isFlowActive = isActiveMode && isFlowMeterValid && flowVal! > 0.1;
   const isTotalizerContradicted =
-    isFlowActive && (pipeFlow?.stalledTotalizerUpdates ?? 0) >= MAX_STALLED_TOTALIZER_UPDATES;
+    isFlowActive &&
+    (pipeFlow?.totalizerUnchangedElapsedSeconds ?? 0) >= MIN_CONTRADICTION_ELAPSED_SECONDS &&
+    (pipeFlow?.accumulatedExpectedVolumeM3 ?? 0) >= MIN_CONTRADICTION_VOLUME_M3;
   const isInletFlowing = isFlowActive && !isTotalizerContradicted;
 
   const levelValid =
