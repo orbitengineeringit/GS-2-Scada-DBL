@@ -716,6 +716,10 @@ class MqttGateway {
     });
   }
 
+  async flushPendingWrites(): Promise<void> {
+    await scadaDb.flushPendingMinuteWrites();
+  }
+
   stop(): void {
     this.minuteBatches.clear();
     if (this.client) {

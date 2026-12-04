@@ -37,6 +37,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
   });
 
   afterAll(async () => {
+    await mqttGateway.flushPendingWrites();
     env.SCADA_USERNAME = origUsername;
     env.SCADA_PASSWORD_HASH = origHash;
     await server.close();
@@ -924,6 +925,8 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(rDataMixed.quality.chlorine_mg_l).toBe('bad');
     expect(rDataMixed.metrics.flow_m3h).toBe(12.5);
 
+    await mqttGateway.flushPendingWrites();
+
     const bucket0Iso = new Date(bucket0Start).toISOString();
     const res5m = await scadaDb.queryHistory({
       ohtIds: ['OHT-11'],
@@ -1034,5 +1037,76 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       url: '/api/v1/auth/logout',
       headers: { cookie: tmpCookie, 'x-csrf-token': tmpCsrf },
     });
+  });
+
+  it('ROLLUP-5M-SERIAL: Serializes concurrent saveMinuteRecord upserts per (oht_id, bucket_at) key in FIFO order', async () => {
+    const dbAny = scadaDb as unknown as {
+      pool: { query: (sql: string, values?: unknown[]) => Promise<unknown> } | null;
+    };
+    const origPool = dbAny.pool;
+    const executedOrder: number[] = [];
+    let releaseFirst!: () => void;
+    const firstBlocked = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    dbAny.pool = {
+      query: async (_sql: string, values?: unknown[]) => {
+        const chlorineAvg = Number(values?.[5]);
+        if (chlorineAvg === 0.31) {
+          await firstBlocked;
+        }
+        executedOrder.push(chlorineAvg);
+        return { rows: [] };
+      },
+    };
+
+    try {
+      const bucketIso = '2026-10-16T07:00:00.000Z';
+      const p1 = scadaDb.saveMinuteRecord({
+        oht_id: 'OHT-10',
+        bucket_at: bucketIso,
+        level_pct_avg: 50,
+        level_pct_min: 50,
+        level_pct_max: 50,
+        chlorine_mg_l_avg: 0.31,
+        chlorine_mg_l_min: 0.31,
+        chlorine_mg_l_max: 0.31,
+        flow_m3h_avg: 10,
+        flow_m3h_min: 10,
+        flow_m3h_max: 10,
+        last_totalizer_m3: 100,
+        sample_count: 1,
+        quality_coverage: 'good',
+        created_at: bucketIso,
+      });
+      const p2 = scadaDb.saveMinuteRecord({
+        oht_id: 'OHT-10',
+        bucket_at: bucketIso,
+        level_pct_avg: 50,
+        level_pct_min: 50,
+        level_pct_max: 50,
+        chlorine_mg_l_avg: 0.42,
+        chlorine_mg_l_min: 0.42,
+        chlorine_mg_l_max: 0.42,
+        flow_m3h_avg: 12,
+        flow_m3h_min: 12,
+        flow_m3h_max: 12,
+        last_totalizer_m3: 105,
+        sample_count: 2,
+        quality_coverage: 'good',
+        created_at: bucketIso,
+      });
+
+      // Even before first query resolves, second write for the same key must NOT overtake it
+      await new Promise((r) => setTimeout(r, 20));
+      expect(executedOrder).toEqual([]);
+
+      releaseFirst();
+      await Promise.all([p1, p2]);
+      expect(executedOrder).toEqual([0.31, 0.42]);
+    } finally {
+      dbAny.pool = origPool;
+    }
   });
 });

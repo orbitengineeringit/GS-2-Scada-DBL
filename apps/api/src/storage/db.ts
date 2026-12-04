@@ -239,6 +239,7 @@ class ScadaDatabase {
   private maxMinuteRecords = 50000;
   private pool: Pool | null = null;
   private sessionTableReady: Promise<boolean> | null = null;
+  private minuteWriteQueues = new Map<string, Promise<void>>();
 
   constructor() {
     this.seedOhts();
@@ -297,6 +298,30 @@ class ScadaDatabase {
   }
 
   async saveMinuteRecord(record: MinuteRecord): Promise<void> {
+    const key = `${record.oht_id}:${record.bucket_at}`;
+    const prev = this.minuteWriteQueues.get(key) ?? Promise.resolve();
+    const writeOp = prev
+      .catch(() => {})
+      .then(() => this.persistMinuteRecord(record));
+
+    const tracked = writeOp.catch(() => {});
+    this.minuteWriteQueues.set(key, tracked);
+    tracked.finally(() => {
+      if (this.minuteWriteQueues.get(key) === tracked) {
+        this.minuteWriteQueues.delete(key);
+      }
+    });
+
+    return writeOp;
+  }
+
+  async flushPendingMinuteWrites(): Promise<void> {
+    while (this.minuteWriteQueues.size > 0) {
+      await Promise.allSettled(Array.from(this.minuteWriteQueues.values()));
+    }
+  }
+
+  private async persistMinuteRecord(record: MinuteRecord): Promise<void> {
     try {
       // Upsert: replace if matching (oht_id, bucket_at)
       const existingIdx = this.minuteRecords.findIndex(
