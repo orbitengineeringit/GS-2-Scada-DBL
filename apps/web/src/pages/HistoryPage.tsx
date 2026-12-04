@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useId, useMemo, useCallback } from 'react';
 import { type HistoryRecord, type ExportFormat, CONFIGURED_OHTS } from '@dbl-scada/contracts';
 import { useAuth } from '../context/AuthContext.js';
+import { apiFetch } from '../lib/apiFetch.js';
 import { Sparkline } from '../components/scada/Sparkline.js';
 import { TankBadgeIcon } from '../components/scada/TankBadgeIcon.js';
 import {
@@ -81,7 +82,7 @@ export const HistoryPage: React.FC = () => {
 
   const [preset, setPreset] = useState<PresetType>('today');
   const [selectedOht, setSelectedOht] = useState<string>('ALL');
-  const [interval, setInterval] = useState<ResolutionType>('1m');
+  const [interval, setInterval] = useState<ResolutionType>('5m');
   const [timeOfDayStart, setTimeOfDayStart] = useState<string>('');
   const [timeOfDayEnd, setTimeOfDayEnd] = useState<string>('');
   const [customFrom, setCustomFrom] = useState<string>(defaultIstDate);
@@ -212,7 +213,7 @@ export const HistoryPage: React.FC = () => {
 
       try {
         const q = buildHistoryParams(cursor);
-        const res = await fetch(`/api/v1/history?${q.toString()}`, {
+        const res = await apiFetch(`/api/v1/history?${q.toString()}`, {
           credentials: 'include',
           signal: controller.signal,
         });
@@ -260,9 +261,12 @@ export const HistoryPage: React.FC = () => {
     [buildHistoryParams, preset, customFrom, customTo]
   );
 
+  const handleFetchDataRef = useRef(handleFetchData);
+  handleFetchDataRef.current = handleFetchData;
+
   useEffect(() => {
-    handleFetchData();
-  }, [preset, selectedOht, interval, customFrom, customTo, isAuthenticated, handleFetchData]);
+    handleFetchDataRef.current();
+  }, [preset, selectedOht, interval, customFrom, customTo, isAuthenticated]);
 
   const handleOpenCustomModal = () => {
     setDraftFrom(customFrom);
@@ -291,7 +295,7 @@ export const HistoryPage: React.FC = () => {
   const handleResetFilters = () => {
     setPreset('today');
     setSelectedOht('ALL');
-    setInterval('1m');
+    setInterval('5m');
     setTimeOfDayStart('');
     setTimeOfDayEnd('');
     setCustomFrom(defaultIstDate);
@@ -299,7 +303,7 @@ export const HistoryPage: React.FC = () => {
   };
 
   const downloadAuthenticatedFile = async (downloadUrl: string, fallbackName: string) => {
-    const fileRes = await fetch(downloadUrl, { credentials: 'include' });
+    const fileRes = await apiFetch(downloadUrl);
     if (!fileRes.ok) {
       const errBody = await fileRes.json().catch(() => null);
       throw new Error(errBody?.message || `Download failed (${fileRes.status})`);
@@ -341,9 +345,8 @@ export const HistoryPage: React.FC = () => {
         },
       };
 
-      const res = await fetch('/api/v1/exports', {
+      const res = await apiFetch('/api/v1/exports', {
         method: 'POST',
-        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           'x-csrf-token': csrfToken,
@@ -362,9 +365,7 @@ export const HistoryPage: React.FC = () => {
 
       exportPollRef.current = window.setInterval(async () => {
         try {
-          const pollRes = await fetch(`/api/v1/exports/${encodeURIComponent(job.id)}`, {
-            credentials: 'include',
-          });
+          const pollRes = await apiFetch(`/api/v1/exports/${encodeURIComponent(job.id)}`);
           if (!pollRes.ok) {
             throw new Error(`Unable to check export job status (${pollRes.status})`);
           }
@@ -593,10 +594,10 @@ export const HistoryPage: React.FC = () => {
               className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 cursor-pointer"
             >
               <option value="raw">Raw Readings</option>
-              <option value="1m">1 Minute Rollup</option>
-              <option value="5m">5 Minute Aggregates</option>
-              <option value="15m">15 Minute Averages</option>
-              <option value="1h">1 Hour Rollups</option>
+              <option value="5m">5-Minute Rollup (Default)</option>
+              <option value="1m">1-Minute Legacy</option>
+              <option value="15m">15-Minute Averages</option>
+              <option value="1h">1-Hour Rollups</option>
             </select>
 
             <button

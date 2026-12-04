@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { type UserProfile, type SessionResponse } from '@dbl-scada/contracts';
+import { SCADA_UNAUTHORIZED_EVENT } from '../lib/apiFetch.js';
 
 interface AuthContextType {
   isAuthenticated: boolean;
@@ -27,6 +28,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [csrfToken, setCsrfToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const csrfTokenRef = useRef<string | null>(null);
+  const sessionCheckInFlightRef = useRef<Promise<void> | null>(null);
 
   const updateCsrfToken = useCallback((token: string | null) => {
     csrfTokenRef.current = token;
@@ -34,34 +36,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const checkSession = useCallback(async () => {
-    try {
-      const res = await fetch('/api/v1/auth/session', {
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-      });
-      if (res.ok) {
-        const data: SessionResponse = await res.json();
-        if (data.authenticated && data.user) {
-          setIsAuthenticated(true);
-          setUser(data.user);
-          updateCsrfToken(data.csrfToken || null);
-          return;
-        }
-      }
-      setIsAuthenticated(false);
-      setUser(null);
-      updateCsrfToken(null);
-    } catch {
-      setIsAuthenticated(false);
-      setUser(null);
-      updateCsrfToken(null);
-    } finally {
-      setIsLoading(false);
+    if (sessionCheckInFlightRef.current) {
+      return sessionCheckInFlightRef.current;
     }
+
+    const run = (async () => {
+      try {
+        const res = await fetch('/api/v1/auth/session', {
+          credentials: 'include',
+          headers: { Accept: 'application/json' },
+        });
+        if (res.ok) {
+          const data: SessionResponse = await res.json();
+          if (data.authenticated && data.user) {
+            setIsAuthenticated(true);
+            setUser(data.user);
+            updateCsrfToken(data.csrfToken || null);
+            return;
+          }
+        }
+        setIsAuthenticated(false);
+        setUser(null);
+        updateCsrfToken(null);
+      } catch {
+        setIsAuthenticated(false);
+        setUser(null);
+        updateCsrfToken(null);
+      } finally {
+        setIsLoading(false);
+        sessionCheckInFlightRef.current = null;
+      }
+    })();
+
+    sessionCheckInFlightRef.current = run;
+    return run;
   }, [updateCsrfToken]);
 
   useEffect(() => {
     checkSession();
+  }, [checkSession]);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      void checkSession();
+    };
+    window.addEventListener(SCADA_UNAUTHORIZED_EVENT, handleUnauthorized);
+    return () => {
+      window.removeEventListener(SCADA_UNAUTHORIZED_EVENT, handleUnauthorized);
+    };
   }, [checkSession]);
 
   const login = useCallback(

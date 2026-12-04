@@ -3,6 +3,7 @@ import * as echarts from 'echarts';
 import { CONFIGURED_OHTS, type OhtId } from '@dbl-scada/contracts';
 import { useTheme } from '../context/ThemeContext.js';
 import { useLiveTelemetryStore } from '../features/live/useLiveTelemetry.js';
+import { apiFetch } from '../lib/apiFetch.js';
 import { formatIstDateTime } from '../design/tokens.js';
 import {
   LineChart,
@@ -186,6 +187,7 @@ export const TrendsPage: React.FC = () => {
         q.set('ohtIds', selectedOhts.join(','));
         q.set('metric', metric);
         q.set('range', range);
+        q.set('resolution', '5m');
 
         if (range === 'custom') {
           const fromIso = toIstBoundaryIso(customFrom, false);
@@ -196,8 +198,7 @@ export const TrendsPage: React.FC = () => {
           }
         }
 
-        const res = await fetch(`/api/v1/trends?${q.toString()}`, {
-          credentials: 'include',
+        const res = await apiFetch(`/api/v1/trends?${q.toString()}`, {
           signal,
         });
 

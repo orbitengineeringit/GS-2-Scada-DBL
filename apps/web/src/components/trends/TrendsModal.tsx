@@ -3,6 +3,7 @@ import * as echarts from 'echarts';
 import { type OhtId } from '@dbl-scada/contracts';
 import { useOhtLiveState } from '../../features/live/useLiveTelemetry.js';
 import { useTheme } from '../../context/ThemeContext.js';
+import { apiFetch } from '../../lib/apiFetch.js';
 import { formatIstDateTime } from '../../design/tokens.js';
 import {
   X,
@@ -193,9 +194,9 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
       setLoading(true);
       setErrorMsg(null);
       try {
-        const res = await fetch(
-          `/api/v1/trends?ohtIds=${encodeURIComponent(ohtId)}&metric=${encodeURIComponent(metric)}&range=${encodeURIComponent(range)}`,
-          { credentials: 'include', signal }
+        const res = await apiFetch(
+          `/api/v1/trends?ohtIds=${encodeURIComponent(ohtId)}&metric=${encodeURIComponent(metric)}&range=${encodeURIComponent(range)}&resolution=5m`,
+          { signal }
         );
         if (!res.ok) {
           const errData = await res.json().catch(() => null);

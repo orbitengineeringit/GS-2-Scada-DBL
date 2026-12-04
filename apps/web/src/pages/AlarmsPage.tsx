@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
 import { type AlarmEvent, type AlarmSummary, CONFIGURED_OHTS } from '@dbl-scada/contracts';
 import { useAuth } from '../context/AuthContext.js';
 import { useFleetSummary } from '../features/live/useLiveTelemetry.js';
+import { apiFetch } from '../lib/apiFetch.js';
 import { formatIstDateTime } from '../design/tokens.js';
 import {
   Bell,
@@ -133,11 +134,11 @@ export const AlarmsPage: React.FC = () => {
       if (selectedOht !== 'ALL') qParams.append('ohtId', selectedOht);
 
       const [listRes, sumRes] = await Promise.all([
-        fetch(`/api/v1/alarms?${qParams.toString()}`, {
+        apiFetch(`/api/v1/alarms?${qParams.toString()}`, {
           credentials: 'include',
           signal: controller.signal,
         }),
-        fetch('/api/v1/alarms/summary', {
+        apiFetch('/api/v1/alarms/summary', {
           credentials: 'include',
           signal: controller.signal,
         }),
@@ -187,9 +188,8 @@ export const AlarmsPage: React.FC = () => {
     setSingleAckSubmitting(true);
     try {
       const noteText = singleAckNote.trim() || 'Operator acknowledged from Alarm History';
-      const res = await fetch(`/api/v1/alarms/${encodeURIComponent(confirmSingleAlarm.id)}/ack`, {
+      const res = await apiFetch(`/api/v1/alarms/${encodeURIComponent(confirmSingleAlarm.id)}/ack`, {
         method: 'POST',
-        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           'x-csrf-token': csrfToken,
@@ -229,9 +229,8 @@ export const AlarmsPage: React.FC = () => {
     setBulkAckSubmitting(true);
     try {
       const noteText = bulkAckNote.trim() || 'Bulk acknowledge all unacknowledged alarms';
-      const res = await fetch('/api/v1/alarms/ack-bulk', {
+      const res = await apiFetch('/api/v1/alarms/ack-bulk', {
         method: 'POST',
-        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           'x-csrf-token': csrfToken,
