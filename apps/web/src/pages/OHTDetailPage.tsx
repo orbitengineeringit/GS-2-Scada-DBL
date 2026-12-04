@@ -582,7 +582,7 @@ export const OHTDetailPage: React.FC = () => {
               type="button"
               onClick={() => setPillFilterMode('all')}
               aria-pressed={pillFilterMode === 'all'}
-              className={`min-h-[38px] sm:min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[44px] lg:min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 pillFilterMode === 'all'
                   ? 'bg-white dark:bg-slate-900 text-[#0084ff] dark:text-sky-400 shadow-2xs'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -594,7 +594,7 @@ export const OHTDetailPage: React.FC = () => {
               type="button"
               onClick={() => setPillFilterMode('live')}
               aria-pressed={pillFilterMode === 'live'}
-              className={`min-h-[38px] sm:min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`min-h-[44px] lg:min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                 pillFilterMode === 'live'
                   ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-2xs'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -619,14 +619,14 @@ export const OHTDetailPage: React.FC = () => {
               value={pillSearch}
               onChange={(e) => setPillSearch(e.target.value)}
               placeholder="Find OHT (e.g. Hanspur, Khimla)..."
-              className="w-full min-h-[44px] sm:min-h-[38px] pl-8 pr-8 py-1.5 text-xs rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500"
+              className="w-full min-h-[44px] lg:min-h-[38px] pl-8 pr-11 lg:pr-8 py-1.5 text-xs rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500"
             />
             {pillSearch && (
               <button
                 type="button"
                 onClick={() => setPillSearch('')}
                 aria-label="Clear OHT filter"
-                className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] lg:min-w-[34px] lg:min-h-[34px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -652,7 +652,7 @@ export const OHTDetailPage: React.FC = () => {
                   setPillFilterMode('all');
                   setPillSearch('');
                 }}
-                className="min-h-[36px] px-3 rounded-lg bg-blue-600 text-white font-semibold cursor-pointer shrink-0"
+                className="min-h-[44px] lg:min-h-[36px] px-3 rounded-lg bg-blue-600 text-white font-semibold cursor-pointer shrink-0"
               >
                 Show All ({ohtMetadataList.length})
               </button>
