@@ -2,6 +2,7 @@ import React, { useState, useId, useEffect, useRef, useMemo } from 'react';
 import { type OhtLiveState, type OhtMetadata } from '@dbl-scada/contracts';
 import { ChevronDown } from 'lucide-react';
 import { apiFetch } from '../../lib/apiFetch.js';
+import { isFlowMeterSupported } from '../../features/ohts/ohtMetadata.js';
 
 export const CHLORINE_RANGE_MIN_PPM = 0;
 export const CHLORINE_RANGE_MAX_PPM = 5.0;
@@ -245,6 +246,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
   const isOffline = status === 'OFFLINE';
   const isStale = status === 'STALE';
   const isDemoMode = Boolean(state.isDemo || status === 'DEMO');
+  const hasFlowMeter = isFlowMeterSupported(metadata);
 
   useEffect(() => {
     if (isDemoMode || (historyRecords && historyRecords.length >= 2)) {
@@ -283,7 +285,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
 
     Promise.all([
       fetchMetric('level_pct', levelRange),
-      fetchMetric('flow_m3h', flowRange),
+      hasFlowMeter ? fetchMetric('flow_m3h', flowRange) : Promise.resolve([] as TrendApiPoint[]),
       fetchMetric('chlorine_mg_l', chlorineRange),
     ]).then(([lvl, flw, chl]) => {
       if (!controller.signal.aborted) {
@@ -292,7 +294,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
     });
 
     return () => controller.abort();
-  }, [metadata.id, levelRange, flowRange, chlorineRange, isDemoMode, historyRecords]);
+  }, [metadata.id, hasFlowMeter, levelRange, flowRange, chlorineRange, isDemoMode, historyRecords]);
 
   // Truthful telemetry evaluation (Rules 7 & 8)
   const validLevel =
@@ -666,8 +668,8 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
 
   return (
     <div className="w-full space-y-4">
-      {/* ROW 1: 3 METRIC KPI CARDS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      {/* ROW 1: KPI CARDS (3 for flow-metered OHTs, 2 for non-flow stations) */}
+      <div className={hasFlowMeter ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
         {/* CARD 1: WATER LEVEL (LT) */}
         <div className="min-w-0 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col justify-between">
           <div>
@@ -711,53 +713,55 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
           </div>
         </div>
 
-        {/* CARD 2: INLET FLOW RATE */}
-        <div className="min-w-0 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <WaterWavesIcon className="w-5 h-5 shrink-0" />
-                <span className="text-[12px] font-bold tracking-wider text-[#0a192f] dark:text-white uppercase font-sans truncate">
-                  INLET FLOW RATE
+        {hasFlowMeter && (
+          /* CARD 2: INLET FLOW RATE */
+          <div className="min-w-0 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col justify-between">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <WaterWavesIcon className="w-5 h-5 shrink-0" />
+                  <span className="text-[12px] font-bold tracking-wider text-[#0a192f] dark:text-white uppercase font-sans truncate">
+                    INLET FLOW RATE
+                  </span>
+                </div>
+                <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border leading-none shrink-0 ${flowBadge.className}`}>
+                  {flowBadge.label}
                 </span>
               </div>
-              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border leading-none shrink-0 ${flowBadge.className}`}>
-                {flowBadge.label}
-              </span>
+
+              <div className="mt-1">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-[32px] font-extrabold tracking-tight text-[#0a192f] dark:text-white font-sans leading-none tabular-nums">
+                    {flowM3h !== null ? flowM3h.toFixed(1) : '—'}
+                  </span>
+                  <span className="text-[15px] font-bold text-[#0a192f] dark:text-white font-sans">
+                    m³/h
+                  </span>
+                </div>
+                <div className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-1 leading-none tabular-nums">
+                  {totalizerVal !== null
+                    ? `Total: ${Number(Number(totalizerVal).toFixed(1)).toLocaleString('en-IN')} m³`
+                    : 'Total: — m³'}
+                </div>
+              </div>
             </div>
 
-            <div className="mt-1">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-[32px] font-extrabold tracking-tight text-[#0a192f] dark:text-white font-sans leading-none tabular-nums">
-                  {flowM3h !== null ? flowM3h.toFixed(1) : '—'}
-                </span>
-                <span className="text-[15px] font-bold text-[#0a192f] dark:text-white font-sans">
-                  m³/h
-                </span>
+            <div className="mt-3.5">
+              <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#0284c7] transition-all duration-700 ease-out"
+                  style={{ width: `${flowM3h !== null ? Math.min(100, Math.max(0, (flowM3h / flowData.maxScale) * 100)) : 0}%` }}
+                />
               </div>
-              <div className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-1 leading-none tabular-nums">
-                {totalizerVal !== null
-                  ? `Total: ${Number(Number(totalizerVal).toFixed(1)).toLocaleString('en-IN')} m³`
-                  : 'Total: — m³'}
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-2 leading-none">
+                Measured Flow & Totalizer
               </div>
             </div>
           </div>
-
-          <div className="mt-3.5">
-            <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[#0284c7] transition-all duration-700 ease-out"
-                style={{ width: `${flowM3h !== null ? Math.min(100, Math.max(0, (flowM3h / flowData.maxScale) * 100)) : 0}%` }}
-              />
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-2 leading-none">
-              Measured Flow & Totalizer
-            </div>
-          </div>
-        </div>
+        )}
 
         {/* CARD 3: RESIDUAL CHLORINE */}
-        <div className="min-w-0 md:col-span-2 xl:col-span-1 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col justify-between">
+        <div className={`min-w-0 ${hasFlowMeter ? 'md:col-span-2 xl:col-span-1' : ''} rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col justify-between`}>
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
               <div className="flex items-center gap-2 min-w-0">
@@ -800,8 +804,8 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
         </div>
       </div>
 
-      {/* ROW 2: 3 LIVE TREND GRAPHS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      {/* ROW 2: LIVE TREND GRAPHS (3 for flow-metered OHTs, 2 for non-flow stations) */}
+      <div className={hasFlowMeter ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
         {/* GRAPH 1: Tank Level Trend (%) */}
         <div className="min-w-0 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -972,175 +976,177 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
           </div>
         </div>
 
-        {/* GRAPH 2: Inlet Flow Trend (m³/h) */}
-        <div className="min-w-0 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col justify-between">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <WaterWavesIcon className="w-4 h-4 shrink-0" />
-              <h3 className="text-[13px] font-bold text-[#0a192f] dark:text-white font-sans truncate">
-                Inlet Flow Trend (m³/h)
-              </h3>
-              {flowData.source === 'demo' && (
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
-                  DEMO
-                </span>
-              )}
+        {hasFlowMeter && (
+          /* GRAPH 2: Inlet Flow Trend (m³/h) */
+          <div className="min-w-0 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <WaterWavesIcon className="w-4 h-4 shrink-0" />
+                <h3 className="text-[13px] font-bold text-[#0a192f] dark:text-white font-sans truncate">
+                  Inlet Flow Trend (m³/h)
+                </h3>
+                {flowData.source === 'demo' && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
+                    DEMO
+                  </span>
+                )}
+              </div>
+              <div className="relative shrink-0">
+                <select
+                  aria-label="Inlet flow trend range"
+                  value={flowRange}
+                  onChange={(e) => setFlowRange(e.target.value)}
+                  className="appearance-none min-h-[44px] text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-lg pl-3 pr-8 py-2 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer shadow-2xs"
+                >
+                  <option value="24h">Last 24 Hours</option>
+                  <option value="12h">Last 12 Hours</option>
+                  <option value="6h">Last 6 Hours</option>
+                  <option value="1h">Last 1 Hour</option>
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
             </div>
-            <div className="relative shrink-0">
-              <select
-                aria-label="Inlet flow trend range"
-                value={flowRange}
-                onChange={(e) => setFlowRange(e.target.value)}
-                className="appearance-none min-h-[44px] text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-lg pl-3 pr-8 py-2 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer shadow-2xs"
-              >
-                <option value="24h">Last 24 Hours</option>
-                <option value="12h">Last 12 Hours</option>
-                <option value="6h">Last 6 Hours</option>
-                <option value="1h">Last 1 Hour</option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
 
-          <div ref={flowBox.ref} className="w-full relative">
-            <svg
-              viewBox={`0 0 ${svgW} ${svgH}`}
-              role="img"
-              aria-label={`Inlet flow trend chart for ${metadata.id}`}
-              className="w-full h-auto block overflow-hidden cursor-crosshair select-none touch-pan-y"
-              onMouseMove={(e) =>
-                handleChartScrub(e.clientX, e.currentTarget.getBoundingClientRect(), flowData.bars.length, setHoverFlowIdx)
-              }
-              onMouseLeave={() => setHoverFlowIdx(null)}
-              onTouchStart={(e) => {
-                if (e.touches[0]) {
-                  handleChartScrub(
-                    e.touches[0].clientX,
-                    e.currentTarget.getBoundingClientRect(),
-                    flowData.bars.length,
-                    setHoverFlowIdx
-                  );
+            <div ref={flowBox.ref} className="w-full relative">
+              <svg
+                viewBox={`0 0 ${svgW} ${svgH}`}
+                role="img"
+                aria-label={`Inlet flow trend chart for ${metadata.id}`}
+                className="w-full h-auto block overflow-hidden cursor-crosshair select-none touch-pan-y"
+                onMouseMove={(e) =>
+                  handleChartScrub(e.clientX, e.currentTarget.getBoundingClientRect(), flowData.bars.length, setHoverFlowIdx)
                 }
-              }}
-              onTouchMove={(e) => {
-                if (e.touches[0]) {
-                  handleChartScrub(
-                    e.touches[0].clientX,
-                    e.currentTarget.getBoundingClientRect(),
-                    flowData.bars.length,
-                    setHoverFlowIdx
+                onMouseLeave={() => setHoverFlowIdx(null)}
+                onTouchStart={(e) => {
+                  if (e.touches[0]) {
+                    handleChartScrub(
+                      e.touches[0].clientX,
+                      e.currentTarget.getBoundingClientRect(),
+                      flowData.bars.length,
+                      setHoverFlowIdx
+                    );
+                  }
+                }}
+                onTouchMove={(e) => {
+                  if (e.touches[0]) {
+                    handleChartScrub(
+                      e.touches[0].clientX,
+                      e.currentTarget.getBoundingClientRect(),
+                      flowData.bars.length,
+                      setHoverFlowIdx
+                    );
+                  }
+                }}
+                onTouchEnd={() => setHoverFlowIdx(null)}
+              >
+                {flowYTicks.map((val) => {
+                  const y = chartBottom - (val / flowData.maxScale) * chartHeight;
+                  return (
+                    <g key={val}>
+                      <line
+                        x1={chartLeft}
+                        y1={y}
+                        x2={chartRight}
+                        y2={y}
+                        stroke="currentColor"
+                        className="text-slate-100 dark:text-slate-800/80"
+                        strokeWidth="1"
+                      />
+                      <text
+                        x="25"
+                        y={y + 3}
+                        textAnchor="end"
+                        fill="#94a3b8"
+                        className="text-[9px] font-mono font-medium select-none"
+                      >
+                        {val}
+                      </text>
+                    </g>
                   );
-                }
-              }}
-              onTouchEnd={() => setHoverFlowIdx(null)}
-            >
-              {flowYTicks.map((val) => {
-                const y = chartBottom - (val / flowData.maxScale) * chartHeight;
-                return (
-                  <g key={val}>
-                    <line
-                      x1={chartLeft}
-                      y1={y}
-                      x2={chartRight}
-                      y2={y}
-                      stroke="currentColor"
-                      className="text-slate-100 dark:text-slate-800/80"
-                      strokeWidth="1"
-                    />
+                })}
+
+                {flowData.bars.length === 0 ? (
+                  <text
+                    x={(chartLeft + chartRight) / 2}
+                    y={(chartTop + chartBottom) / 2}
+                    textAnchor="middle"
+                    fill="#94a3b8"
+                    className="text-[10px] font-sans"
+                  >
+                    {isOffline ? 'Offline — no live data' : 'No recorded flow samples'}
+                  </text>
+                ) : (
+                  <>
+                    {flowData.bars.map((bar, i) => {
+                      const isActive = activeFlowIdx === i;
+                      return (
+                        <rect
+                          key={i}
+                          x={bar.bx}
+                          y={bar.by}
+                          width={bar.barW}
+                          height={bar.h}
+                          rx="1.5"
+                          fill={isStale ? '#71849C' : isActive ? '#0284c7' : '#0ea5e9'}
+                          opacity={isActive ? 1 : 0.85}
+                          className="transition-opacity duration-150"
+                        />
+                      );
+                    })}
+                    {activeFlowBar && (
+                      <>
+                        <line
+                          x1={activeFlowBar.centerX}
+                          y1={chartTop}
+                          x2={activeFlowBar.centerX}
+                          y2={chartBottom}
+                          stroke={isStale ? '#71849C' : '#0284c7'}
+                          strokeWidth="1.2"
+                          strokeDasharray="2 2"
+                          opacity="0.8"
+                        />
+                        <circle
+                          cx={activeFlowBar.centerX}
+                          cy={activeFlowBar.by}
+                          r="4.5"
+                          fill={isStale ? '#71849C' : '#0284c7'}
+                          stroke="#ffffff"
+                          strokeWidth="2"
+                        />
+                        {renderTooltipPill(
+                          { x: activeFlowBar.centerX, y: activeFlowBar.by },
+                          `${activeFlowBar.val.toFixed(1)} m³/h`,
+                          66,
+                          20
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
+
+                {flowCfg.ticks.map((timeStr, i) => {
+                  if (!flowTickIndices.includes(i)) return null;
+                  const x = chartLeft + (i / (flowCfg.ticks.length - 1)) * chartWidth;
+                  return (
                     <text
-                      x="25"
-                      y={y + 3}
-                      textAnchor="end"
+                      key={timeStr}
+                      x={x}
+                      y="138"
+                      textAnchor={i === 0 ? 'start' : i === flowCfg.ticks.length - 1 ? 'end' : 'middle'}
                       fill="#94a3b8"
                       className="text-[9px] font-mono font-medium select-none"
                     >
-                      {val}
+                      {timeStr}
                     </text>
-                  </g>
-                );
-              })}
-
-              {flowData.bars.length === 0 ? (
-                <text
-                  x={(chartLeft + chartRight) / 2}
-                  y={(chartTop + chartBottom) / 2}
-                  textAnchor="middle"
-                  fill="#94a3b8"
-                  className="text-[10px] font-sans"
-                >
-                  {isOffline ? 'Offline — no live data' : 'No recorded flow samples'}
-                </text>
-              ) : (
-                <>
-                  {flowData.bars.map((bar, i) => {
-                    const isActive = activeFlowIdx === i;
-                    return (
-                      <rect
-                        key={i}
-                        x={bar.bx}
-                        y={bar.by}
-                        width={bar.barW}
-                        height={bar.h}
-                        rx="1.5"
-                        fill={isStale ? '#71849C' : isActive ? '#0284c7' : '#0ea5e9'}
-                        opacity={isActive ? 1 : 0.85}
-                        className="transition-opacity duration-150"
-                      />
-                    );
-                  })}
-                  {activeFlowBar && (
-                    <>
-                      <line
-                        x1={activeFlowBar.centerX}
-                        y1={chartTop}
-                        x2={activeFlowBar.centerX}
-                        y2={chartBottom}
-                        stroke={isStale ? '#71849C' : '#0284c7'}
-                        strokeWidth="1.2"
-                        strokeDasharray="2 2"
-                        opacity="0.8"
-                      />
-                      <circle
-                        cx={activeFlowBar.centerX}
-                        cy={activeFlowBar.by}
-                        r="4.5"
-                        fill={isStale ? '#71849C' : '#0284c7'}
-                        stroke="#ffffff"
-                        strokeWidth="2"
-                      />
-                      {renderTooltipPill(
-                        { x: activeFlowBar.centerX, y: activeFlowBar.by },
-                        `${activeFlowBar.val.toFixed(1)} m³/h`,
-                        66,
-                        20
-                      )}
-                    </>
-                  )}
-                </>
-              )}
-
-              {flowCfg.ticks.map((timeStr, i) => {
-                if (!flowTickIndices.includes(i)) return null;
-                const x = chartLeft + (i / (flowCfg.ticks.length - 1)) * chartWidth;
-                return (
-                  <text
-                    key={timeStr}
-                    x={x}
-                    y="138"
-                    textAnchor={i === 0 ? 'start' : i === flowCfg.ticks.length - 1 ? 'end' : 'middle'}
-                    fill="#94a3b8"
-                    className="text-[9px] font-mono font-medium select-none"
-                  >
-                    {timeStr}
-                  </text>
-                );
-              })}
-            </svg>
+                  );
+                })}
+              </svg>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* GRAPH 3: Chlorine Trend (mg/L) */}
-        <div className="min-w-0 md:col-span-2 xl:col-span-1 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col justify-between">
+        <div className={`min-w-0 ${hasFlowMeter ? 'md:col-span-2 xl:col-span-1' : ''} rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col justify-between`}>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-1.5 min-w-0">
               <ChlorineFlaskIcon className="w-4 h-4 shrink-0" />

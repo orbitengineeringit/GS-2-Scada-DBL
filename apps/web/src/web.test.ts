@@ -447,13 +447,13 @@ describe('SCADA UI Engineering Verification', () => {
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'flow-desc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-02', 'OHT-01', 'OHT-03', 'OHT-05', 'OHT-04']);
+    ).toEqual(['OHT-02', 'OHT-01', 'OHT-05', 'OHT-03', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'totalizer-desc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-03', 'OHT-01', 'OHT-05', 'OHT-02', 'OHT-04']);
+    ).toEqual(['OHT-01', 'OHT-05', 'OHT-02', 'OHT-03', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'recent' }).map(
@@ -1077,6 +1077,150 @@ describe('SCADA UI Engineering Verification', () => {
     expect(dashSrc).toContain("label: '5.0'");
     expect(dashSrc).toContain("label: '2.5'");
     expect(dashSrc).not.toMatch(/label:\s*'1\.0'|\/\s*1\.0\b|Math\.min\(0,\s*Math\.min\(1\.0|Math\.min\(1\.0,/);
+  });
+
+  it('OHMBR-01 (OHT-03) No-Flow Capability: omits FT-01, TT-01, Flow, and Totalizer across mimic, KPIs, grid, history, and trends', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const srcRoot = path.resolve(__dirname);
+
+    const { isFlowMeterSupported } = await import('./features/ohts/ohtMetadata.js');
+    const { buildOhtGridItem } = await import('./features/ohts/ohtGridUtils.js');
+    const { OHTDetailProcess } = await import('./components/scada/OHTDetailProcess.js');
+    const { OHTProcessLiveKpiGraphs } = await import('./components/scada/OHTProcessLiveKpiGraphs.js');
+
+    // 1. Capability helper checks explicit hasFlowMeter and OHT-03 fallback
+    expect(isFlowMeterSupported('OHT-03')).toBe(false);
+    expect(isFlowMeterSupported('OHT-01')).toBe(true);
+    expect(isFlowMeterSupported({ id: 'OHT-03' })).toBe(false);
+    expect(isFlowMeterSupported({ id: 'OHT-03', hasFlowMeter: false })).toBe(false);
+    expect(isFlowMeterSupported({ id: 'OHT-03', hasFlowMeter: true })).toBe(true);
+    expect(isFlowMeterSupported({ id: 'OHT-04', hasFlowMeter: false })).toBe(false);
+    for (const meta of CONFIGURED_OHTS) {
+      expect(isFlowMeterSupported(meta)).toBe(meta.id !== 'OHT-03');
+    }
+
+    // 2. Clean no-flow mimic asset exists on disk
+    const noFlowAssetPath = path.resolve(srcRoot, '../public/assets/mimic_base_no_flow.png');
+    expect(fs.existsSync(noFlowAssetPath)).toBe(true);
+
+    // 3. OHT-03 grid item strips flow/totalizer even if stale/cached numbers appear
+    const oht03Meta = CONFIGURED_OHTS.find((o) => o.id === 'OHT-03')!;
+    const oht01Meta = CONFIGURED_OHTS.find((o) => o.id === 'OHT-01')!;
+    const liveBesala = {
+      ohtId: 'OHT-03' as const,
+      status: 'LIVE' as const,
+      metrics: {
+        level_pct: 58.2,
+        chlorine_mg_l: 0.45,
+        flow_m3h: 19.5,
+        totalizer_m3: 2450.2,
+        temperature_c: 24.3,
+      },
+      quality: {
+        level_pct: 'good' as const,
+        chlorine_mg_l: 'good' as const,
+        flow_m3h: 'good' as const,
+        totalizer_m3: 'good' as const,
+        temperature_c: 'good' as const,
+      },
+      sampledAt: '2026-12-04T09:00:00.000Z',
+      receivedAt: '2026-12-04T09:00:01.000Z',
+      ageSeconds: 2,
+      seq: 5,
+      bootId: 'boot-besala',
+      isDemo: false,
+      activeAlarmsCount: 0,
+    };
+
+    const gridItem03 = buildOhtGridItem(oht03Meta, liveBesala);
+    expect(gridItem03.hasFlowMeter).toBe(false);
+    expect(gridItem03.flowM3h).toBeNull();
+    expect(gridItem03.flowKld).toBeNull();
+    expect(gridItem03.totalizerM3).toBeNull();
+
+    const gridItem01 = buildOhtGridItem(oht01Meta, { ...liveBesala, ohtId: 'OHT-01' });
+    expect(gridItem01.hasFlowMeter).toBe(true);
+    expect(gridItem01.flowM3h).toBe(19.5);
+    expect(gridItem01.totalizerM3).toBe(2450.2);
+
+    // 4. SSR render of OHTDetailProcess for OHT-03 vs OHT-01
+    const besalaHtml = renderToStaticMarkup(
+      React.createElement(OHTDetailProcess, {
+        state: liveBesala,
+        metadata: oht03Meta,
+        historyRecords: [],
+      })
+    );
+    expect(besalaHtml).toContain('/assets/mimic_base_no_flow.png?v=20261204d');
+    expect(besalaHtml).not.toContain('mimic_base_empty_tank.png');
+    expect(besalaHtml).toContain('LT-01');
+    expect(besalaHtml).toContain('CL-01');
+    expect(besalaHtml).toContain('WATER LEVEL (LT)');
+    expect(besalaHtml).toContain('RESIDUAL CHLORINE');
+    expect(besalaHtml).toContain('Tank Level Trend (%)');
+    expect(besalaHtml).toContain('Chlorine Trend (mg/L)');
+    expect(besalaHtml).not.toContain('FT-01');
+    expect(besalaHtml).not.toContain('TT-01');
+    expect(besalaHtml).not.toContain('Flow Meter');
+    expect(besalaHtml).not.toContain('Flow Totalizer');
+    expect(besalaHtml).not.toContain('INLET FLOW RATE');
+    expect(besalaHtml).not.toContain('Inlet Flow Trend');
+    expect(besalaHtml).not.toContain('m³/h');
+    expect(besalaHtml).not.toContain('inlet-pipe-flow-active');
+    expect(besalaHtml).not.toContain('outlet-pipe-flow-active');
+
+    const hanspurHtml = renderToStaticMarkup(
+      React.createElement(OHTDetailProcess, {
+        state: { ...liveBesala, ohtId: 'OHT-01' },
+        metadata: oht01Meta,
+        historyRecords: [],
+      })
+    );
+    expect(hanspurHtml).toContain('/assets/mimic_base_empty_tank.png?v=20261204c');
+    expect(hanspurHtml).toContain('FT-01');
+    expect(hanspurHtml).toContain('TT-01');
+    expect(hanspurHtml).toContain('INLET FLOW RATE');
+    expect(hanspurHtml).toContain('Inlet Flow Trend (m³/h)');
+
+    // 5. SSR render of OHTProcessLiveKpiGraphs for OHT-03 uses 2-column grids only
+    const kpiHtml03 = renderToStaticMarkup(
+      React.createElement(OHTProcessLiveKpiGraphs, {
+        state: liveBesala,
+        metadata: oht03Meta,
+        historyRecords: [],
+      })
+    );
+    expect(kpiHtml03).toContain('md:grid-cols-2');
+    expect(kpiHtml03).not.toContain('xl:grid-cols-3');
+    expect(kpiHtml03).not.toContain('INLET FLOW RATE');
+    expect(kpiHtml03).not.toContain('Inlet Flow Trend');
+    expect(kpiHtml03).not.toContain('m³/h');
+
+    // 6. Source checks for OHTDetailPage, OHTGridPage, HistoryPage, TrendsPage, TrendsModal, OhtAssetSelector
+    const detailSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTDetailPage.tsx'), 'utf8');
+    expect(detailSrc).toContain('isFlowMeterSupported(metadata)');
+    expect(detailSrc).toContain('colSpan={hasFlowMeter ? 7 : 5}');
+
+    const gridSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTGridPage.tsx'), 'utf8');
+    expect(gridSrc).toContain('{tank.hasFlowMeter && (');
+
+    const historySrc = fs.readFileSync(path.join(srcRoot, 'pages/HistoryPage.tsx'), 'utf8');
+    expect(historySrc).toContain('showFlowColumns');
+    expect(historySrc).toContain('isFlowMeterSupported');
+
+    const trendsSrc = fs.readFileSync(path.join(srcRoot, 'pages/TrendsPage.tsx'), 'utf8');
+    expect(trendsSrc).toContain('excludeNonFlowOhts={isFlowMetric}');
+    expect(trendsSrc).toContain('isFlowMeterSupported');
+
+    const modalSrc = fs.readFileSync(path.join(srcRoot, 'components/trends/TrendsModal.tsx'), 'utf8');
+    expect(modalSrc).toContain('visibleMetricKeys');
+    expect(modalSrc).toContain('isFlowMeterSupported(metadata)');
+
+    const selectorSrc = fs.readFileSync(path.join(srcRoot, 'components/scada/OhtAssetSelector.tsx'), 'utf8');
+    expect(selectorSrc).toContain('excludeNonFlowOhts');
   });
 });
 

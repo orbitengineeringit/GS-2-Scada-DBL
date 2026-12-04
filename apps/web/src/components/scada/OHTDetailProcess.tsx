@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { OHTProcessLiveKpiGraphs } from './OHTProcessLiveKpiGraphs.js';
 import { CENTER_TANK_BOUNDS, computeCenterTankWaterState } from './tankGeometry.js';
-import { getOhtFullTitle, getOhtShortWallLabel } from '../../features/ohts/ohtMetadata.js';
+import { getOhtFullTitle, getOhtShortWallLabel, isFlowMeterSupported } from '../../features/ohts/ohtMetadata.js';
 
 interface OHTDetailProcessProps {
   state: OhtLiveState;
@@ -463,10 +463,11 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
 
   const displayTitle = getOhtFullTitle(metadata);
   const tankWallLabel = getOhtShortWallLabel(metadata);
+  const hasFlowMeter = isFlowMeterSupported(metadata);
 
   const pipeAnim = computePipeAnimationState(state, pipeFlow);
-  const isInletFlowing = pipeAnim.isInletFlowing;
-  const isOutletFlowing = pipeAnim.isOutletFlowing;
+  const isInletFlowing = hasFlowMeter && pipeAnim.isInletFlowing;
+  const isOutletFlowing = hasFlowMeter && pipeAnim.isOutletFlowing;
 
   const flowAnimDuration = Math.max(0.6, Math.min(1.8, 18 / Math.max(1, flowVal ?? 0))).toFixed(2);
 
@@ -500,175 +501,191 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
   const clPill = getQualityPill(state.quality?.chlorine_mg_l, status);
   const ttPill = getQualityPill(state.quality?.totalizer_m3, status);
 
-  const renderMobileInstrumentCards = (compactMode: boolean) => (
-    <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3 w-full">
-      {/* Inlet Column: FT-01 on top, TT-01 cleanly right below FT-01 */}
-      <div className="flex flex-col gap-3 min-w-0">
-        {/* FT-01 Card */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-2xs flex flex-col justify-between gap-2 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#0084ff] flex items-center justify-center shrink-0">
-                <Waves
-                  className={`w-4 h-4 ${
-                    isInletFlowing ? 'text-[#0084ff] animate-pulse motion-reduce:animate-none' : 'text-slate-400'
-                  }`}
-                />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-sm font-bold text-slate-900 dark:text-white leading-tight">FT-01</span>
-                  {isInletFlowing ? (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
-                      Flowing
-                    </span>
-                  ) : state.quality?.flow_m3h === 'missing' || state.quality?.flow_m3h === 'bad' ? null : (
-                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-medium">
-                      Stopped
-                    </span>
-                  )}
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Flow Meter (Inlet)</div>
-              </div>
+  const renderMobileInstrumentCards = (compactMode: boolean) => {
+    const ltCard = (
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-2xs flex flex-col justify-between gap-2 min-w-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#0084ff] flex items-center justify-center shrink-0">
+              <Droplets className="w-4 h-4" />
             </div>
-            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${ftPill.className}`}>
-              {ftPill.label}
-            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight">LT-01</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Level Transmitter</div>
+            </div>
           </div>
-
-          <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400">
-            {flowVal !== null ? flowVal.toFixed(2) : '--'}{' '}
-            <span className="text-sm font-bold">m³/h</span>
-          </div>
-
-          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-            Inlet Line · From WTP
-          </div>
+          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${ltPill.className}`}>
+            {ltPill.label}
+          </span>
         </div>
 
-        {/* TT-01 Card (Directly below FT-01) */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-2xs flex flex-col justify-between gap-2 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#0084ff] flex items-center justify-center shrink-0">
-                <Database
-                  className={`w-4 h-4 ${
-                    isInletFlowing ? 'text-[#0084ff] animate-pulse motion-reduce:animate-none' : 'text-slate-400'
-                  }`}
-                />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-sm font-bold text-slate-900 dark:text-white leading-tight">TT-01</span>
-                  {isInletFlowing ? (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
-                      Flowing
-                    </span>
-                  ) : state.quality?.totalizer_m3 === 'missing' || state.quality?.totalizer_m3 === 'bad' ? null : (
-                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-medium">
-                      Stopped
-                    </span>
-                  )}
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Flow Totalizer</div>
-              </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400 whitespace-nowrap">
+              {validLevel ? clampedLevel.toFixed(2) : '--'}{' '}
+              <span className="text-sm font-bold">%</span>
             </div>
-            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${ttPill.className}`}>
-              {ttPill.label}
-            </span>
+            {levelConditionBadge && (
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${levelConditionBadge.className}`}>
+                {levelConditionBadge.label}
+              </span>
+            )}
           </div>
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+            Capacity: {metadata.capacityKl || 500} KL
+          </span>
+        </div>
 
-          <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400">
-            {formattedTotalizer}{' '}
-            <span className="text-sm font-bold">m³</span>
-          </div>
-
-          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-            {compactMode ? 'Cumulative Meter Reading' : 'Inlet Totalizer'}
-          </div>
+        <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-700 motion-reduce:transition-none ${
+              isStaleOrOffline ? 'bg-slate-400 dark:bg-slate-500' : 'bg-[#0084ff]'
+            }`}
+            style={{ width: `${validLevel ? clampedLevel : 0}%` }}
+          />
         </div>
       </div>
+    );
 
-      {/* Tank & Quality Column: LT-01 on top, CL-01 below */}
-      <div className="flex flex-col gap-3 min-w-0">
-        {/* LT-01 Card */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-2xs flex flex-col justify-between gap-2 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#0084ff] flex items-center justify-center shrink-0">
-                <Droplets className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight">LT-01</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Level Transmitter</div>
-              </div>
+    const clCard = (
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-2xs flex flex-col justify-between gap-2 min-w-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-[#16a34a] dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <ProbeBullseyeIcon className="w-4 h-4" />
             </div>
-            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${ltPill.className}`}>
-              {ltPill.label}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-              <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400 whitespace-nowrap">
-                {validLevel ? clampedLevel.toFixed(2) : '--'}{' '}
-                <span className="text-sm font-bold">%</span>
-              </div>
-              {levelConditionBadge && (
-                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${levelConditionBadge.className}`}>
-                  {levelConditionBadge.label}
-                </span>
-              )}
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight">CL-01</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Chlorine Analyzer</div>
             </div>
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              Capacity: {metadata.capacityKl || 500} KL
-            </span>
           </div>
-
-          <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-700 motion-reduce:transition-none ${
-                isStaleOrOffline ? 'bg-slate-400 dark:bg-slate-500' : 'bg-[#0084ff]'
-              }`}
-              style={{ width: `${validLevel ? clampedLevel : 0}%` }}
-            />
-          </div>
+          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${clPill.className}`}>
+            {clPill.label}
+          </span>
         </div>
 
-        {/* CL-01 Card */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-2xs flex flex-col justify-between gap-2 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-[#16a34a] dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <ProbeBullseyeIcon className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight">CL-01</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Chlorine Analyzer</div>
-              </div>
-            </div>
-            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${clPill.className}`}>
-              {clPill.label}
-            </span>
-          </div>
+        <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400">
+          {chlorineVal !== null ? chlorineVal.toFixed(2) : '--'}{' '}
+          <span className="text-sm font-bold">mg/L</span>
+        </div>
 
-          <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400">
-            {chlorineVal !== null ? chlorineVal.toFixed(2) : '--'}{' '}
-            <span className="text-sm font-bold">mg/L</span>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 text-xs font-medium flex-wrap">
-            <span className="text-slate-500 dark:text-slate-400">Range: 0–5 ppm (mg/L)</span>
-            <span className="text-[#c2410c] dark:text-orange-300 font-semibold">
-              Temp: {temperatureVal !== null ? `${temperatureVal.toFixed(1)} °C` : '--'}
-            </span>
-          </div>
+        <div className="flex items-center justify-between gap-2 text-xs font-medium flex-wrap">
+          <span className="text-slate-500 dark:text-slate-400">Range: 0–5 ppm (mg/L)</span>
+          <span className="text-[#c2410c] dark:text-orange-300 font-semibold">
+            Temp: {temperatureVal !== null ? `${temperatureVal.toFixed(1)} °C` : '--'}
+          </span>
         </div>
       </div>
-    </div>
-  );
+    );
+
+    if (!hasFlowMeter) {
+      return (
+        <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3 w-full">
+          {ltCard}
+          {clCard}
+        </div>
+      );
+    }
+
+    return (
+      <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3 w-full">
+        {/* Inlet Column: FT-01 on top, TT-01 cleanly right below FT-01 */}
+        <div className="flex flex-col gap-3 min-w-0">
+          {/* FT-01 Card */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-2xs flex flex-col justify-between gap-2 min-w-0">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#0084ff] flex items-center justify-center shrink-0">
+                  <Waves
+                    className={`w-4 h-4 ${
+                      isInletFlowing ? 'text-[#0084ff] animate-pulse motion-reduce:animate-none' : 'text-slate-400'
+                    }`}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-sm font-bold text-slate-900 dark:text-white leading-tight">FT-01</span>
+                    {isInletFlowing ? (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
+                        Flowing
+                      </span>
+                    ) : state.quality?.flow_m3h === 'missing' || state.quality?.flow_m3h === 'bad' ? null : (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-medium">
+                        Stopped
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Flow Meter (Inlet)</div>
+                </div>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${ftPill.className}`}>
+                {ftPill.label}
+              </span>
+            </div>
+
+            <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400">
+              {flowVal !== null ? flowVal.toFixed(2) : '--'}{' '}
+              <span className="text-sm font-bold">m³/h</span>
+            </div>
+
+            <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              Inlet Line · From WTP
+            </div>
+          </div>
+
+          {/* TT-01 Card (Directly below FT-01) */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-2xs flex flex-col justify-between gap-2 min-w-0">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#0084ff] flex items-center justify-center shrink-0">
+                  <Database
+                    className={`w-4 h-4 ${
+                      isInletFlowing ? 'text-[#0084ff] animate-pulse motion-reduce:animate-none' : 'text-slate-400'
+                    }`}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-sm font-bold text-slate-900 dark:text-white leading-tight">TT-01</span>
+                    {isInletFlowing ? (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
+                        Flowing
+                      </span>
+                    ) : state.quality?.totalizer_m3 === 'missing' || state.quality?.totalizer_m3 === 'bad' ? null : (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-medium">
+                        Stopped
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Flow Totalizer</div>
+                </div>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${ttPill.className}`}>
+                {ttPill.label}
+              </span>
+            </div>
+
+            <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400">
+              {formattedTotalizer}{' '}
+              <span className="text-sm font-bold">m³</span>
+            </div>
+
+            <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              {compactMode ? 'Cumulative Meter Reading' : 'Inlet Totalizer'}
+            </div>
+          </div>
+        </div>
+
+        {/* Tank & Quality Column: LT-01 on top, CL-01 below */}
+        <div className="flex flex-col gap-3 min-w-0">
+          {ltCard}
+          {clCard}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="font-sans w-full flex flex-col items-center gap-4 pb-4 min-w-0">
@@ -816,7 +833,11 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           >
             {/* Background 3D Render with clean empty tank bowl (no baked-in static water) */}
             <img
-              src="/assets/mimic_base_empty_tank.png?v=20261204c"
+              src={
+                hasFlowMeter
+                  ? '/assets/mimic_base_empty_tank.png?v=20261204c'
+                  : '/assets/mimic_base_no_flow.png?v=20261204d'
+              }
               alt="DBL Gandhisagar Process Mimic & Instrumentation"
               className="absolute inset-0 w-[1380px] h-[378px] object-cover pointer-events-none rounded-2xl"
             />
@@ -1099,91 +1120,95 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           </div>
         )}
 
-        {/* ============================================================ */}
-        {/* INSTRUMENT CARD 1: Flow Meter (FT-01) — INLET (Left)         */}
-        {/* ============================================================ */}
-        <div
-          className="absolute pointer-events-auto z-20"
-          style={{ left: 161, top: 68, width: 170, height: 82 }}
-        >
-          <div className="relative w-full h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-2 text-left flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-1.5 mb-0.5">
-                <Waves className={`w-[18px] h-[18px] ${isInletFlowing ? 'text-[#0084ff] animate-pulse motion-reduce:animate-none' : 'text-slate-400'} shrink-0`} />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">FT-01</span>
-                    {isInletFlowing ? (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold leading-none">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
-                        Flowing
-                      </span>
-                    ) : state.quality?.flow_m3h === 'missing' || state.quality?.flow_m3h === 'bad' ? (
-                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none ${ftPill.className}`}>
-                        {ftPill.label}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-[9px] font-medium leading-none">
-                        Stopped
-                      </span>
-                    )}
+        {hasFlowMeter && (
+          <>
+            {/* ============================================================ */}
+            {/* INSTRUMENT CARD 1: Flow Meter (FT-01) — INLET (Left)         */}
+            {/* ============================================================ */}
+            <div
+              className="absolute pointer-events-auto z-20"
+              style={{ left: 161, top: 68, width: 170, height: 82 }}
+            >
+              <div className="relative w-full h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-2 text-left flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    <Waves className={`w-[18px] h-[18px] ${isInletFlowing ? 'text-[#0084ff] animate-pulse motion-reduce:animate-none' : 'text-slate-400'} shrink-0`} />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">FT-01</span>
+                        {isInletFlowing ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold leading-none">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
+                            Flowing
+                          </span>
+                        ) : state.quality?.flow_m3h === 'missing' || state.quality?.flow_m3h === 'bad' ? (
+                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none ${ftPill.className}`}>
+                            {ftPill.label}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-[9px] font-medium leading-none">
+                            Stopped
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Flow Meter</div>
+                    </div>
                   </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Flow Meter</div>
+                  <div className="text-[19px] font-bold font-sans text-[#0084ff] tracking-tight leading-none mt-1 whitespace-nowrap tabular-nums">
+                    {flowVal !== null ? flowVal.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff]">m³/h</span>
+                  </div>
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">
+                  Inlet Line · From WTP
                 </div>
               </div>
-              <div className="text-[19px] font-bold font-sans text-[#0084ff] tracking-tight leading-none mt-1 whitespace-nowrap tabular-nums">
-                {flowVal !== null ? flowVal.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff]">m³/h</span>
-              </div>
             </div>
-            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">
-              Inlet Line · From WTP
-            </div>
-          </div>
-        </div>
 
-        {/* ============================================================ */}
-        {/* INSTRUMENT CARD 4: Flow Totalizer (TT-01) — Below FT-01      */}
-        {/* ============================================================ */}
-        <div
-          className="absolute pointer-events-auto z-20"
-          style={{ left: 161, top: 156, width: 170, height: 84 }}
-        >
-          <div className="relative w-full h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-2 text-left flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-1.5 mb-0.5">
-                <Database className={`w-[18px] h-[18px] ${isInletFlowing ? 'text-[#0084ff] animate-pulse motion-reduce:animate-none' : 'text-slate-400'} shrink-0`} />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">TT-01</span>
-                    {isInletFlowing ? (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold leading-none">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
-                        Flowing
-                      </span>
-                    ) : state.quality?.totalizer_m3 === 'missing' || state.quality?.totalizer_m3 === 'bad' ? (
-                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none ${ttPill.className}`}>
-                        {ttPill.label}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-[9px] font-medium leading-none">
-                        Stopped
-                      </span>
-                    )}
+            {/* ============================================================ */}
+            {/* INSTRUMENT CARD 4: Flow Totalizer (TT-01) — Below FT-01      */}
+            {/* ============================================================ */}
+            <div
+              className="absolute pointer-events-auto z-20"
+              style={{ left: 161, top: 156, width: 170, height: 84 }}
+            >
+              <div className="relative w-full h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-2 text-left flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    <Database className={`w-[18px] h-[18px] ${isInletFlowing ? 'text-[#0084ff] animate-pulse motion-reduce:animate-none' : 'text-slate-400'} shrink-0`} />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">TT-01</span>
+                        {isInletFlowing ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold leading-none">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
+                            Flowing
+                          </span>
+                        ) : state.quality?.totalizer_m3 === 'missing' || state.quality?.totalizer_m3 === 'bad' ? (
+                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none ${ttPill.className}`}>
+                            {ttPill.label}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-[9px] font-medium leading-none">
+                            Stopped
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Flow Totalizer</div>
+                    </div>
                   </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Flow Totalizer</div>
+                  <div className="text-[19px] font-bold font-sans text-[#0084ff] tracking-tight leading-none mt-1 whitespace-nowrap tabular-nums">
+                    {formattedTotalizer} <span className="text-[13px] font-bold text-[#0084ff]">m³</span>
+                  </div>
                 </div>
-              </div>
-              <div className="text-[19px] font-bold font-sans text-[#0084ff] tracking-tight leading-none mt-1 whitespace-nowrap tabular-nums">
-                {formattedTotalizer} <span className="text-[13px] font-bold text-[#0084ff]">m³</span>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">
+                  Inlet Totalizer
+                </div>
+                {/* Bottom triangular pointer notch pointing directly down at FT-01 assembly */}
+                <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-0 h-0 border-x-4 border-x-transparent border-t-[6px] border-t-white dark:border-t-slate-900 filter drop-shadow-[0_1px_1px_rgba(0,0,0,0.08)]" />
               </div>
             </div>
-            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">
-              Inlet Totalizer
-            </div>
-            {/* Bottom triangular pointer notch pointing directly down at FT-01 assembly */}
-            <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-0 h-0 border-x-4 border-x-transparent border-t-[6px] border-t-white dark:border-t-slate-900 filter drop-shadow-[0_1px_1px_rgba(0,0,0,0.08)]" />
-          </div>
-        </div>
+          </>
+        )}
 
         {/* ============================================================ */}
         {/* INSTRUMENT CARD 2: Chlorine Analyzer (CL-01)                 */}
