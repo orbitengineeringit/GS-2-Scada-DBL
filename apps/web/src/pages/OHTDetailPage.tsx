@@ -859,7 +859,7 @@ export const OHTDetailPage: React.FC = () => {
                   : '—'}
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Range: 0–5 ppm (mg/L) · Std: 0.20 – 0.50 mg/L
+                Range: 0–5 ppm (mg/L)
               </p>
             </div>
           </div>

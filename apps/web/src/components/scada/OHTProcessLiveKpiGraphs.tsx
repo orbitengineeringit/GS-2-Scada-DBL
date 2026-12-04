@@ -781,7 +781,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
                 </span>
               </div>
               <div className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-1 leading-snug">
-                Range: 0–5 ppm · Std: 0.2–0.5 mg/L
+                Range: 0–5 ppm (mg/L)
               </div>
             </div>
           </div>

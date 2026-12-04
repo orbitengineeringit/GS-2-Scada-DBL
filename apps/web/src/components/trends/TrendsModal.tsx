@@ -501,21 +501,6 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
           label: { formatter: `Max: ${formatMetricNumber(computedStats.max, metric)}`, fontSize: 10 },
         });
       }
-    } else if (metric === 'chlorine_mg_l') {
-      markLines.push(
-        {
-          yAxis: 0.2,
-          name: 'Min Potable 0.2',
-          lineStyle: { color: '#18A975', type: 'dashed', opacity: 0.65 },
-          label: { formatter: 'Std 0.20 mg/L', fontSize: 9, position: 'insideEndBottom' },
-        },
-        {
-          yAxis: 0.5,
-          name: 'Ref 0.5',
-          lineStyle: { color: '#0669D4', type: 'dashed', opacity: 0.55 },
-          label: { formatter: 'Std 0.50 mg/L', fontSize: 9, position: 'insideEndTop' },
-        }
-      );
     }
 
     instance.setOption(

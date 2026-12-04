@@ -423,25 +423,6 @@ export const TrendsPage: React.FC = () => {
         };
       }
 
-      if (metric === 'chlorine_mg_l' && idx === 0) {
-        baseSeries.markLine = {
-          symbol: 'none',
-          silent: true,
-          data: [
-            {
-              yAxis: 0.2,
-              lineStyle: { color: '#18A975', type: 'dashed', opacity: 0.7 },
-              label: { formatter: 'Std 0.20 mg/L', fontSize: 10, position: 'insideEndBottom' },
-            },
-            {
-              yAxis: 0.5,
-              lineStyle: { color: '#0669D4', type: 'dashed', opacity: 0.55 },
-              label: { formatter: 'Std 0.50 mg/L', fontSize: 10, position: 'insideEndTop' },
-            },
-          ],
-        };
-      }
-
       return baseSeries;
     });
 
@@ -723,7 +704,7 @@ export const TrendsPage: React.FC = () => {
             </h2>
             {metric === 'chlorine_mg_l' && (
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                Range: 0–5 ppm · Std: 0.20–0.50 mg/L
+                Range: 0–5 ppm (mg/L)
               </span>
             )}
           </div>

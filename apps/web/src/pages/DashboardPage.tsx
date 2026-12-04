@@ -1125,7 +1125,7 @@ export const DashboardPage: React.FC = () => {
                 Avg. Chlorine (mg/L)
               </h3>
               <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                Range: 0–5 ppm · Std: 0.2–0.5 mg/L
+                Range: 0–5 ppm (mg/L)
               </p>
             </div>
             <label className="sr-only" htmlFor="dash-chlorine-range">

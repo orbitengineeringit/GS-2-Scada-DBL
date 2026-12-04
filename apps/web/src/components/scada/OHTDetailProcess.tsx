@@ -638,12 +638,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 <ProbeBullseyeIcon className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-sm font-bold text-slate-900 dark:text-white leading-tight">CL-01</span>
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold leading-none">
-                    0–5 ppm
-                  </span>
-                </div>
+                <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight">CL-01</div>
                 <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Chlorine Analyzer</div>
               </div>
             </div>
@@ -658,7 +653,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-2 text-xs font-medium flex-wrap">
-            <span className="text-slate-500 dark:text-slate-400">Std: 0.2–0.5 mg/L</span>
+            <span className="text-slate-500 dark:text-slate-400">Range: 0–5 ppm (mg/L)</span>
             <span className="text-[#c2410c] dark:text-orange-300 font-semibold">
               Temp: {temperatureVal !== null ? `${temperatureVal.toFixed(1)} °C` : '--'}
             </span>
@@ -1211,7 +1206,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Chlorine (0–5 ppm)</div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Chlorine Analyzer</div>
                 </div>
               </div>
               <div className="text-[20px] font-bold font-sans text-[#0084ff] tracking-tight leading-none mt-1 whitespace-nowrap">
@@ -1219,7 +1214,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               </div>
             </div>
             <div className="flex items-center justify-between gap-1 text-[10px] font-medium whitespace-nowrap leading-none">
-              <span className="text-slate-500 dark:text-slate-400">Std: 0.2–0.5</span>
+              <span className="text-slate-500 dark:text-slate-400">Range: 0–5 ppm</span>
               <span className="text-[#ea580c] dark:text-orange-400 font-semibold">
                 Temp: {temperatureVal !== null ? `${temperatureVal.toFixed(1)} °C` : '--'}
               </span>
