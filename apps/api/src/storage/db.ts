@@ -364,26 +364,72 @@ class ScadaDatabase {
   async ensureSessionTable(): Promise<boolean> {
     if (!this.pool) return false;
     if (!this.sessionTableReady) {
-      this.sessionTableReady = this.pool
-        .query(
-          `CREATE TABLE IF NOT EXISTS scada_sessions (
-            session_hash VARCHAR(64) PRIMARY KEY,
-            username VARCHAR(128) NOT NULL,
-            role VARCHAR(32) NOT NULL,
-            display_name VARCHAR(128) NOT NULL,
-            ip_address VARCHAR(64) NOT NULL,
-            user_agent_hash VARCHAR(64) NOT NULL,
-            created_at_ms BIGINT NOT NULL,
-            last_accessed_at_ms BIGINT NOT NULL,
-            expires_at_ms BIGINT NOT NULL,
-            csrf_token VARCHAR(128) NOT NULL
-          )`
-        )
-        .then(() => true)
-        .catch((err) => {
-          console.warn('[Supabase/Postgres] Session table unavailable, using in-memory sessions:', (err as Error).message);
+      this.sessionTableReady = (async () => {
+        const pool = this.pool;
+        if (!pool) return false;
+        try {
+          await pool.query(
+            `CREATE TABLE IF NOT EXISTS scada_sessions (
+              session_hash VARCHAR(64) PRIMARY KEY,
+              username VARCHAR(128) NOT NULL,
+              role VARCHAR(32) NOT NULL,
+              display_name VARCHAR(128) NOT NULL,
+              ip_address VARCHAR(64) NOT NULL,
+              user_agent_hash VARCHAR(64) NOT NULL,
+              created_at_ms BIGINT NOT NULL,
+              last_accessed_at_ms BIGINT NOT NULL,
+              expires_at_ms BIGINT NOT NULL,
+              csrf_token VARCHAR(128) NOT NULL
+            )`
+          );
+          await pool.query(
+            'CREATE INDEX IF NOT EXISTS idx_scada_sessions_expires ON scada_sessions(expires_at_ms)'
+          );
+          await pool.query(
+            `DO $$
+            BEGIN
+              ALTER TABLE scada_sessions ENABLE ROW LEVEL SECURITY;
+              ALTER TABLE scada_sessions FORCE ROW LEVEL SECURITY;
+              REVOKE ALL ON TABLE scada_sessions FROM PUBLIC;
+              IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN
+                REVOKE ALL ON TABLE scada_sessions FROM anon;
+              END IF;
+              IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'authenticated') THEN
+                REVOKE ALL ON TABLE scada_sessions FROM authenticated;
+              END IF;
+              IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'service_role') THEN
+                GRANT ALL ON TABLE scada_sessions TO service_role;
+                DROP POLICY IF EXISTS service_role_all_scada_sessions ON scada_sessions;
+                CREATE POLICY service_role_all_scada_sessions ON scada_sessions
+                  FOR ALL TO service_role USING (true) WITH CHECK (true);
+              END IF;
+            END $$;`
+          );
+          return true;
+        } catch (err) {
+          const pgErr = err as { code?: string; message?: string };
+          // Handle concurrent CREATE TABLE IF NOT EXISTS race (23505 pg_type_typname_nsp_index / 42P07)
+          // or non-owner least-privilege role (42501) when migration 003 already created the table
+          if (pgErr?.code === '23505' || pgErr?.code === '42P07' || pgErr?.code === '42501') {
+            try {
+              const checkRes = await pool.query(
+                "SELECT to_regclass('public.scada_sessions') AS tbl"
+              );
+              if (checkRes.rows[0]?.tbl) {
+                return true;
+              }
+            } catch {
+              // Fall through to retryable false below
+            }
+          }
+          console.warn(
+            '[Supabase/Postgres] Session table unavailable, using in-memory sessions:',
+            pgErr?.message ?? 'Unknown error'
+          );
+          this.sessionTableReady = null;
           return false;
-        });
+        }
+      })();
     }
     return this.sessionTableReady;
   }
