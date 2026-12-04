@@ -152,6 +152,13 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       zone: 'Khetpaliya',
       hasFlowMeter: true,
     });
+    expect(ohts[4]).toMatchObject({
+      id: 'OHT-05',
+      name: 'OHT N08-02 Jodmi',
+      siteLabel: 'Jodmi',
+      zone: 'Jodmi',
+      hasFlowMeter: true,
+    });
     expect(ohts[11].id).toBe('OHT-12');
 
     const snapshotRes = await server.inject({
@@ -591,6 +598,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       { topic: env.MQTT_OHT02_TOPIC, ohtId: 'OHT-02' },
       { topic: env.MQTT_OHT03_TOPIC, ohtId: 'OHT-03' },
       { topic: env.MQTT_OHT04_TOPIC, ohtId: 'OHT-04' },
+      { topic: env.MQTT_OHT05_TOPIC, ohtId: 'OHT-05' },
     ]);
 
     const khimlaFieldPayload = JSON.stringify({
@@ -1003,6 +1011,70 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(khetpaliyaOutOfRange.quality.level_pct).toBe('bad');
   });
 
+  it('RTU-OHT05: OHT-05 (OHT N08-02 Jodmi) converts inverted LT_level % and 1x totalizer on dbl/oht/n08-02/jodmi', () => {
+    expect(env.MQTT_OHT05_TOPIC).toBe('dbl/oht/n08-02/jodmi');
+    expect(env.OHT05_LT_MODE).toBe('inverted_pct');
+    expect(env.OHT05_TOTALIZER_MULTIPLIER).toBe(1);
+    expect(getConfiguredRtuTopics()).toContainEqual({
+      topic: 'dbl/oht/n08-02/jodmi',
+      ohtId: 'OHT-05',
+    });
+
+    const jodmiFieldPayload = JSON.stringify({
+      params: {
+        dir: 'up',
+        id: '00601924123100050123',
+        r_data: [
+          { name: 'LT_level', value: '25', err: '0' },
+          { name: 'flow_rate', value: '0', err: '0' },
+          { name: 'totalizer', value: '3056', err: '0' },
+          { name: 'chlorine', value: '0.01', err: '0' },
+          { name: 'temperature', value: '24.5087', err: '0' },
+        ],
+      },
+    });
+    mqttGateway.handleMessage(env.MQTT_OHT05_TOPIC, Buffer.from(jodmiFieldPayload, 'utf8'));
+
+    const jodmiState = liveTelemetryStore.getOhtState('OHT-05');
+    expect(jodmiState?.status).toBe('LIVE');
+    expect(jodmiState?.bootId).toBe('00601924123100050123');
+    expect(jodmiState?.metrics.level_pct).toBe(75);
+    expect(jodmiState?.metrics.flow_m3h).toBe(0);
+    expect(jodmiState?.metrics.totalizer_m3).toBe(3056);
+    expect(jodmiState?.metrics.chlorine_mg_l).toBe(0.01);
+    expect(jodmiState?.metrics.temperature_c).toBe(24.5087);
+
+    // LT_level = 100 -> 0% (empty) and LT_level = 0 -> 100% (full/overflow)
+    mqttGateway.handleMessage(
+      env.MQTT_OHT05_TOPIC,
+      Buffer.from(
+        JSON.stringify({
+          params: { dir: 'up', id: '00601924123100050123', r_data: [{ name: 'LT_level', value: '100', err: '0' }] },
+        }),
+        'utf8'
+      )
+    );
+    expect(liveTelemetryStore.getOhtState('OHT-05')?.metrics.level_pct).toBe(0);
+
+    mqttGateway.handleMessage(
+      env.MQTT_OHT05_TOPIC,
+      Buffer.from(
+        JSON.stringify({
+          params: { dir: 'up', id: '00601924123100050123', r_data: [{ name: 'LT_level', value: '0', err: '0' }] },
+        }),
+        'utf8'
+      )
+    );
+    expect(liveTelemetryStore.getOhtState('OHT-05')?.metrics.level_pct).toBe(100);
+
+    // Out-of-range LT_level stays null with bad quality
+    const jodmiOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT05_TOPIC, {
+      params: { dir: 'up', id: '00601924123100050123', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
+    });
+    expect(jodmiOutOfRange.metrics.level_pct).toBeNull();
+    expect(jodmiOutOfRange.quality.level_pct).toBe('bad');
+  });
+
   it('RTU-02: Freshness watchdog defaults to 180s/600s, keeps 60s cadence LIVE, and preserves cached metrics on STALE and OFFLINE', () => {
     const defaultEnv = parseEnv({});
     expect(defaultEnv.FRESHNESS_STALE_SECONDS).toBe(180);
@@ -1012,7 +1084,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     const liveAgeSeconds = Math.max(10, Math.floor(env.FRESHNESS_STALE_SECONDS / 2));
     const normalIntervalSampledAt = new Date(Date.now() - liveAgeSeconds * 1000).toISOString();
     liveTelemetryStore.updateTelemetry(
-      'OHT-05',
+      'OHT-06',
       { level_pct: 55.5, chlorine_mg_l: 0.38, flow_m3h: 18.2, totalizer_m3: 9000, temperature_c: 24.1 },
       { level_pct: 'good', chlorine_mg_l: 'good', flow_m3h: 'good', totalizer_m3: 'good', temperature_c: 'good' },
       normalIntervalSampledAt,
@@ -1022,11 +1094,11 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       false
     );
     liveTelemetryStore.evaluateFreshness();
-    expect(liveTelemetryStore.getOhtState('OHT-05')?.status).toBe('LIVE');
+    expect(liveTelemetryStore.getOhtState('OHT-06')?.status).toBe('LIVE');
 
     const staleSampledAt = new Date(Date.now() - (env.FRESHNESS_STALE_SECONDS + 5) * 1000).toISOString();
     liveTelemetryStore.updateTelemetry(
-      'OHT-05',
+      'OHT-06',
       { level_pct: 55.5, chlorine_mg_l: 0.38, flow_m3h: 18.2, totalizer_m3: 9000, temperature_c: 24.1 },
       { level_pct: 'good', chlorine_mg_l: 'good', flow_m3h: 'good', totalizer_m3: 'good', temperature_c: 'good' },
       staleSampledAt,
@@ -1036,14 +1108,14 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       false
     );
     liveTelemetryStore.evaluateFreshness();
-    const staleState = liveTelemetryStore.getOhtState('OHT-05');
+    const staleState = liveTelemetryStore.getOhtState('OHT-06');
     expect(staleState?.status).toBe('STALE');
     expect(staleState?.metrics.level_pct).toBe(55.5);
     expect(staleState?.quality.level_pct).toBe('good');
 
     const offlineSampledAt = new Date(Date.now() - (env.FRESHNESS_OFFLINE_SECONDS + 10) * 1000).toISOString();
     liveTelemetryStore.updateTelemetry(
-      'OHT-05',
+      'OHT-06',
       { level_pct: null, chlorine_mg_l: null, flow_m3h: null, totalizer_m3: null, temperature_c: null },
       { level_pct: 'missing', chlorine_mg_l: 'missing', flow_m3h: 'missing', totalizer_m3: 'missing', temperature_c: 'missing' },
       offlineSampledAt,
@@ -1053,7 +1125,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       false
     );
     liveTelemetryStore.evaluateFreshness();
-    const offlineState = liveTelemetryStore.getOhtState('OHT-05');
+    const offlineState = liveTelemetryStore.getOhtState('OHT-06');
     expect(offlineState?.status).toBe('OFFLINE');
     expect(offlineState?.metrics.level_pct).toBe(55.5);
     expect(offlineState?.metrics.chlorine_mg_l).toBe(0.38);

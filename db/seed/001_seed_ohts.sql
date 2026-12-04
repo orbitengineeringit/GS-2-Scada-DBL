@@ -5,7 +5,7 @@ VALUES
   ('OHT-02', 'OHT N03-01 Khimla', 'Khimla', 'Khimla', 750.0, 20.0, TRUE, 2),
   ('OHT-03', 'OHMBR-01 Besala', 'Besala', 'Besala', 1000.0, 22.0, TRUE, 3),
   ('OHT-04', 'OHT N07 Khetpaliya', 'Khetpaliya', 'Khetpaliya', 450.0, 16.0, TRUE, 4),
-  ('OHT-05', 'OHT-05', 'Singoli Ward 4 Water Tower', 'Singoli Block', 600.0, 18.0, TRUE, 5),
+  ('OHT-05', 'OHT N08-02 Jodmi', 'Jodmi', 'Jodmi', 600.0, 18.0, TRUE, 5),
   ('OHT-06', 'OHT-06', 'Gandhisagar Intake & Campus OHT', 'Gandhisagar Headworks', 800.0, 24.0, TRUE, 6),
   ('OHT-07', 'OHT-07', 'Diken Village Distribution Point', 'Jawad Rural', 350.0, 15.0, TRUE, 7),
   ('OHT-08', 'OHT-08', 'Ratanpur Central Headworks OHT', 'Neemuch Central', 700.0, 20.0, TRUE, 8),

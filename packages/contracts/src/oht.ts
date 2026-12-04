@@ -80,9 +80,9 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
   },
   {
     id: 'OHT-05',
-    name: 'OHT-05',
-    siteLabel: 'Singoli Ward 4 Water Tower',
-    zone: 'Singoli Block',
+    name: 'OHT N08-02 Jodmi',
+    siteLabel: 'Jodmi',
+    zone: 'Jodmi',
     capacityKl: 600,
     stagedHeightMeters: 18,
     hasFlowMeter: true,
