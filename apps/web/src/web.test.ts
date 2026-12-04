@@ -131,32 +131,49 @@ describe('SCADA UI Engineering Verification', () => {
       active: true,
       displayOrder: 2,
     };
-    const generic = {
+    const besala = {
       id: 'OHT-03' as const,
-      name: 'OHT-03',
-      siteLabel: 'Manasa Main Reservoir (Zone 1)',
-      zone: 'Manasa Sub-Division',
+      name: 'OHMBR-01 Besala',
+      siteLabel: 'Besala',
+      zone: 'Besala',
       capacityKl: 1000,
       stagedHeightMeters: 22,
       active: true,
       displayOrder: 3,
     };
+    const generic = {
+      id: 'OHT-04' as const,
+      name: 'OHT-04',
+      siteLabel: 'Rampura Highway Junction (Feeder 3)',
+      zone: 'Rampura Sector',
+      capacityKl: 450,
+      stagedHeightMeters: 16,
+      active: true,
+      displayOrder: 4,
+    };
 
     expect(getOhtPrimaryName(hanspur)).toBe('OHT N 25 Hanspur');
     expect(getOhtPrimaryName(khimla)).toBe('OHT N03-01 Khimla');
-    expect(getOhtPrimaryName(generic)).toBe('OHT-03');
+    expect(getOhtPrimaryName(besala)).toBe('OHMBR-01 Besala');
+    expect(getOhtPrimaryName(generic)).toBe('OHT-04');
 
     expect(getOhtFullTitle(hanspur)).toBe('OHT N 25 Hanspur');
     expect(getOhtFullTitle(khimla)).toBe('OHT N03-01 Khimla');
-    expect(getOhtFullTitle(generic)).toBe('OHT-03 — Manasa Main Reservoir (Zone 1)');
+    expect(getOhtFullTitle(besala)).toBe('OHMBR-01 Besala');
+    expect(getOhtFullTitle(generic)).toBe('OHT-04 — Rampura Highway Junction (Feeder 3)');
 
     expect(getOhtShortWallLabel(hanspur)).toBe('OHT N 25');
     expect(getOhtShortWallLabel(khimla)).toBe('OHT N03-01');
-    expect(getOhtShortWallLabel(generic)).toBe('OHT-03');
+    expect(getOhtShortWallLabel(besala)).toBe('OHMBR-01');
+    expect(
+      getOhtShortWallLabel({ id: 'OHT-03', name: 'OHMBR-01 Besala', siteLabel: 'Besala Sector' })
+    ).toBe('OHMBR-01');
+    expect(getOhtShortWallLabel(generic)).toBe('OHT-04');
 
     expect(getOhtSelectorLabel(hanspur)).toBe('OHT-01 · OHT N 25 Hanspur');
     expect(getOhtSelectorLabel(khimla)).toBe('OHT-02 · OHT N03-01 Khimla');
-    expect(getOhtSelectorLabel(generic)).toBe('OHT-03 · Manasa Main Reservoir (Zone 1)');
+    expect(getOhtSelectorLabel(besala)).toBe('OHT-03 · OHMBR-01 Besala');
+    expect(getOhtSelectorLabel(generic)).toBe('OHT-04 · Rampura Highway Junction (Feeder 3)');
   });
 
   it('OHT Grid Filters & Sorting: search, status, level band, dynamic zone, and all 8 sort modes', async () => {
@@ -191,9 +208,9 @@ describe('SCADA UI Engineering Verification', () => {
       },
       {
         id: 'OHT-03' as const,
-        name: 'OHT-03',
-        siteLabel: 'Manasa Main',
-        zone: 'Manasa Sub-Division',
+        name: 'OHMBR-01 Besala',
+        siteLabel: 'Besala',
+        zone: 'Besala',
         capacityKl: 1000,
         stagedHeightMeters: 22,
         active: true,
@@ -317,14 +334,19 @@ describe('SCADA UI Engineering Verification', () => {
 
     // Dynamic zones
     expect(extractDynamicZones(metas)).toEqual([
+      'Besala',
       'Hanspur',
       'Khimla',
-      'Manasa Sub-Division',
       'Rampura Sector',
       'Singoli Block',
     ]);
 
     // Search by name / ID / zone / siteLabel
+    expect(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'besala' }).map(
+        (x) => x.id
+      )
+    ).toEqual(['OHT-03']);
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'khimla' }).map(
         (x) => x.id
@@ -407,7 +429,7 @@ describe('SCADA UI Engineering Verification', () => {
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'name-asc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-02', 'OHT-03', 'OHT-04', 'OHT-05']);
+    ).toEqual(['OHT-03', 'OHT-01', 'OHT-02', 'OHT-04', 'OHT-05']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'level-desc' }).map(
@@ -454,6 +476,10 @@ describe('SCADA UI Engineering Verification', () => {
   it('A18: Process Mimic Live KPI Metrics & 3 Trend Graphs verification (Rule 2: Level, Flow, Chlorine - NO FCV)', async () => {
     const {
       OHTProcessLiveKpiGraphs,
+      CHLORINE_RANGE_MAX_PPM,
+      CHLORINE_Y_TICKS,
+      computeChlorineBarPct,
+      computeChlorineChartY,
       getQualityBadge,
       getTimeRangeConfig,
       generateSmoothCurvePath,
@@ -521,14 +547,28 @@ describe('SCADA UI Engineering Verification', () => {
     expect(`${defaultFlow.toFixed(1)} m³/h`).toBe('19.5 m³/h');
     expect(`${defaultChlorine.toFixed(2)} mg/L`).toBe('0.44 mg/L');
 
-    // 5. Y-Axis Ticks Verification for the 3 trend graphs
+    // 5. Y-Axis Ticks & 0-5 ppm Scaling Verification for the 3 trend graphs
     const levelYTicks = [100, 75, 50, 25, 0];
     const flowYTicks = [40, 30, 20, 0];
-    const chlorineYTicks = [1.0, 0.5, 0.0];
+    const chlorineYTicks = [...CHLORINE_Y_TICKS];
 
     expect(levelYTicks).toHaveLength(5);
     expect(flowYTicks).toHaveLength(4);
-    expect(chlorineYTicks).toHaveLength(3);
+    expect(chlorineYTicks).toEqual([5.0, 2.5, 0.0]);
+    expect(CHLORINE_RANGE_MAX_PPM).toBe(5.0);
+
+    // 6. 0-5 ppm Chlorine Bar & Chart Y scaling (1.13 mg/L must never clip at 1.0)
+    expect(computeChlorineBarPct(null)).toBe(0);
+    expect(computeChlorineBarPct(0)).toBe(0);
+    expect(computeChlorineBarPct(1.13)).toBeCloseTo(22.6, 2);
+    expect(computeChlorineBarPct(2.5)).toBe(50);
+    expect(computeChlorineBarPct(5.0)).toBe(100);
+    expect(computeChlorineBarPct(7.2)).toBe(100);
+
+    expect(computeChlorineChartY(0, 122, 96)).toBe(122);
+    expect(computeChlorineChartY(2.5, 122, 96)).toBe(74);
+    expect(computeChlorineChartY(1.13345, 122, 96)).toBeCloseTo(122 - (1.13345 / 5.0) * 96, 3);
+    expect(computeChlorineChartY(5.0, 122, 96)).toBe(26);
   });
 
   it('Sight Tube: Calibrated 0% to 100% scale and dynamic liquid alignment', () => {
@@ -963,6 +1003,67 @@ describe('SCADA UI Engineering Verification', () => {
     const badAnim = computePipeAnimationState(sBadFlow, flowState);
     expect(badAnim.isInletFlowing).toBe(false);
     expect(badAnim.isOutletFlowing).toBe(true);
+  });
+
+  it('OHT-03 (OHMBR-01 Besala): missing flow/totalizer keeps pipe animations OFF, shows Missing badges, and eliminates 1.0 chlorine caps', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const srcRoot = path.resolve(__dirname);
+
+    const {
+      createDefaultPipeFlowState,
+      updatePipeFlowState,
+      computePipeAnimationState,
+    } = await import('./features/live/useLiveTelemetry.js');
+    const { getQualityBadge } = await import('./components/scada/OHTProcessLiveKpiGraphs.js');
+
+    const ohmbrSample = {
+      ohtId: 'OHT-03' as const,
+      status: 'LIVE' as const,
+      metrics: {
+        level_pct: 6.0,
+        chlorine_mg_l: 1.13345,
+        flow_m3h: null,
+        totalizer_m3: null,
+        temperature_c: 25.4769,
+      },
+      quality: {
+        level_pct: 'good' as const,
+        chlorine_mg_l: 'good' as const,
+        flow_m3h: 'missing' as const,
+        totalizer_m3: 'missing' as const,
+        temperature_c: 'good' as const,
+      },
+      sampledAt: '2026-12-04T08:00:00.000Z',
+      receivedAt: '2026-12-04T08:00:01.000Z',
+      ageSeconds: 2,
+      seq: 1,
+      bootId: 'rtu-ohmbr01',
+      isDemo: false,
+      activeAlarmsCount: 0,
+    };
+
+    const nextFlow = updatePipeFlowState(createDefaultPipeFlowState(), ohmbrSample);
+    const anim = computePipeAnimationState(ohmbrSample, nextFlow);
+    expect(anim.isFlowMeterValid).toBe(false);
+    expect(anim.isInletFlowing).toBe(false);
+    expect(anim.isOutletFlowing).toBe(false);
+    expect(getQualityBadge(ohmbrSample.quality.flow_m3h, ohmbrSample.status).label).toBe('Missing');
+    expect(getQualityBadge(ohmbrSample.quality.totalizer_m3, ohmbrSample.status).label).toBe('Missing');
+    expect(getQualityBadge('bad', 'LIVE').label).toBe('Bad');
+
+    // Audit source files to guarantee no hardcoded 0-1.0 chlorine caps remain
+    const kpiSrc = fs.readFileSync(
+      path.join(srcRoot, 'components/scada/OHTProcessLiveKpiGraphs.tsx'),
+      'utf8'
+    );
+    expect(kpiSrc).toContain('[5.0, 2.5, 0.0]');
+    expect(kpiSrc).not.toMatch(/\/\s*1\.0\b|Math\.min\([^)]*1\.0\b|\[1\.0,\s*0\.5,\s*0\.0\]/);
+
+    const dashSrc = fs.readFileSync(path.join(srcRoot, 'pages/DashboardPage.tsx'), 'utf8');
+    expect(dashSrc).toContain("label: '5.0'");
+    expect(dashSrc).toContain("label: '2.5'");
+    expect(dashSrc).not.toMatch(/label:\s*'1\.0'|\/\s*1\.0\b|Math\.min\(0,\s*Math\.min\(1\.0|Math\.min\(1\.0,/);
   });
 });
 

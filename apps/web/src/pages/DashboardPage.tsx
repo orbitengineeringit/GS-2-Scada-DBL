@@ -520,7 +520,7 @@ export const DashboardPage: React.FC = () => {
                   Continuous mg/L Tracking
                 </p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Per-OHT Quality Sensors
+                  Range: 0–5 ppm · Per-OHT Sensors
                 </p>
               </div>
             </div>
@@ -1120,9 +1120,14 @@ export const DashboardPage: React.FC = () => {
         {/* ---------------------------------------------------- */}
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h3 className="font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm">
-              Avg. Chlorine (mg/L)
-            </h3>
+            <div>
+              <h3 className="font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm">
+                Avg. Chlorine (mg/L)
+              </h3>
+              <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                Range: 0–5 ppm · Std: 0.2–0.5 mg/L
+              </p>
+            </div>
             <label className="sr-only" htmlFor="dash-chlorine-range">
               Chlorine trend range
             </label>
@@ -1150,8 +1155,8 @@ export const DashboardPage: React.FC = () => {
                   </linearGradient>
                 </defs>
                 {[
-                  { label: '1.0', y: 15 },
-                  { label: '0.5', y: 55 },
+                  { label: '5.0', y: 15 },
+                  { label: '2.5', y: 55 },
                   { label: '0.0', y: 95 },
                 ].map((tick) => (
                   <g key={tick.label}>
@@ -1173,8 +1178,8 @@ export const DashboardPage: React.FC = () => {
                 {(() => {
                   const pts = chlorineTrendPoints.map((p, idx) => {
                     const x = 28 + (idx / Math.max(1, chlorineTrendPoints.length - 1)) * 282;
-                    const clamped = Math.max(0, Math.min(1.0, p.value));
-                    const y = 95 - (clamped / 1.0) * 80;
+                    const clamped = Math.max(0, Math.min(5.0, p.value));
+                    const y = 95 - (clamped / 5.0) * 80;
                     return { x, y, label: p.label };
                   });
                   const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');

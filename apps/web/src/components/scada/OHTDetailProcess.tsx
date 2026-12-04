@@ -516,7 +516,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
                       Flowing
                     </span>
-                  ) : (
+                  ) : state.quality?.flow_m3h === 'missing' || state.quality?.flow_m3h === 'bad' ? null : (
                     <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-medium">
                       Stopped
                     </span>
@@ -559,7 +559,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
                       Flowing
                     </span>
-                  ) : (
+                  ) : state.quality?.totalizer_m3 === 'missing' || state.quality?.totalizer_m3 === 'bad' ? null : (
                     <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-medium">
                       Stopped
                     </span>
@@ -638,7 +638,12 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 <ProbeBullseyeIcon className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight">CL-01</div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-sm font-bold text-slate-900 dark:text-white leading-tight">CL-01</span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold leading-none">
+                    0–5 ppm
+                  </span>
+                </div>
                 <div className="text-xs text-slate-500 dark:text-slate-400 truncate">Chlorine Analyzer</div>
               </div>
             </div>
@@ -1119,6 +1124,10 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
                         Flowing
                       </span>
+                    ) : state.quality?.flow_m3h === 'missing' || state.quality?.flow_m3h === 'bad' ? (
+                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none ${ftPill.className}`}>
+                        {ftPill.label}
+                      </span>
                     ) : (
                       <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-[9px] font-medium leading-none">
                         Stopped
@@ -1157,6 +1166,10 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none inline-block" />
                         Flowing
                       </span>
+                    ) : state.quality?.totalizer_m3 === 'missing' || state.quality?.totalizer_m3 === 'bad' ? (
+                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none ${ttPill.className}`}>
+                        {ttPill.label}
+                      </span>
                     ) : (
                       <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-[9px] font-medium leading-none">
                         Stopped
@@ -1189,9 +1202,16 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             <div>
               <div className="flex items-center gap-1.5 mb-0.5">
                 <ProbeBullseyeIcon className="w-[18px] h-[18px] text-[#16a34a] shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">CL-01</div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Chlorine Analyzer</div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">CL-01</div>
+                    {clPill.label !== 'Good' && clPill.label !== 'Demo' && (
+                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none ${clPill.className}`}>
+                        {clPill.label}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Chlorine (0–5 ppm)</div>
                 </div>
               </div>
               <div className="text-[20px] font-bold font-sans text-[#0084ff] tracking-tight leading-none mt-1 whitespace-nowrap">

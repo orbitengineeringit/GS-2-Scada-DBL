@@ -89,7 +89,8 @@ export function getOhtFullTitle(meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLab
 /**
  * Compact tank-wall emblem label inside the 3D process mimic bowl:
  * Strips trailing siteLabel from named OHTs ("OHT N 25 Hanspur" -> "OHT N 25",
- * "OHT N03-01 Khimla" -> "OHT N03-01"), falling back to OHT ID.
+ * "OHT N03-01 Khimla" -> "OHT N03-01", "OHMBR-01 Besala" -> "OHMBR-01"),
+ * falling back to OHT ID.
  */
 export function getOhtShortWallLabel(meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLabel'>): string {
   const trimmedName = meta.name?.trim();
@@ -104,13 +105,18 @@ export function getOhtShortWallLabel(meta: Pick<OhtMetadata, 'id' | 'name' | 'si
       if (prefix) return prefix;
     }
   }
+  const ohmbrMatch = trimmedName.match(/^(OHMBR-\d+)\b/i);
+  if (ohmbrMatch) {
+    return ohmbrMatch[1].toUpperCase();
+  }
   return trimmedName.length <= 12 ? trimmedName : meta.id;
 }
 
 /**
  * Selector / table sub-label showing both ID and name/site cleanly:
  * - Named OHT ("OHT N 25 Hanspur"): "OHT-01 · OHT N 25 Hanspur"
- * - Generic OHT ("OHT-03"): "OHT-03 · Manasa Main Reservoir (Zone 1)"
+ * - Named OHMBR ("OHMBR-01 Besala"): "OHT-03 · OHMBR-01 Besala"
+ * - Generic OHT ("OHT-04"): "OHT-04 · Rampura Highway Junction (Feeder 3)"
  */
 export function getOhtSelectorLabel(
   meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLabel'>

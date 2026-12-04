@@ -3,6 +3,30 @@ import { type OhtLiveState, type OhtMetadata } from '@dbl-scada/contracts';
 import { ChevronDown } from 'lucide-react';
 import { apiFetch } from '../../lib/apiFetch.js';
 
+export const CHLORINE_RANGE_MIN_PPM = 0;
+export const CHLORINE_RANGE_MAX_PPM = 5.0;
+export const CHLORINE_Y_TICKS = [5.0, 2.5, 0.0] as const;
+
+/**
+ * Compute residual chlorine progress bar fill % against the 0-5 ppm sensor span.
+ */
+export function computeChlorineBarPct(chlorineMgL: number | null): number {
+  if (chlorineMgL === null || !Number.isFinite(chlorineMgL)) return 0;
+  return Math.min(100, Math.max(0, (chlorineMgL / CHLORINE_RANGE_MAX_PPM) * 100));
+}
+
+/**
+ * Map a residual chlorine value (0-5 mg/L) to an SVG Y coordinate.
+ */
+export function computeChlorineChartY(
+  value: number,
+  chartBottom: number,
+  chartHeight: number
+): number {
+  const clamped = Math.max(CHLORINE_RANGE_MIN_PPM, Math.min(CHLORINE_RANGE_MAX_PPM, value));
+  return chartBottom - (clamped / CHLORINE_RANGE_MAX_PPM) * chartHeight;
+}
+
 interface OHTProcessLiveKpiGraphsProps {
   state: OhtLiveState;
   metadata: OhtMetadata;
@@ -483,15 +507,14 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
     return { bars: [], maxScale: 40, source: 'empty' as const };
   }, [historyRecords, remoteSeries.flow_m3h, isDemoMode, isOffline, flowM3h, flowCfg]);
 
-  // 3. RESIDUAL CHLORINE CURVE (0.0 - 1.0 mg/L)
+  // 3. RESIDUAL CHLORINE CURVE (0.0 - 5.0 mg/L)
   const chlorineData = useMemo(() => {
     const real = extractRealSeries('chlorine_mg_l', remoteSeries.chlorine_mg_l, totalPoints);
     if (real.length >= 2) {
       const pts = real.map((item, i) => {
         const fraction = i / (real.length - 1);
         const x = chartLeft + fraction * chartWidth;
-        const clamped = Math.max(0, Math.min(1.0, item.val));
-        const y = chartBottom - (clamped / 1.0) * chartHeight;
+        const y = computeChlorineChartY(item.val, chartBottom, chartHeight);
         return { x, y, val: item.val, timeLabel: item.label };
       });
       return { pts, source: 'history' as const };
@@ -507,16 +530,15 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
         const anchorT = chlorineCfg.defaultActiveRatio * chlorineCfg.hours;
         const anchorBase = 0.43 + Math.sin((anchorT - 1) / 2.5) * 0.04 + Math.cos(anchorT / 4) * 0.02;
         const weight = Math.exp(-Math.pow((t - anchorT) / (chlorineCfg.hours / 4), 2));
-        const val = Math.max(0.1, Math.min(0.9, baseWave + (anchor - anchorBase) * weight));
-        const y = chartBottom - (val / 1.0) * chartHeight;
+        const val = Math.max(0.1, Math.min(CHLORINE_RANGE_MAX_PPM, baseWave + (anchor - anchorBase) * weight));
+        const y = computeChlorineChartY(val, chartBottom, chartHeight);
         return { x, y, val, timeLabel: '' };
       });
       return { pts, source: 'demo' as const };
     }
 
     if (chlorineMgL !== null && !isOffline) {
-      const clamped = Math.max(0, Math.min(1.0, chlorineMgL));
-      const y = chartBottom - (clamped / 1.0) * chartHeight;
+      const y = computeChlorineChartY(chlorineMgL, chartBottom, chartHeight);
       const pts = [
         { x: chartLeft, y, val: chlorineMgL, timeLabel: '' },
         { x: chartRight, y, val: chlorineMgL, timeLabel: 'Now' },
@@ -758,8 +780,8 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
                   mg/L
                 </span>
               </div>
-              <div className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-1 leading-none">
-                Standard: 0.2 – 0.5 mg/L
+              <div className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-1 leading-snug">
+                Range: 0–5 ppm · Std: 0.2–0.5 mg/L
               </div>
             </div>
           </div>
@@ -768,11 +790,11 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
             <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
               <div
                 className="h-full rounded-full bg-[#10b981] transition-all duration-700 ease-out"
-                style={{ width: `${chlorineMgL !== null ? Math.min(100, Math.max(0, (chlorineMgL / 1.0) * 100)) : 0}%` }}
+                style={{ width: `${computeChlorineBarPct(chlorineMgL)}%` }}
               />
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-2 leading-none">
-              Residual Potable Monitor
+              Residual Potable Monitor (0–5 mg/L)
             </div>
           </div>
         </div>
@@ -1187,8 +1209,8 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
                 </linearGradient>
               </defs>
 
-              {[1.0, 0.5, 0.0].map((val) => {
-                const y = chartBottom - (val / 1.0) * chartHeight;
+              {CHLORINE_Y_TICKS.map((val) => {
+                const y = computeChlorineChartY(val, chartBottom, chartHeight);
                 return (
                   <g key={val}>
                     <line
