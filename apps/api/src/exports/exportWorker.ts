@@ -3,6 +3,8 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {
+  OHT_IDS,
+  ohtHasFlowMeter,
   type ExportJob,
   type CreateExportRequest,
   type HistoryRecord,
@@ -249,10 +251,14 @@ class ExportWorker {
       throw new Error('Resolved export file path escaped export directory');
     }
 
+    const effectiveIds =
+      request.query.ohtIds && request.query.ohtIds.length > 0 ? request.query.ohtIds : OHT_IDS;
+    const includeFlowColumns = effectiveIds.some((id) => ohtHasFlowMeter(id));
+
     if (request.format === 'csv') {
-      await this.generateCsv(outPath, records);
+      await this.generateCsv(outPath, records, includeFlowColumns);
     } else {
-      await this.generateXlsx(outPath, records, historyRes);
+      await this.generateXlsx(outPath, records, historyRes, includeFlowColumns);
     }
 
     job.processedRows = records.length;
@@ -261,9 +267,14 @@ class ExportWorker {
     job.completedAt = new Date().toISOString();
   }
 
-  private async generateCsv(outPath: string, records: HistoryRecord[]): Promise<void> {
-    const header =
-      'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount,Quality\n';
+  private async generateCsv(
+    outPath: string,
+    records: HistoryRecord[],
+    includeFlowColumns: boolean
+  ): Promise<void> {
+    const header = includeFlowColumns
+      ? 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount,Quality\n'
+      : 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,SampleCount,Quality\n';
     const writeStream = fs.createWriteStream(outPath, { encoding: 'utf8' });
 
     const writePromise = new Promise<void>((resolve, reject) => {
@@ -274,17 +285,27 @@ class ExportWorker {
     writeStream.write(header);
 
     for (const r of records) {
-      const row = [
-        sanitizeCsvCell(r.bucketAtIst),
-        sanitizeCsvCell(r.bucketAt),
-        sanitizeCsvCell(r.ohtId),
-        sanitizeCsvCell(r.level_pct),
-        sanitizeCsvCell(r.chlorine_mg_l),
-        sanitizeCsvCell(r.flow_m3h),
-        sanitizeCsvCell(r.totalizer_m3),
-        sanitizeCsvCell(r.sampleCount),
-        sanitizeCsvCell(r.quality),
-      ];
+      const row = includeFlowColumns
+        ? [
+            sanitizeCsvCell(r.bucketAtIst),
+            sanitizeCsvCell(r.bucketAt),
+            sanitizeCsvCell(r.ohtId),
+            sanitizeCsvCell(r.level_pct),
+            sanitizeCsvCell(r.chlorine_mg_l),
+            sanitizeCsvCell(r.flow_m3h),
+            sanitizeCsvCell(r.totalizer_m3),
+            sanitizeCsvCell(r.sampleCount),
+            sanitizeCsvCell(r.quality),
+          ]
+        : [
+            sanitizeCsvCell(r.bucketAtIst),
+            sanitizeCsvCell(r.bucketAt),
+            sanitizeCsvCell(r.ohtId),
+            sanitizeCsvCell(r.level_pct),
+            sanitizeCsvCell(r.chlorine_mg_l),
+            sanitizeCsvCell(r.sampleCount),
+            sanitizeCsvCell(r.quality),
+          ];
       if (!writeStream.write(`${row.join(',')}\n`)) {
         await new Promise<void>((resolve) => writeStream.once('drain', resolve));
       }
@@ -294,7 +315,12 @@ class ExportWorker {
     await writePromise;
   }
 
-  private async generateXlsx(outPath: string, records: HistoryRecord[], meta: HistoryResponse): Promise<void> {
+  private async generateXlsx(
+    outPath: string,
+    records: HistoryRecord[],
+    meta: HistoryResponse,
+    includeFlowColumns: boolean
+  ): Promise<void> {
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'DBL Gandhisagar SCADA';
     workbook.created = new Date();
@@ -328,17 +354,27 @@ class ExportWorker {
 
     // Sheet 2: Data
     const dataSheet = workbook.addWorksheet('Historical Data');
-    dataSheet.columns = [
-      { header: 'Date & Time (IST)', key: 'dtIst', width: 22 },
-      { header: 'Date & Time (UTC)', key: 'dtUtc', width: 24 },
-      { header: 'OHT ID', key: 'ohtId', width: 14 },
-      { header: 'Water Level (%)', key: 'level', width: 18 },
-      { header: 'Residual Chlorine (mg/L)', key: 'chlorine', width: 26 },
-      { header: 'Flow Rate (m³/h)', key: 'flow', width: 18 },
-      { header: 'Cumulative Totalizer (m³)', key: 'totalizer', width: 26 },
-      { header: 'Samples', key: 'samples', width: 12 },
-      { header: 'Data Quality', key: 'quality', width: 14 },
-    ];
+    dataSheet.columns = includeFlowColumns
+      ? [
+          { header: 'Date & Time (IST)', key: 'dtIst', width: 22 },
+          { header: 'Date & Time (UTC)', key: 'dtUtc', width: 24 },
+          { header: 'OHT ID', key: 'ohtId', width: 14 },
+          { header: 'Water Level (%)', key: 'level', width: 18 },
+          { header: 'Residual Chlorine (mg/L)', key: 'chlorine', width: 26 },
+          { header: 'Flow Rate (m³/h)', key: 'flow', width: 18 },
+          { header: 'Cumulative Totalizer (m³)', key: 'totalizer', width: 26 },
+          { header: 'Samples', key: 'samples', width: 12 },
+          { header: 'Data Quality', key: 'quality', width: 14 },
+        ]
+      : [
+          { header: 'Date & Time (IST)', key: 'dtIst', width: 22 },
+          { header: 'Date & Time (UTC)', key: 'dtUtc', width: 24 },
+          { header: 'OHT ID', key: 'ohtId', width: 14 },
+          { header: 'Water Level (%)', key: 'level', width: 18 },
+          { header: 'Residual Chlorine (mg/L)', key: 'chlorine', width: 26 },
+          { header: 'Samples', key: 'samples', width: 12 },
+          { header: 'Data Quality', key: 'quality', width: 14 },
+        ];
 
     dataSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
     dataSheet.getRow(1).fill = {
@@ -349,20 +385,32 @@ class ExportWorker {
 
     // Freeze header row and enable auto-filter
     dataSheet.views = [{ state: 'frozen', xSplit: 0, ySplit: 1 }];
-    dataSheet.autoFilter = 'A1:I1';
+    dataSheet.autoFilter = includeFlowColumns ? 'A1:I1' : 'A1:G1';
 
     for (const r of records) {
-      dataSheet.addRow({
-        dtIst: sanitizeSpreadsheetText(r.bucketAtIst),
-        dtUtc: sanitizeSpreadsheetText(r.bucketAt),
-        ohtId: sanitizeSpreadsheetText(r.ohtId),
-        level: r.level_pct !== null ? Number(r.level_pct.toFixed(1)) : '—',
-        chlorine: r.chlorine_mg_l !== null ? Number(r.chlorine_mg_l.toFixed(3)) : '—',
-        flow: r.flow_m3h !== null ? Number(r.flow_m3h.toFixed(1)) : '—',
-        totalizer: r.totalizer_m3 !== null ? Number(r.totalizer_m3.toFixed(1)) : '—',
-        samples: r.sampleCount,
-        quality: sanitizeSpreadsheetText(r.quality),
-      });
+      dataSheet.addRow(
+        includeFlowColumns
+          ? {
+              dtIst: sanitizeSpreadsheetText(r.bucketAtIst),
+              dtUtc: sanitizeSpreadsheetText(r.bucketAt),
+              ohtId: sanitizeSpreadsheetText(r.ohtId),
+              level: r.level_pct !== null ? Number(r.level_pct.toFixed(1)) : '—',
+              chlorine: r.chlorine_mg_l !== null ? Number(r.chlorine_mg_l.toFixed(3)) : '—',
+              flow: r.flow_m3h !== null ? Number(r.flow_m3h.toFixed(1)) : '—',
+              totalizer: r.totalizer_m3 !== null ? Number(r.totalizer_m3.toFixed(1)) : '—',
+              samples: r.sampleCount,
+              quality: sanitizeSpreadsheetText(r.quality),
+            }
+          : {
+              dtIst: sanitizeSpreadsheetText(r.bucketAtIst),
+              dtUtc: sanitizeSpreadsheetText(r.bucketAt),
+              ohtId: sanitizeSpreadsheetText(r.ohtId),
+              level: r.level_pct !== null ? Number(r.level_pct.toFixed(1)) : '—',
+              chlorine: r.chlorine_mg_l !== null ? Number(r.chlorine_mg_l.toFixed(3)) : '—',
+              samples: r.sampleCount,
+              quality: sanitizeSpreadsheetText(r.quality),
+            }
+      );
     }
 
     // Sheet 3: Definitions and Units
@@ -389,16 +437,18 @@ class ExportWorker {
       unit: 'mg/L (PPM)',
       details: '1x Potable Residual Chlorine Sensor on sampling line',
     });
-    defSheet.addRow({
-      tag: 'Flow Rate (flow_m3h)',
-      unit: 'm³/h',
-      details: '1x Electromagnetic Flow Meter (Instantaneous output)',
-    });
-    defSheet.addRow({
-      tag: 'Totalizer (totalizer_m3)',
-      unit: 'm³',
-      details: 'Same Electromagnetic Flow Meter (Integrated volume counter)',
-    });
+    if (includeFlowColumns) {
+      defSheet.addRow({
+        tag: 'Flow Rate (flow_m3h)',
+        unit: 'm³/h',
+        details: '1x Electromagnetic Flow Meter (Instantaneous output)',
+      });
+      defSheet.addRow({
+        tag: 'Totalizer (totalizer_m3)',
+        unit: 'm³',
+        details: 'Same Electromagnetic Flow Meter (Integrated volume counter)',
+      });
+    }
 
     await workbook.xlsx.writeFile(outPath);
   }

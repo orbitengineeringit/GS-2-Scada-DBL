@@ -26,6 +26,7 @@ export const OhtMetadataSchema = z.object({
   zone: z.string().default('Neemuch Sector'),
   capacityKl: z.number().positive().nullable().optional(),
   stagedHeightMeters: z.number().positive().nullable().optional(),
+  hasFlowMeter: z.boolean().default(true),
   active: z.boolean().default(true),
   displayOrder: z.number().int().min(1).max(12),
 });
@@ -40,6 +41,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Hanspur',
     capacityKl: 500,
     stagedHeightMeters: 4.5,
+    hasFlowMeter: true,
     active: true,
     displayOrder: 1,
   },
@@ -50,6 +52,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Khimla',
     capacityKl: 750,
     stagedHeightMeters: 20,
+    hasFlowMeter: true,
     active: true,
     displayOrder: 2,
   },
@@ -60,6 +63,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Besala',
     capacityKl: 1000,
     stagedHeightMeters: 22,
+    hasFlowMeter: false,
     active: true,
     displayOrder: 3,
   },
@@ -70,6 +74,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Rampura Sector',
     capacityKl: 450,
     stagedHeightMeters: 16,
+    hasFlowMeter: true,
     active: true,
     displayOrder: 4,
   },
@@ -80,6 +85,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Singoli Block',
     capacityKl: 600,
     stagedHeightMeters: 18,
+    hasFlowMeter: true,
     active: true,
     displayOrder: 5,
   },
@@ -90,6 +96,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Gandhisagar Headworks',
     capacityKl: 800,
     stagedHeightMeters: 24,
+    hasFlowMeter: true,
     active: true,
     displayOrder: 6,
   },
@@ -100,6 +107,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Jawad Rural',
     capacityKl: 350,
     stagedHeightMeters: 15,
+    hasFlowMeter: true,
     active: true,
     displayOrder: 7,
   },
@@ -110,6 +118,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Neemuch Central',
     capacityKl: 700,
     stagedHeightMeters: 20,
+    hasFlowMeter: true,
     active: true,
     displayOrder: 8,
   },
@@ -120,6 +129,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Jawad South',
     capacityKl: 500,
     stagedHeightMeters: 18,
+    hasFlowMeter: true,
     active: true,
     displayOrder: 9,
   },
@@ -130,6 +140,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Manasa Rural',
     capacityKl: 650,
     stagedHeightMeters: 19,
+    hasFlowMeter: true,
     active: true,
     displayOrder: 10,
   },
@@ -140,6 +151,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Neemuch South',
     capacityKl: 400,
     stagedHeightMeters: 16,
+    hasFlowMeter: true,
     active: true,
     displayOrder: 11,
   },
@@ -150,7 +162,28 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Manasa East',
     capacityKl: 550,
     stagedHeightMeters: 18,
+    hasFlowMeter: true,
     active: true,
     displayOrder: 12,
   },
 ] as const;
+
+const OHT_FLOW_METER_BY_ID = new Map<OhtId, boolean>(
+  CONFIGURED_OHTS.map((oht) => [oht.id, oht.hasFlowMeter])
+);
+
+/**
+ * Returns whether the given OHT asset has a physical flow meter / totalizer installed.
+ * OHT-03 (OHMBR-01 Besala) is LT + CL2 only (hasFlowMeter: false).
+ */
+export function ohtHasFlowMeter(
+  ohtOrId: OhtId | (Pick<OhtMetadata, 'id'> & { hasFlowMeter?: boolean })
+): boolean {
+  if (typeof ohtOrId === 'string') {
+    return OHT_FLOW_METER_BY_ID.get(ohtOrId) ?? true;
+  }
+  if (typeof ohtOrId.hasFlowMeter === 'boolean') {
+    return ohtOrId.hasFlowMeter;
+  }
+  return OHT_FLOW_METER_BY_ID.get(ohtOrId.id) ?? true;
+}

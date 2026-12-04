@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import {
+  ohtHasFlowMeter,
   type AlarmRule,
   type AlarmEvent,
   type AlarmSummary,
@@ -102,6 +103,7 @@ class AlarmEngine {
         value = metrics.chlorine_mg_l ?? null;
         unit = 'mg/L';
       } else if (rule.metric === 'flow_m3h') {
+        if (!ohtHasFlowMeter(ohtId)) continue;
         value = metrics.flow_m3h ?? null;
         unit = 'm³/h';
       }

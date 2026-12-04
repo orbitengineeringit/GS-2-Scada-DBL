@@ -3,7 +3,9 @@ import { Pool } from 'pg';
 import {
   CONFIGURED_OHTS,
   OhtIdSchema,
+  ohtHasFlowMeter,
   type HistoryResolution,
+  type OhtId,
   type OhtMetadata,
 } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
@@ -114,6 +116,20 @@ export interface PersistedSessionRecord {
   lastAccessedAt: number;
   expiresAt: number;
   csrfToken: string;
+}
+
+function sanitizeMinuteRecordForOht(record: MinuteRecord): MinuteRecord {
+  const parsedOht = OhtIdSchema.safeParse(record.oht_id);
+  if (parsedOht.success && !ohtHasFlowMeter(parsedOht.data)) {
+    return {
+      ...record,
+      flow_m3h_avg: null,
+      flow_m3h_min: null,
+      flow_m3h_max: null,
+      last_totalizer_m3: null,
+    };
+  }
+  return record;
 }
 
 function getResolutionStepSeconds(resolution?: HistoryResolution): number | null {
@@ -285,24 +301,29 @@ class ScadaDatabase {
 
   private seedOhts(): void {
     for (const oht of CONFIGURED_OHTS) {
-      this.ohts.set(oht.id, { ...oht });
+      this.ohts.set(oht.id, { ...oht, hasFlowMeter: ohtHasFlowMeter(oht.id) });
     }
   }
 
   getOhts(): OhtMetadata[] {
-    return Array.from(this.ohts.values()).sort((a, b) => a.displayOrder - b.displayOrder);
+    return Array.from(this.ohts.values())
+      .map((oht) => ({ ...oht, hasFlowMeter: ohtHasFlowMeter(oht.id) }))
+      .sort((a, b) => a.displayOrder - b.displayOrder);
   }
 
   getOhtById(id: string): OhtMetadata | null {
-    return this.ohts.get(id) ?? null;
+    const oht = this.ohts.get(id);
+    if (!oht) return null;
+    return { ...oht, hasFlowMeter: ohtHasFlowMeter(oht.id) };
   }
 
   async saveMinuteRecord(record: MinuteRecord): Promise<void> {
-    const key = `${record.oht_id}:${record.bucket_at}`;
+    const sanitized = sanitizeMinuteRecordForOht(record);
+    const key = `${sanitized.oht_id}:${sanitized.bucket_at}`;
     const prev = this.minuteWriteQueues.get(key) ?? Promise.resolve();
     const writeOp = prev
       .catch(() => {})
-      .then(() => this.persistMinuteRecord(record));
+      .then(() => this.persistMinuteRecord(sanitized));
 
     const tracked = writeOp.catch(() => {});
     this.minuteWriteQueues.set(key, tracked);
@@ -321,7 +342,8 @@ class ScadaDatabase {
     }
   }
 
-  private async persistMinuteRecord(record: MinuteRecord): Promise<void> {
+  private async persistMinuteRecord(rawRecord: MinuteRecord): Promise<void> {
+    const record = sanitizeMinuteRecordForOht(rawRecord);
     try {
       // Upsert: replace if matching (oht_id, bucket_at)
       const existingIdx = this.minuteRecords.findIndex(
@@ -768,24 +790,26 @@ class ScadaDatabase {
         }
 
         const toNum = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
-        const mapped: MinuteRecord[] = rows.slice(0, safeLimit).map((r) => ({
-          oht_id: r.oht_id,
-          bucket_at: new Date(r.bucket_at).toISOString(),
-          level_pct_avg: toNum(r.level_pct_avg),
-          level_pct_min: toNum(r.level_pct_min),
-          level_pct_max: toNum(r.level_pct_max),
-          chlorine_mg_l_avg: toNum(r.chlorine_mg_l_avg),
-          chlorine_mg_l_min: toNum(r.chlorine_mg_l_min),
-          chlorine_mg_l_max: toNum(r.chlorine_mg_l_max),
-          flow_m3h_avg: toNum(r.flow_m3h_avg),
-          flow_m3h_min: toNum(r.flow_m3h_min),
-          flow_m3h_max: toNum(r.flow_m3h_max),
-          last_totalizer_m3: toNum(r.last_totalizer_m3),
-          temperature_c_avg: toNum(r.temperature_c_avg),
-          sample_count: Number(r.sample_count),
-          quality_coverage: r.quality_coverage,
-          created_at: new Date(r.created_at).toISOString(),
-        }));
+        const mapped: MinuteRecord[] = rows.slice(0, safeLimit).map((r) =>
+          sanitizeMinuteRecordForOht({
+            oht_id: r.oht_id,
+            bucket_at: new Date(r.bucket_at).toISOString(),
+            level_pct_avg: toNum(r.level_pct_avg),
+            level_pct_min: toNum(r.level_pct_min),
+            level_pct_max: toNum(r.level_pct_max),
+            chlorine_mg_l_avg: toNum(r.chlorine_mg_l_avg),
+            chlorine_mg_l_min: toNum(r.chlorine_mg_l_min),
+            chlorine_mg_l_max: toNum(r.chlorine_mg_l_max),
+            flow_m3h_avg: toNum(r.flow_m3h_avg),
+            flow_m3h_min: toNum(r.flow_m3h_min),
+            flow_m3h_max: toNum(r.flow_m3h_max),
+            last_totalizer_m3: toNum(r.last_totalizer_m3),
+            temperature_c_avg: toNum(r.temperature_c_avg),
+            sample_count: Number(r.sample_count),
+            quality_coverage: r.quality_coverage,
+            created_at: new Date(r.created_at).toISOString(),
+          })
+        );
 
         this.isHealthy = true;
         const hasMore = rows.length > safeLimit;
@@ -866,7 +890,7 @@ class ScadaDatabase {
       }
     }
 
-    const paged = resultRows.slice(startIndex, startIndex + safeLimit);
+    const paged = resultRows.slice(startIndex, startIndex + safeLimit).map(sanitizeMinuteRecordForOht);
     const hasMore = startIndex + safeLimit < resultRows.length;
     const lastRow = paged[paged.length - 1];
     const nextCursor = hasMore && lastRow ? `${lastRow.bucket_at}|${lastRow.oht_id}` : null;

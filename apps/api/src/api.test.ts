@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import ExcelJS from 'exceljs';
 import { buildServer } from './server.js';
 import { FastifyInstance } from 'fastify';
 import { MqttTelemetryPayloadSchema } from '@dbl-scada/contracts';
@@ -18,7 +20,7 @@ import {
   convertInvertedPctToLevelPct,
   getConfiguredRtuTopics,
 } from './ingest/mqttGateway.js';
-import { sanitizeCsvCell, sanitizeSpreadsheetText } from './exports/exportWorker.js';
+import { exportWorker, sanitizeCsvCell, sanitizeSpreadsheetText } from './exports/exportWorker.js';
 
 describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
   let server: FastifyInstance;
@@ -128,13 +130,34 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(ohts).toHaveLength(12);
     expect(ohts[0].id).toBe('OHT-01');
     expect(ohts[0].name).toBe('OHT N 25 Hanspur');
+    expect(ohts[0].hasFlowMeter).toBe(true);
     expect(ohts[1]).toMatchObject({
       id: 'OHT-02',
       name: 'OHT N03-01 Khimla',
       siteLabel: 'Khimla',
       zone: 'Khimla',
+      hasFlowMeter: true,
+    });
+    expect(ohts[2]).toMatchObject({
+      id: 'OHT-03',
+      name: 'OHMBR-01 Besala',
+      siteLabel: 'Besala',
+      zone: 'Besala',
+      hasFlowMeter: false,
     });
     expect(ohts[11].id).toBe('OHT-12');
+
+    const snapshotRes = await server.inject({
+      method: 'GET',
+      url: '/api/v1/ohts/OHT-03/snapshot',
+      headers: {
+        cookie: authCookie,
+      },
+    });
+    expect(snapshotRes.statusCode).toBe(200);
+    const snapshotBody = JSON.parse(snapshotRes.payload);
+    expect(snapshotBody.metadata.id).toBe('OHT-03');
+    expect(snapshotBody.metadata.hasFlowMeter).toBe(false);
   });
 
   it('A07: Ingests live telemetry and updates in-memory live store without DB blocking', async () => {
@@ -628,7 +651,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(hanspurNormalized.metrics.totalizer_m3).toBe(1917);
   });
 
-  it('RTU-OHT03: OHT-03 (OHMBR-01 Besala) handles dbl/oht/OHMBR-01, 0-5 ppm chlorine, omitted flow/totalizer, and partial err=1 faults', () => {
+  it('RTU-OHT03: OHT-03 (OHMBR-01 Besala) handles dbl/oht/OHMBR-01, 0-5 ppm chlorine, ignores spoofed flow/totalizer, persists nulls, and omits flow/totalizer export columns', async () => {
     expect(env.MQTT_OHT03_TOPIC).toBe('dbl/oht/OHMBR-01');
     expect(env.OHT03_LT_MODE).toBe('inverted_pct');
     expect(env.OHT03_TOTALIZER_MULTIPLIER).toBe(1);
@@ -718,19 +741,194 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(overRangeChlorine.metrics.chlorine_mg_l).toBeNull();
     expect(overRangeChlorine.quality.chlorine_mg_l).toBe('bad');
 
-    // 1x totalizer multiplier and inverted LT bounds (0 -> 100%, 100 -> 0%)
-    const totalizer1x = mqttGateway.normalizeTopicPayload(env.MQTT_OHT03_TOPIC, {
+    // Spoofed/malformed r_data flow_rate & totalizer on dbl/oht/OHMBR-01 are ignored
+    const spoofedRData = mqttGateway.normalizeTopicPayload(env.MQTT_OHT03_TOPIC, {
       params: {
         dir: 'up',
         id: '00601924123100055602',
         r_data: [
           { name: 'LT_level', value: '0', err: '0' },
+          { name: 'flow_rate', value: '42.5', err: '0' },
           { name: 'totalizer', value: '420', err: '0' },
+          { name: 'chlorine', value: '0.62', err: '0' },
         ],
       },
     });
-    expect(totalizer1x.metrics.level_pct).toBe(100);
-    expect(totalizer1x.metrics.totalizer_m3).toBe(420);
+    expect(spoofedRData.metrics.level_pct).toBe(100);
+    expect(spoofedRData.metrics.chlorine_mg_l).toBe(0.62);
+    expect(spoofedRData.metrics.flow_m3h).toBeNull();
+    expect(spoofedRData.metrics.totalizer_m3).toBeNull();
+    expect(spoofedRData.quality.flow_m3h).toBe('missing');
+    expect(spoofedRData.quality.totalizer_m3).toBe('missing');
+
+    // Spoofed flat JSON payload on dbl/oht/OHMBR-01 AND v1 topic also ignores flow_m3h & totalizer_m3
+    const oht03StandardTopic = `${env.MQTT_TOPIC_PREFIX}/OHT-03/telemetry`;
+    const spoofedFlatRtu = mqttGateway.normalizeTopicPayload(env.MQTT_OHT03_TOPIC, {
+      device_id: 'OHT-03',
+      metrics: {
+        level_pct: 72.5,
+        chlorine_mg_l: 0.48,
+        flow_m3h: 19.8,
+        totalizer_m3: 8888.4,
+      },
+      quality: {
+        level_pct: 'good',
+        chlorine_mg_l: 'good',
+        flow_m3h: 'good',
+        totalizer_m3: 'good',
+      },
+    });
+    expect(spoofedFlatRtu.metrics.flow_m3h).toBeNull();
+    expect(spoofedFlatRtu.metrics.totalizer_m3).toBeNull();
+    expect(spoofedFlatRtu.quality.flow_m3h).toBe('missing');
+    expect(spoofedFlatRtu.quality.totalizer_m3).toBe('missing');
+
+    const spoofedStandardPayload = {
+      schema_version: 1,
+      device_id: 'OHT-03',
+      boot_id: 'spoof-boot-oht03',
+      seq: 77,
+      ts: new Date().toISOString(),
+      metrics: {
+        level_pct: 68.0,
+        chlorine_mg_l: 0.55,
+        flow_m3h: 24.1,
+        totalizer_m3: 12345.6,
+      },
+      quality: {
+        level_pct: 'good',
+        chlorine_mg_l: 'good',
+        flow_m3h: 'good',
+        totalizer_m3: 'good',
+      },
+    };
+    mqttGateway.handleMessage(oht03StandardTopic, Buffer.from(JSON.stringify(spoofedStandardPayload), 'utf8'));
+    await mqttGateway.flushPendingWrites();
+
+    const stateAfterSpoof = liveTelemetryStore.getOhtState('OHT-03');
+    expect(stateAfterSpoof?.metrics.level_pct).toBe(68.0);
+    expect(stateAfterSpoof?.metrics.chlorine_mg_l).toBe(0.55);
+    expect(stateAfterSpoof?.metrics.flow_m3h).toBeNull();
+    expect(stateAfterSpoof?.metrics.totalizer_m3).toBeNull();
+    expect(stateAfterSpoof?.quality.flow_m3h).toBe('missing');
+    expect(stateAfterSpoof?.quality.totalizer_m3).toBe('missing');
+
+    // Direct DB persistence guard enforces null for OHT-03 flow/totalizer
+    const bucketTs = new Date().toISOString();
+    await scadaDb.saveMinuteRecord({
+      oht_id: 'OHT-03',
+      bucket_at: bucketTs,
+      level_pct_avg: 68.0,
+      level_pct_min: 68.0,
+      level_pct_max: 68.0,
+      chlorine_mg_l_avg: 0.55,
+      chlorine_mg_l_min: 0.55,
+      chlorine_mg_l_max: 0.55,
+      flow_m3h_avg: 99.9,
+      flow_m3h_min: 99.9,
+      flow_m3h_max: 99.9,
+      last_totalizer_m3: 99999.9,
+      sample_count: 1,
+      quality_coverage: 'good',
+      created_at: bucketTs,
+    });
+
+    const histOht03 = await scadaDb.queryHistory({
+      ohtIds: ['OHT-03'],
+      fromUtc: new Date(Date.now() - 3600 * 1000).toISOString(),
+      toUtc: new Date(Date.now() + 60 * 1000).toISOString(),
+      resolution: '5m',
+      limit: 20,
+    });
+    expect(histOht03.records.length).toBeGreaterThanOrEqual(1);
+    for (const rec of histOht03.records) {
+      expect(rec.oht_id).toBe('OHT-03');
+      expect(rec.flow_m3h_avg).toBeNull();
+      expect(rec.flow_m3h_min).toBeNull();
+      expect(rec.flow_m3h_max).toBeNull();
+      expect(rec.last_totalizer_m3).toBeNull();
+    }
+
+    // Export OHT-03 only -> CSV & XLSX omit Flow_m3h and Totalizer_m3 headers/columns/metadata
+    const waitForExport = async (jobId: string) => {
+      for (let i = 0; i < 40; i++) {
+        const j = exportWorker.getJob(jobId);
+        if (j && (j.status === 'COMPLETED' || j.status === 'FAILED')) return j;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      return exportWorker.getJob(jobId);
+    };
+
+    const csvJob = await exportWorker.createExportJob(
+      {
+        format: 'csv',
+        query: { preset: 'today', ohtIds: ['OHT-03'], resolution: '5m' },
+      },
+      'qa_api_operator'
+    );
+    const doneCsv = await waitForExport(csvJob.id);
+    expect(doneCsv?.status).toBe('COMPLETED');
+    const csvPath = exportWorker.getFilePath(csvJob.id);
+    expect(csvPath).toBeTruthy();
+    const csvContent = fs.readFileSync(csvPath!, 'utf8');
+    const csvHeader = csvContent.split('\n')[0].trim();
+    expect(csvHeader).toBe('DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,SampleCount,Quality');
+    expect(csvHeader).not.toContain('Flow_m3h');
+    expect(csvHeader).not.toContain('Totalizer_m3');
+
+    const xlsxJob = await exportWorker.createExportJob(
+      {
+        format: 'xlsx',
+        query: { preset: 'today', ohtIds: ['OHT-03'], resolution: '5m' },
+      },
+      'qa_api_operator'
+    );
+    const doneXlsx = await waitForExport(xlsxJob.id);
+    expect(doneXlsx?.status).toBe('COMPLETED');
+    const xlsxPath = exportWorker.getFilePath(xlsxJob.id);
+    expect(xlsxPath).toBeTruthy();
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.readFile(xlsxPath!);
+    const dataSheet = wb.getWorksheet('Historical Data');
+    expect(dataSheet).toBeDefined();
+    const dataHeaders = (dataSheet!.getRow(1).values as unknown[]).filter(Boolean);
+    expect(dataHeaders).toEqual([
+      'Date & Time (IST)',
+      'Date & Time (UTC)',
+      'OHT ID',
+      'Water Level (%)',
+      'Residual Chlorine (mg/L)',
+      'Samples',
+      'Data Quality',
+    ]);
+    const defSheet = wb.getWorksheet('Definitions & Units');
+    expect(defSheet).toBeDefined();
+    const defTags: unknown[] = [];
+    defSheet!.eachRow((row, rowNumber) => {
+      if (rowNumber > 1) defTags.push(row.getCell(1).value);
+    });
+    expect(defTags).toEqual([
+      'Water Level (level_pct)',
+      'Residual Chlorine (chlorine_mg_l)',
+    ]);
+
+    // Multi-OHT export including OHT-01 and OHT-03 keeps Flow & Totalizer columns
+    const multiCsvJob = await exportWorker.createExportJob(
+      {
+        format: 'csv',
+        query: { preset: 'today', ohtIds: ['OHT-01', 'OHT-03'], resolution: '5m' },
+      },
+      'qa_api_operator'
+    );
+    const doneMultiCsv = await waitForExport(multiCsvJob.id);
+    expect(doneMultiCsv?.status).toBe('COMPLETED');
+    const multiCsvHeader = fs
+      .readFileSync(exportWorker.getFilePath(multiCsvJob.id)!, 'utf8')
+      .split('\n')[0]
+      .trim();
+    expect(multiCsvHeader).toBe(
+      'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount,Quality'
+    );
   });
 
   it('RTU-02: Freshness watchdog defaults to 180s/600s, keeps 60s cadence LIVE, and preserves cached metrics on STALE and OFFLINE', () => {

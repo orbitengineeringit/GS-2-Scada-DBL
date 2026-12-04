@@ -5,6 +5,7 @@ import {
   OhtIdSchema,
   isSafePlainObject,
   isValidTelemetryTimestamp,
+  ohtHasFlowMeter,
   safeJsonParse,
   type OhtId,
   type SensorQuality,
@@ -317,7 +318,31 @@ class MqttGateway {
     const hasRData =
       isSafePlainObject(rawObj.params) && Array.isArray(rawObj.params.r_data);
 
-    if (!topicTarget.isRtuTopic && !hasRData) return rawObj;
+    const defaultDeviceId: OhtId = topicTarget.expectedOhtId ?? 'OHT-01';
+    const explicitDeviceId =
+      typeof rawObj.device_id === 'string' ? rawObj.device_id : defaultDeviceId;
+    const parsedExplicitId = OhtIdSchema.safeParse(explicitDeviceId);
+    const effectiveOhtId = parsedExplicitId.success ? parsedExplicitId.data : defaultDeviceId;
+    const supportsFlowMeter = ohtHasFlowMeter(effectiveOhtId);
+
+    if (!topicTarget.isRtuTopic && !hasRData) {
+      if (!supportsFlowMeter && isSafePlainObject(rawObj.metrics)) {
+        return {
+          ...rawObj,
+          metrics: {
+            ...rawObj.metrics,
+            flow_m3h: null,
+            totalizer_m3: null,
+          },
+          quality: {
+            ...(isSafePlainObject(rawObj.quality) ? rawObj.quality : {}),
+            flow_m3h: 'missing',
+            totalizer_m3: 'missing',
+          },
+        };
+      }
+      return rawObj;
+    }
 
     const toNum = (v: unknown): number | null | undefined => {
       if (v === null || v === undefined || typeof v === 'boolean' || typeof v === 'object') {
@@ -328,7 +353,6 @@ class MqttGateway {
       return Number.isFinite(n) ? n : undefined;
     };
 
-    const defaultDeviceId: OhtId = topicTarget.expectedOhtId ?? 'OHT-01';
     const calibration = getOhtCalibration(defaultDeviceId);
     const trackerLookupKey = `${topicTarget.isDemo ? 'demo' : 'live'}:${defaultDeviceId}`;
     const prevSeq =
@@ -387,6 +411,7 @@ class MqttGateway {
             quality.level_pct = q;
           }
         } else if (key === 'flow_rate' || key === 'flow' || key === 'flow_m3h') {
+          if (!supportsFlowMeter) continue;
           if (val !== null && (val < 0 || val > 100000)) {
             metrics.flow_m3h = null;
             quality.flow_m3h = 'bad';
@@ -395,6 +420,7 @@ class MqttGateway {
             quality.flow_m3h = q;
           }
         } else if (key === 'totalizer' || key === 'totalizer_m3') {
+          if (!supportsFlowMeter) continue;
           if (val === null) {
             metrics.totalizer_m3 = null;
             quality.totalizer_m3 = q;
@@ -425,8 +451,12 @@ class MqttGateway {
         }
       }
 
-      const explicitDeviceId =
-        typeof rawObj.device_id === 'string' ? rawObj.device_id : defaultDeviceId;
+      if (!supportsFlowMeter) {
+        metrics.flow_m3h = null;
+        metrics.totalizer_m3 = null;
+        quality.flow_m3h = 'missing';
+        quality.totalizer_m3 = 'missing';
+      }
 
       return {
         schema_version: 1,
@@ -459,16 +489,19 @@ class MqttGateway {
       normalizedLevelPct = parseFloat(rawLevelFallback.toFixed(2));
     }
 
-    const rawTotalizerExplicit = toNum(m.totalizer_m3);
-    const rawTotalizerUnscaled = toNum(m.totalizer ?? m.total_flow ?? m.tot);
-    const normalizedTotalizer =
-      rawTotalizerExplicit !== undefined
-        ? rawTotalizerExplicit
-        : rawTotalizerUnscaled !== undefined && rawTotalizerUnscaled !== null
-        ? calibration.totalizerMultiplier === 1
-          ? rawTotalizerUnscaled
-          : parseFloat((rawTotalizerUnscaled * calibration.totalizerMultiplier).toFixed(2))
-        : rawTotalizerUnscaled;
+    const rawTotalizerExplicit = supportsFlowMeter ? toNum(m.totalizer_m3) : null;
+    const rawTotalizerUnscaled = supportsFlowMeter
+      ? toNum(m.totalizer ?? m.total_flow ?? m.tot)
+      : null;
+    const normalizedTotalizer = !supportsFlowMeter
+      ? null
+      : rawTotalizerExplicit !== undefined
+      ? rawTotalizerExplicit
+      : rawTotalizerUnscaled !== undefined && rawTotalizerUnscaled !== null
+      ? calibration.totalizerMultiplier === 1
+        ? rawTotalizerUnscaled
+        : parseFloat((rawTotalizerUnscaled * calibration.totalizerMultiplier).toFixed(2))
+      : rawTotalizerUnscaled;
 
     const resolvedTs =
       rawObj.ts !== undefined
@@ -477,16 +510,19 @@ class MqttGateway {
           : rawObj.ts
         : new Date().toISOString();
 
-    const resolvedQuality = levelOutOfRange
-      ? {
-          ...(isSafePlainObject(rawObj.quality) ? rawObj.quality : {}),
-          level_pct: 'bad',
-        }
-      : rawObj.quality;
+    const baseQuality = isSafePlainObject(rawObj.quality) ? rawObj.quality : undefined;
+    const resolvedQuality =
+      levelOutOfRange || !supportsFlowMeter
+        ? {
+            ...(baseQuality ?? {}),
+            ...(levelOutOfRange ? { level_pct: 'bad' } : {}),
+            ...(!supportsFlowMeter ? { flow_m3h: 'missing', totalizer_m3: 'missing' } : {}),
+          }
+        : rawObj.quality;
 
     return {
       schema_version: rawObj.schema_version !== undefined ? rawObj.schema_version : 1,
-      device_id: typeof rawObj.device_id === 'string' ? rawObj.device_id : defaultDeviceId,
+      device_id: explicitDeviceId,
       boot_id:
         typeof rawObj.boot_id === 'string' && rawObj.boot_id.trim().length > 0
           ? rawObj.boot_id.slice(0, 128)
@@ -496,7 +532,7 @@ class MqttGateway {
       metrics: {
         level_pct: normalizedLevelPct,
         chlorine_mg_l: toNum(m.chlorine_mg_l ?? m.chlorine ?? m.cl2 ?? m.cl),
-        flow_m3h: toNum(m.flow_m3h ?? m.flow ?? m.flow_rate),
+        flow_m3h: supportsFlowMeter ? toNum(m.flow_m3h ?? m.flow ?? m.flow_rate) : null,
         totalizer_m3: normalizedTotalizer,
         temperature_c: toNum(m.temperature_c ?? m.temperature ?? m.temp),
       },
@@ -580,11 +616,27 @@ class MqttGateway {
         lastSampledAt: data.ts,
       });
 
+      const supportsFlowMeter = ohtHasFlowMeter(data.device_id);
+      const effectiveMetrics = supportsFlowMeter
+        ? data.metrics
+        : {
+            ...data.metrics,
+            flow_m3h: null,
+            totalizer_m3: null,
+          };
+      const effectiveQuality = supportsFlowMeter
+        ? data.quality
+        : {
+            ...data.quality,
+            flow_m3h: 'missing' as SensorQuality,
+            totalizer_m3: 'missing' as SensorQuality,
+          };
+
       // 7. Update in-memory live state IMMEDIATELY (no DB wait)
       const updatedState = liveTelemetryStore.updateTelemetry(
         data.device_id,
-        data.metrics,
-        data.quality,
+        effectiveMetrics,
+        effectiveQuality,
         data.ts,
         receivedAt,
         data.seq,
@@ -593,7 +645,7 @@ class MqttGateway {
       );
 
       // 8. Evaluate alarm rules
-      const newAlarms = alarmEngine.evaluateMetrics(data.device_id, data.metrics);
+      const newAlarms = alarmEngine.evaluateMetrics(data.device_id, effectiveMetrics);
       for (const alarm of newAlarms) {
         wsManager.broadcastAlarm(alarm);
       }
@@ -604,7 +656,7 @@ class MqttGateway {
 
       // 10. Buffer aggregate for 5-minute historical bucket (skip demo writes in production)
       if (!isDemo || env.NODE_ENV !== 'production') {
-        this.bufferMinuteSample(data.device_id, data.metrics, data.quality, data.ts);
+        this.bufferMinuteSample(data.device_id, effectiveMetrics, effectiveQuality, data.ts);
       }
     } catch (err) {
       console.error(`[MQTT] Failed to process message on ${topic}:`, (err as Error).message);
@@ -662,13 +714,17 @@ class MqttGateway {
       this.minuteBatches.set(key, batch);
     }
 
+    const supportsFlowMeter = ohtHasFlowMeter(ohtId);
+
     batch.sampleCount += 1;
-    const coreQualities = [
-      _quality.level_pct,
-      _quality.chlorine_mg_l,
-      _quality.flow_m3h,
-      _quality.totalizer_m3,
-    ];
+    const coreQualities = supportsFlowMeter
+      ? [
+          _quality.level_pct,
+          _quality.chlorine_mg_l,
+          _quality.flow_m3h,
+          _quality.totalizer_m3,
+        ]
+      : [_quality.level_pct, _quality.chlorine_mg_l];
     if (coreQualities.some((q) => q === 'bad')) {
       batch.hasBadMetric = true;
     }
@@ -681,7 +737,7 @@ class MqttGateway {
       batch.chlorine = updateAccumulator(batch.chlorine, metrics.chlorine_mg_l);
       batch.hasValidMetric = true;
     }
-    if (typeof metrics.flow_m3h === 'number' && Number.isFinite(metrics.flow_m3h)) {
+    if (supportsFlowMeter && typeof metrics.flow_m3h === 'number' && Number.isFinite(metrics.flow_m3h)) {
       batch.flow = updateAccumulator(batch.flow, metrics.flow_m3h);
       batch.hasValidMetric = true;
     }
@@ -689,7 +745,7 @@ class MqttGateway {
       batch.temperature = updateAccumulator(batch.temperature, metrics.temperature_c);
       batch.hasValidMetric = true;
     }
-    if (typeof metrics.totalizer_m3 === 'number' && Number.isFinite(metrics.totalizer_m3)) {
+    if (supportsFlowMeter && typeof metrics.totalizer_m3 === 'number' && Number.isFinite(metrics.totalizer_m3)) {
       batch.lastTotalizer = metrics.totalizer_m3;
       batch.hasValidMetric = true;
     }
@@ -698,7 +754,10 @@ class MqttGateway {
     const chlorineAvg = batch.chlorine
       ? parseFloat((batch.chlorine.sum / batch.chlorine.count).toFixed(3))
       : null;
-    const flowAvg = batch.flow ? parseFloat((batch.flow.sum / batch.flow.count).toFixed(1)) : null;
+    const flowAvg =
+      supportsFlowMeter && batch.flow
+        ? parseFloat((batch.flow.sum / batch.flow.count).toFixed(1))
+        : null;
     const tempAvg = batch.temperature
       ? parseFloat((batch.temperature.sum / batch.temperature.count).toFixed(2))
       : null;
@@ -721,9 +780,9 @@ class MqttGateway {
       chlorine_mg_l_min: batch.chlorine ? batch.chlorine.min : null,
       chlorine_mg_l_max: batch.chlorine ? batch.chlorine.max : null,
       flow_m3h_avg: flowAvg,
-      flow_m3h_min: batch.flow ? batch.flow.min : null,
-      flow_m3h_max: batch.flow ? batch.flow.max : null,
-      last_totalizer_m3: batch.lastTotalizer,
+      flow_m3h_min: supportsFlowMeter && batch.flow ? batch.flow.min : null,
+      flow_m3h_max: supportsFlowMeter && batch.flow ? batch.flow.max : null,
+      last_totalizer_m3: supportsFlowMeter ? batch.lastTotalizer : null,
       temperature_c_avg: tempAvg,
       sample_count: batch.sampleCount,
       quality_coverage: qualityCoverage,
