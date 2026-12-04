@@ -862,13 +862,18 @@ describe('SCADA UI Engineering Verification', () => {
     );
     expect(processSrc).toContain('(To Distribution)');
     expect(processSrc).not.toContain('To City');
-    expect(processSrc).toContain('/assets/mimic_base_empty_tank.png?v=20261204');
+    expect(processSrc).toContain('/assets/mimic_base_empty_tank.png?v=20261204b');
     expect(processSrc).toContain('/assets/mimic_tank_ladder_fg.png?v=20261204');
     expect(processSrc).toContain('inlet-pipe-flow-active');
     expect(processSrc).toContain('outlet-pipe-flow-active');
+    expect(processSrc).toContain('lt01-leader-line');
+    expect(processSrc).toContain('lt01-desktop-card');
     // TT-01 positioned cleanly below FT-01 on the inlet (left) side
     expect(processSrc).toContain('style={{ left: 161, top: 68, width: 170, height: 82 }}');
     expect(processSrc).toContain('style={{ left: 161, top: 156, width: 170, height: 84 }}');
+    // LT-01 positioned cleanly in open whitespace right of the sight tube without overlapping roof/ladder
+    expect(processSrc).toContain('style={{ left: 948, top: 88, minWidth: 206, maxWidth: 236 }}');
+    expect(processSrc).not.toContain('left: 789, top: 12, width: 164');
 
     const detailSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTDetailPage.tsx'), 'utf8');
     expect(detailSrc).toContain('5-minute rollup');

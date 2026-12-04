@@ -691,7 +691,7 @@ export const OHTDetailPage: React.FC = () => {
                     navigate(`/oht/${meta.id}${activeTab !== 'process' ? `?tab=${activeTab}` : ''}`)
                   }
                   aria-current={isActive ? 'page' : undefined}
-                  className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-[13px] font-bold rounded-lg sm:rounded-xl transition-all shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  className={`min-h-[44px] min-w-[44px] max-w-full inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-[13px] font-bold rounded-lg sm:rounded-xl transition-all shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                     isActive
                       ? 'bg-[#0084ff] text-white shadow-xs font-black ring-2 ring-blue-500/25'
                       : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-[#0084ff] dark:hover:text-white border border-slate-200/90 dark:border-slate-700 hover:border-blue-400 dark:hover:border-slate-500 shadow-2xs'
@@ -701,7 +701,7 @@ export const OHTDetailPage: React.FC = () => {
                     className={`w-2 h-2 rounded-full shrink-0 ${statusDotClass}`}
                     aria-hidden="true"
                   />
-                  <span>{label}</span>
+                  <span className="truncate">{label}</span>
                   {label !== meta.id && (
                     <span
                       className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${

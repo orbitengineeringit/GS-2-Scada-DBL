@@ -603,19 +603,19 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             </span>
           </div>
 
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <div className="text-2xl font-extrabold font-sans tabular-nums text-[#0084ff] dark:text-sky-400 whitespace-nowrap">
                 {validLevel ? clampedLevel.toFixed(2) : '--'}{' '}
                 <span className="text-sm font-bold">%</span>
               </div>
               {levelConditionBadge && (
-                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${levelConditionBadge.className}`}>
+                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${levelConditionBadge.className}`}>
                   {levelConditionBadge.label}
                 </span>
               )}
             </div>
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
               Capacity: {metadata.capacityKl || 500} KL
             </span>
           </div>
@@ -813,7 +813,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           >
             {/* Background 3D Render with clean empty tank bowl (no baked-in static water) */}
             <img
-              src="/assets/mimic_base_empty_tank.png?v=20261204"
+              src="/assets/mimic_base_empty_tank.png?v=20261204b"
               alt="DBL Gandhisagar Process Mimic & Instrumentation"
               className="absolute inset-0 w-[1380px] h-[378px] object-cover pointer-events-none rounded-2xl"
             />
@@ -1225,37 +1225,49 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
         </div>
 
         {/* ============================================================ */}
-        {/* INSTRUMENT CARD 3: Level Transmitter (LT-01)                 */}
+        {/* INSTRUMENT CARD 3: Level Transmitter (LT-01) — Right Side    */}
         {/* ============================================================ */}
         <div
           className="absolute pointer-events-auto z-20"
-          style={{ left: 789, top: 12, width: 164, height: 70 }}
+          style={{ left: 948, top: 88, minWidth: 206, maxWidth: 236 }}
+          data-testid="lt01-desktop-card"
         >
-          <div className="relative w-full h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-1.5 text-left flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-1.5">
-                <Droplets className="w-[18px] h-[18px] text-[#0084ff] shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">LT-01</div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Level Transmitter</div>
+          <div className="relative">
+            {/* Top triangular pointer notch connecting cleanly to dome leader line at x=998 */}
+            <div className="absolute -top-1.5 left-[46px] w-0 h-0 border-x-4 border-x-transparent border-b-[6px] border-b-white dark:border-b-slate-900 filter drop-shadow-[0_-1px_1px_rgba(0,0,0,0.06)] z-10" />
+            <div className="relative w-full min-h-[82px] bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-2 text-left flex flex-col justify-between gap-1 overflow-hidden">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Droplets className="w-[18px] h-[18px] text-[#0084ff] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">LT-01</div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Level Transmitter</div>
+                  </div>
                 </div>
+                {ltPill.label !== 'Good' && ltPill.label !== 'Demo' ? (
+                  <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none shrink-0 whitespace-nowrap ${ltPill.className}`}>
+                    {ltPill.label}
+                  </span>
+                ) : levelConditionBadge ? (
+                  <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold leading-none border shrink-0 whitespace-nowrap ${levelConditionBadge.className}`}>
+                    {levelConditionBadge.label}
+                  </span>
+                ) : null}
               </div>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <div className="text-[20px] font-bold font-sans text-[#0084ff] tracking-tight leading-none whitespace-nowrap">
+              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                <div className="text-[20px] font-bold font-sans text-[#0084ff] tracking-tight leading-none whitespace-nowrap tabular-nums">
                   {validLevel ? clampedLevel.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff]">%</span>
                 </div>
-                {levelConditionBadge && (
-                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold leading-none border ${levelConditionBadge.className}`}>
+                {ltPill.label !== 'Good' && ltPill.label !== 'Demo' && levelConditionBadge && (
+                  <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold leading-none border shrink-0 whitespace-nowrap ${levelConditionBadge.className}`}>
                     {levelConditionBadge.label}
                   </span>
                 )}
               </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">
+                Capacity: {metadata.capacityKl || 500} KL
+              </div>
             </div>
-            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">
-              Capacity: {metadata.capacityKl || 500} KL
-            </div>
-            {/* Left triangular pointer notch connecting to blue leader line */}
-            <div className="absolute -left-1.5 top-[16px] w-0 h-0 border-y-4 border-y-transparent border-r-[6px] border-r-white dark:border-r-slate-900 filter drop-shadow-[-1px_0_1px_rgba(0,0,0,0.06)]" />
           </div>
         </div>
 
@@ -1331,6 +1343,17 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               }
             }
           `}</style>
+
+          {/* LT-01 TOP DOME SENSOR LEADER LINE (connects dome pipe end x=776, y=11.5 cleanly to LT-01 top at x=998, y=88) */}
+          <path
+            d="M 776 11.5 L 990 11.5 Q 998 11.5 998 19.5 L 998 88"
+            stroke="#2d95fb"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+            data-testid="lt01-leader-line"
+          />
 
           {/* INLET PIPE STREAM (Active when LIVE/DEMO, flow_m3h > 0.1, totalizer valid/advancing) */}
           {isInletFlowing ? (

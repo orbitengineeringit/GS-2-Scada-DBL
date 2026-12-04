@@ -345,9 +345,9 @@ export const AlarmsPage: React.FC = () => {
       {/* Page Title & Top Actions Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-scada-border-light dark:border-scada-border-dark">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-black text-scada-navy dark:text-white tracking-tight flex items-center gap-2">
+          <h1 className="text-xl sm:text-2xl font-black text-scada-navy dark:text-white tracking-tight leading-tight flex items-center gap-2">
             <Bell className="w-6 h-6 text-scada-primary shrink-0" />
-            <span className="truncate">Alarm History &amp; Live System Alerts</span>
+            <span>Alarm History &amp; Live System Alerts</span>
           </h1>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
             Real-time monitoring of process excursions, threshold violations, and device health (IST)
@@ -518,14 +518,14 @@ export const AlarmsPage: React.FC = () => {
                 value={alarmSearch}
                 onChange={(e) => setAlarmSearch(e.target.value)}
                 placeholder="Search alarm message or OHT..."
-                className="w-full min-h-[44px] pl-8 pr-8 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                className="w-full min-h-[44px] pl-8 pr-11 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
               {alarmSearch && (
                 <button
                   type="button"
                   onClick={() => setAlarmSearch('')}
                   aria-label="Clear alarm search"
-                  className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
