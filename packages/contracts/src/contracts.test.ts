@@ -34,6 +34,12 @@ describe('Contracts & Schema Acceptance Verification', () => {
       siteLabel: 'Khimla',
       zone: 'Khimla',
     });
+    expect(CONFIGURED_OHTS[2]).toMatchObject({
+      id: 'OHT-03',
+      name: 'OHMBR-01 Besala',
+      siteLabel: 'Besala',
+      zone: 'Besala',
+    });
 
     // Confirm OhtIdSchema accepts valid IDs and rejects invalid
     expect(OhtIdSchema.safeParse('OHT-01').success).toBe(true);

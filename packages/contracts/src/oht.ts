@@ -55,9 +55,9 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
   },
   {
     id: 'OHT-03',
-    name: 'OHT-03',
-    siteLabel: 'Manasa Main Reservoir (Zone 1)',
-    zone: 'Manasa Sub-Division',
+    name: 'OHMBR-01 Besala',
+    siteLabel: 'Besala',
+    zone: 'Besala',
     capacityKl: 1000,
     stagedHeightMeters: 22,
     active: true,
