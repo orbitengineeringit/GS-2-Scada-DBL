@@ -1,6 +1,11 @@
 import fs from 'fs';
 import { Pool } from 'pg';
-import { CONFIGURED_OHTS, OhtIdSchema, type OhtMetadata } from '@dbl-scada/contracts';
+import {
+  CONFIGURED_OHTS,
+  OhtIdSchema,
+  type HistoryResolution,
+  type OhtMetadata,
+} from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
 
 const TIME_OF_DAY_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -98,6 +103,130 @@ export interface HourRecord {
   created_at: string;
 }
 
+export interface PersistedSessionRecord {
+  sessionHash: string;
+  username: string;
+  role: string;
+  displayName: string;
+  ipAddress: string;
+  userAgentHash: string;
+  createdAt: number;
+  lastAccessedAt: number;
+  expiresAt: number;
+  csrfToken: string;
+}
+
+function getResolutionStepSeconds(resolution?: HistoryResolution): number | null {
+  if (resolution === '15m') return 15 * 60;
+  if (resolution === '1h') return 60 * 60;
+  return null;
+}
+
+function weightedMetricAvg(
+  entries: Array<{ value: number | null | undefined; weight: number }>,
+  decimals: number
+): number | null {
+  let sum = 0;
+  let totalWeight = 0;
+  for (const item of entries) {
+    if (typeof item.value === 'number' && Number.isFinite(item.value)) {
+      const w = item.weight > 0 ? item.weight : 1;
+      sum += item.value * w;
+      totalWeight += w;
+    }
+  }
+  if (totalWeight <= 0) return null;
+  return parseFloat((sum / totalWeight).toFixed(decimals));
+}
+
+function minMetricVal(values: Array<number | null | undefined>): number | null {
+  const nums = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  return nums.length > 0 ? Math.min(...nums) : null;
+}
+
+function maxMetricVal(values: Array<number | null | undefined>): number | null {
+  const nums = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  return nums.length > 0 ? Math.max(...nums) : null;
+}
+
+function mergeQualityCoverage(qualities: string[]): string {
+  const normalized = qualities.map((q) => (q || 'missing').toLowerCase());
+  const hasGood = normalized.includes('good');
+  const hasBad = normalized.includes('bad');
+  const hasUncertain = normalized.includes('uncertain') || normalized.includes('partial');
+  if (hasGood && (hasBad || hasUncertain)) return 'uncertain';
+  if (hasGood) return 'good';
+  if (hasUncertain) return 'uncertain';
+  if (hasBad) return 'bad';
+  return 'missing';
+}
+
+function aggregateMinuteRecordsByStep(records: MinuteRecord[], stepSeconds: number): MinuteRecord[] {
+  const stepMs = stepSeconds * 1000;
+  const groups = new Map<string, MinuteRecord[]>();
+
+  for (const r of records) {
+    const ms = Date.parse(r.bucket_at);
+    if (!Number.isFinite(ms)) continue;
+    const alignedIso = new Date(Math.floor(ms / stepMs) * stepMs).toISOString();
+    const key = `${r.oht_id}|${alignedIso}`;
+    const list = groups.get(key);
+    if (list) {
+      list.push(r);
+    } else {
+      groups.set(key, [r]);
+    }
+  }
+
+  const aggregated: MinuteRecord[] = [];
+  for (const [key, items] of groups.entries()) {
+    const sepIdx = key.indexOf('|');
+    const ohtId = key.slice(0, sepIdx);
+    const bucketAt = key.slice(sepIdx + 1);
+    items.sort((a, b) => Date.parse(b.bucket_at) - Date.parse(a.bucket_at));
+
+    const latestTotalizer =
+      items.find((i) => typeof i.last_totalizer_m3 === 'number' && Number.isFinite(i.last_totalizer_m3))
+        ?.last_totalizer_m3 ?? null;
+
+    const totalSamples = items.reduce((acc, i) => acc + (Number.isFinite(i.sample_count) ? i.sample_count : 0), 0);
+    const latestCreatedAt = items[0]?.created_at ?? bucketAt;
+
+    aggregated.push({
+      oht_id: ohtId,
+      bucket_at: bucketAt,
+      level_pct_avg: weightedMetricAvg(
+        items.map((i) => ({ value: i.level_pct_avg, weight: i.sample_count })),
+        1
+      ),
+      level_pct_min: minMetricVal(items.map((i) => i.level_pct_min)),
+      level_pct_max: maxMetricVal(items.map((i) => i.level_pct_max)),
+      chlorine_mg_l_avg: weightedMetricAvg(
+        items.map((i) => ({ value: i.chlorine_mg_l_avg, weight: i.sample_count })),
+        3
+      ),
+      chlorine_mg_l_min: minMetricVal(items.map((i) => i.chlorine_mg_l_min)),
+      chlorine_mg_l_max: maxMetricVal(items.map((i) => i.chlorine_mg_l_max)),
+      flow_m3h_avg: weightedMetricAvg(
+        items.map((i) => ({ value: i.flow_m3h_avg, weight: i.sample_count })),
+        1
+      ),
+      flow_m3h_min: minMetricVal(items.map((i) => i.flow_m3h_min)),
+      flow_m3h_max: maxMetricVal(items.map((i) => i.flow_m3h_max)),
+      last_totalizer_m3: latestTotalizer,
+      temperature_c_avg: weightedMetricAvg(
+        items.map((i) => ({ value: i.temperature_c_avg, weight: i.sample_count })),
+        2
+      ),
+      sample_count: totalSamples,
+      quality_coverage: mergeQualityCoverage(items.map((i) => i.quality_coverage)),
+      created_at: latestCreatedAt,
+    });
+  }
+
+  return aggregated;
+}
+
 /**
  * Resilient SCADA Storage Engine
  * Manages minute and hour rollups, 12 OHT metadata, alarm history, and audit logs.
@@ -109,6 +238,7 @@ class ScadaDatabase {
   public isHealthy: boolean = true;
   private maxMinuteRecords = 50000;
   private pool: Pool | null = null;
+  private sessionTableReady: Promise<boolean> | null = null;
 
   constructor() {
     this.seedOhts();
@@ -231,12 +361,145 @@ class ScadaDatabase {
     }
   }
 
+  async ensureSessionTable(): Promise<boolean> {
+    if (!this.pool) return false;
+    if (!this.sessionTableReady) {
+      this.sessionTableReady = this.pool
+        .query(
+          `CREATE TABLE IF NOT EXISTS scada_sessions (
+            session_hash VARCHAR(64) PRIMARY KEY,
+            username VARCHAR(128) NOT NULL,
+            role VARCHAR(32) NOT NULL,
+            display_name VARCHAR(128) NOT NULL,
+            ip_address VARCHAR(64) NOT NULL,
+            user_agent_hash VARCHAR(64) NOT NULL,
+            created_at_ms BIGINT NOT NULL,
+            last_accessed_at_ms BIGINT NOT NULL,
+            expires_at_ms BIGINT NOT NULL,
+            csrf_token VARCHAR(128) NOT NULL
+          )`
+        )
+        .then(() => true)
+        .catch((err) => {
+          console.warn('[Supabase/Postgres] Session table unavailable, using in-memory sessions:', (err as Error).message);
+          return false;
+        });
+    }
+    return this.sessionTableReady;
+  }
+
+  async loadActiveSessions(nowMs = Date.now(), idleTimeoutMs = 2 * 60 * 60 * 1000): Promise<PersistedSessionRecord[]> {
+    if (!this.pool) return [];
+    try {
+      const ready = await this.ensureSessionTable();
+      if (!ready) return [];
+      const minLastAccess = nowMs - idleTimeoutMs;
+      await this.pool.query(
+        'DELETE FROM scada_sessions WHERE expires_at_ms <= $1 OR last_accessed_at_ms < $2',
+        [nowMs, minLastAccess]
+      );
+      const res = await this.pool.query(
+        `SELECT session_hash, username, role, display_name, ip_address, user_agent_hash,
+                created_at_ms, last_accessed_at_ms, expires_at_ms, csrf_token
+         FROM scada_sessions
+         WHERE expires_at_ms > $1 AND last_accessed_at_ms >= $2`,
+        [nowMs, minLastAccess]
+      );
+      return res.rows.map((r) => ({
+        sessionHash: String(r.session_hash),
+        username: String(r.username),
+        role: String(r.role),
+        displayName: String(r.display_name),
+        ipAddress: String(r.ip_address),
+        userAgentHash: String(r.user_agent_hash),
+        createdAt: Number(r.created_at_ms),
+        lastAccessedAt: Number(r.last_accessed_at_ms),
+        expiresAt: Number(r.expires_at_ms),
+        csrfToken: String(r.csrf_token),
+      }));
+    } catch (err) {
+      console.warn('[Supabase/Postgres] loadActiveSessions warning:', (err as Error).message);
+      return [];
+    }
+  }
+
+  async saveSession(rec: PersistedSessionRecord): Promise<void> {
+    if (!this.pool) return;
+    try {
+      const ready = await this.ensureSessionTable();
+      if (!ready) return;
+      await this.pool.query(
+        `INSERT INTO scada_sessions (
+          session_hash, username, role, display_name, ip_address, user_agent_hash,
+          created_at_ms, last_accessed_at_ms, expires_at_ms, csrf_token
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        ON CONFLICT (session_hash) DO UPDATE SET
+          last_accessed_at_ms = EXCLUDED.last_accessed_at_ms,
+          expires_at_ms = EXCLUDED.expires_at_ms`,
+        [
+          rec.sessionHash,
+          rec.username,
+          rec.role,
+          rec.displayName,
+          rec.ipAddress,
+          rec.userAgentHash,
+          rec.createdAt,
+          rec.lastAccessedAt,
+          rec.expiresAt,
+          rec.csrfToken,
+        ]
+      );
+    } catch (err) {
+      console.warn('[Supabase/Postgres] saveSession warning:', (err as Error).message);
+    }
+  }
+
+  async touchSession(sessionHash: string, lastAccessedAt: number): Promise<void> {
+    if (!this.pool) return;
+    try {
+      const ready = await this.ensureSessionTable();
+      if (!ready) return;
+      await this.pool.query(
+        'UPDATE scada_sessions SET last_accessed_at_ms = $2 WHERE session_hash = $1',
+        [sessionHash, lastAccessedAt]
+      );
+    } catch {
+      // Non-fatal touch failure
+    }
+  }
+
+  async deleteSession(sessionHash: string): Promise<void> {
+    if (!this.pool) return;
+    try {
+      const ready = await this.ensureSessionTable();
+      if (!ready) return;
+      await this.pool.query('DELETE FROM scada_sessions WHERE session_hash = $1', [sessionHash]);
+    } catch (err) {
+      console.warn('[Supabase/Postgres] deleteSession warning:', (err as Error).message);
+    }
+  }
+
+  async cleanupExpiredSessions(nowMs = Date.now(), idleTimeoutMs = 2 * 60 * 60 * 1000): Promise<void> {
+    if (!this.pool) return;
+    try {
+      const ready = await this.ensureSessionTable();
+      if (!ready) return;
+      await this.pool.query(
+        'DELETE FROM scada_sessions WHERE expires_at_ms <= $1 OR last_accessed_at_ms < $2',
+        [nowMs, nowMs - idleTimeoutMs]
+      );
+    } catch {
+      // Non-fatal cleanup failure
+    }
+  }
+
   async queryHistory(params: {
     ohtIds?: string[];
     fromUtc: string;
     toUtc: string;
     timeOfDayStart?: string; // HH:mm
     timeOfDayEnd?: string;   // HH:mm
+    resolution?: HistoryResolution;
     limit: number;
     cursor?: string;
   }): Promise<{ records: MinuteRecord[]; nextCursor: string | null; total: number }> {
@@ -272,6 +535,7 @@ class ScadaDatabase {
       : 100;
 
     const parsedCursor = params.cursor ? parseHistoryCursor(params.cursor) : null;
+    const stepSeconds = getResolutionStepSeconds(params.resolution);
 
     if (this.pool) {
       try {
@@ -285,54 +549,155 @@ class ScadaDatabase {
           idx++;
         }
 
-        if (params.timeOfDayStart) {
-          conditions.push(`TO_CHAR(bucket_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') >= $${idx}`);
-          values.push(params.timeOfDayStart);
-          idx++;
-        }
+        if (params.timeOfDayStart && params.timeOfDayEnd && params.timeOfDayStart > params.timeOfDayEnd) {
+          conditions.push(
+            `(TO_CHAR(bucket_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') >= $${idx} OR TO_CHAR(bucket_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') <= $${idx + 1})`
+          );
+          values.push(params.timeOfDayStart, params.timeOfDayEnd);
+          idx += 2;
+        } else {
+          if (params.timeOfDayStart) {
+            conditions.push(`TO_CHAR(bucket_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') >= $${idx}`);
+            values.push(params.timeOfDayStart);
+            idx++;
+          }
 
-        if (params.timeOfDayEnd) {
-          conditions.push(`TO_CHAR(bucket_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') <= $${idx}`);
-          values.push(params.timeOfDayEnd);
-          idx++;
-        }
-
-        const whereSql = conditions.join(' AND ');
-        const countRes = await this.pool.query(
-          `SELECT COUNT(*)::int AS cnt FROM telemetry_minute WHERE ${whereSql}`,
-          values
-        );
-        const total: number = countRes.rows[0]?.cnt ?? 0;
-
-        let cursorClause = '';
-        const dataValues = [...values];
-        if (parsedCursor) {
-          if (parsedCursor.ohtId) {
-            cursorClause = ` AND (bucket_at < $${idx} OR (bucket_at = $${idx} AND oht_id > $${idx + 1}))`;
-            dataValues.push(parsedCursor.bucketIso, parsedCursor.ohtId);
-            idx += 2;
-          } else {
-            cursorClause = ` AND bucket_at < $${idx}`;
-            dataValues.push(parsedCursor.bucketIso);
-            idx += 1;
+          if (params.timeOfDayEnd) {
+            conditions.push(`TO_CHAR(bucket_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') <= $${idx}`);
+            values.push(params.timeOfDayEnd);
+            idx++;
           }
         }
 
-        dataValues.push(safeLimit + 1);
-        const rowsRes = await this.pool.query(
-          `SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
-                  chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
-                  flow_m3h_avg, flow_m3h_min, flow_m3h_max,
-                  last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at
-           FROM telemetry_minute
-           WHERE ${whereSql}${cursorClause}
-           ORDER BY bucket_at DESC, oht_id ASC
-           LIMIT $${idx}`,
-          dataValues
-        );
+        const whereSql = conditions.join(' AND ');
+        let total = 0;
+        let rows: any[] = [];
+
+        if (stepSeconds !== null) {
+          const stepIdx = idx;
+          const baseValues = [...values, stepSeconds];
+          idx += 1;
+
+          const groupedCte = `
+            WITH base AS (
+              SELECT oht_id,
+                     to_timestamp(floor(extract(epoch from bucket_at) / $${stepIdx}) * $${stepIdx}) AS agg_bucket_at,
+                     bucket_at,
+                     level_pct_avg, level_pct_min, level_pct_max,
+                     chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
+                     flow_m3h_avg, flow_m3h_min, flow_m3h_max,
+                     last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at
+              FROM telemetry_minute
+              WHERE ${whereSql}
+            ),
+            grouped AS (
+              SELECT oht_id,
+                     agg_bucket_at AS bucket_at,
+                     CASE WHEN SUM(CASE WHEN level_pct_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
+                          THEN ROUND((SUM(CASE WHEN level_pct_avg IS NOT NULL THEN level_pct_avg * GREATEST(sample_count, 1) ELSE 0 END) / SUM(CASE WHEN level_pct_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 1)
+                          ELSE NULL END AS level_pct_avg,
+                     MIN(level_pct_min) AS level_pct_min,
+                     MAX(level_pct_max) AS level_pct_max,
+                     CASE WHEN SUM(CASE WHEN chlorine_mg_l_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
+                          THEN ROUND((SUM(CASE WHEN chlorine_mg_l_avg IS NOT NULL THEN chlorine_mg_l_avg * GREATEST(sample_count, 1) ELSE 0 END) / SUM(CASE WHEN chlorine_mg_l_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 3)
+                          ELSE NULL END AS chlorine_mg_l_avg,
+                     MIN(chlorine_mg_l_min) AS chlorine_mg_l_min,
+                     MAX(chlorine_mg_l_max) AS chlorine_mg_l_max,
+                     CASE WHEN SUM(CASE WHEN flow_m3h_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
+                          THEN ROUND((SUM(CASE WHEN flow_m3h_avg IS NOT NULL THEN flow_m3h_avg * GREATEST(sample_count, 1) ELSE 0 END) / SUM(CASE WHEN flow_m3h_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 1)
+                          ELSE NULL END AS flow_m3h_avg,
+                     MIN(flow_m3h_min) AS flow_m3h_min,
+                     MAX(flow_m3h_max) AS flow_m3h_max,
+                     (ARRAY_AGG(last_totalizer_m3 ORDER BY bucket_at DESC) FILTER (WHERE last_totalizer_m3 IS NOT NULL))[1] AS last_totalizer_m3,
+                     CASE WHEN SUM(CASE WHEN temperature_c_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
+                          THEN ROUND((SUM(CASE WHEN temperature_c_avg IS NOT NULL THEN temperature_c_avg * GREATEST(sample_count, 1) ELSE 0 END) / SUM(CASE WHEN temperature_c_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 2)
+                          ELSE NULL END AS temperature_c_avg,
+                     SUM(sample_count)::int AS sample_count,
+                     CASE
+                       WHEN BOOL_OR(quality_coverage = 'good') AND BOOL_OR(quality_coverage IN ('bad', 'uncertain')) THEN 'uncertain'
+                       WHEN BOOL_OR(quality_coverage = 'good') THEN 'good'
+                       WHEN BOOL_OR(quality_coverage = 'uncertain') THEN 'uncertain'
+                       WHEN BOOL_OR(quality_coverage = 'bad') THEN 'bad'
+                       ELSE 'missing'
+                     END AS quality_coverage,
+                     MAX(created_at) AS created_at
+              FROM base
+              GROUP BY oht_id, agg_bucket_at
+            )
+          `;
+
+          const countRes = await this.pool.query(
+            `${groupedCte} SELECT COUNT(*)::int AS cnt FROM grouped`,
+            baseValues
+          );
+          total = countRes.rows[0]?.cnt ?? 0;
+
+          let cursorClause = '';
+          const dataValues = [...baseValues];
+          if (parsedCursor) {
+            if (parsedCursor.ohtId) {
+              cursorClause = ` WHERE (bucket_at < $${idx} OR (bucket_at = $${idx} AND oht_id > $${idx + 1}))`;
+              dataValues.push(parsedCursor.bucketIso, parsedCursor.ohtId);
+              idx += 2;
+            } else {
+              cursorClause = ` WHERE bucket_at < $${idx}`;
+              dataValues.push(parsedCursor.bucketIso);
+              idx += 1;
+            }
+          }
+
+          dataValues.push(safeLimit + 1);
+          const rowsRes = await this.pool.query(
+            `${groupedCte}
+             SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
+                    chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
+                    flow_m3h_avg, flow_m3h_min, flow_m3h_max,
+                    last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at
+             FROM grouped
+             ${cursorClause}
+             ORDER BY bucket_at DESC, oht_id ASC
+             LIMIT $${idx}`,
+            dataValues
+          );
+          rows = rowsRes.rows;
+        } else {
+          const countRes = await this.pool.query(
+            `SELECT COUNT(*)::int AS cnt FROM telemetry_minute WHERE ${whereSql}`,
+            values
+          );
+          total = countRes.rows[0]?.cnt ?? 0;
+
+          let cursorClause = '';
+          const dataValues = [...values];
+          if (parsedCursor) {
+            if (parsedCursor.ohtId) {
+              cursorClause = ` AND (bucket_at < $${idx} OR (bucket_at = $${idx} AND oht_id > $${idx + 1}))`;
+              dataValues.push(parsedCursor.bucketIso, parsedCursor.ohtId);
+              idx += 2;
+            } else {
+              cursorClause = ` AND bucket_at < $${idx}`;
+              dataValues.push(parsedCursor.bucketIso);
+              idx += 1;
+            }
+          }
+
+          dataValues.push(safeLimit + 1);
+          const rowsRes = await this.pool.query(
+            `SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
+                    chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
+                    flow_m3h_avg, flow_m3h_min, flow_m3h_max,
+                    last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at
+             FROM telemetry_minute
+             WHERE ${whereSql}${cursorClause}
+             ORDER BY bucket_at DESC, oht_id ASC
+             LIMIT $${idx}`,
+            dataValues
+          );
+          rows = rowsRes.rows;
+        }
 
         const toNum = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
-        const mapped: MinuteRecord[] = rowsRes.rows.slice(0, safeLimit).map((r) => ({
+        const mapped: MinuteRecord[] = rows.slice(0, safeLimit).map((r) => ({
           oht_id: r.oht_id,
           bucket_at: new Date(r.bucket_at).toISOString(),
           level_pct_avg: toNum(r.level_pct_avg),
@@ -352,7 +717,7 @@ class ScadaDatabase {
         }));
 
         this.isHealthy = true;
-        const hasMore = rowsRes.rows.length > safeLimit;
+        const hasMore = rows.length > safeLimit;
         const lastRow = mapped[mapped.length - 1];
         const nextCursor = hasMore && lastRow ? `${lastRow.bucket_at}|${lastRow.oht_id}` : null;
         return { records: mapped, nextCursor, total };
@@ -380,33 +745,45 @@ class ScadaDatabase {
         const mins = istDate.getUTCMinutes();
         const curMins = hours * 60 + mins;
 
-        if (params.timeOfDayStart) {
-          const [sh, sm] = params.timeOfDayStart.split(':').map(Number);
-          if (curMins < sh * 60 + sm) return false;
-        }
+        const startMins = params.timeOfDayStart
+          ? (() => {
+              const [sh, sm] = params.timeOfDayStart!.split(':').map(Number);
+              return sh * 60 + sm;
+            })()
+          : null;
+        const endMins = params.timeOfDayEnd
+          ? (() => {
+              const [eh, em] = params.timeOfDayEnd!.split(':').map(Number);
+              return eh * 60 + em;
+            })()
+          : null;
 
-        if (params.timeOfDayEnd) {
-          const [eh, em] = params.timeOfDayEnd.split(':').map(Number);
-          if (curMins > eh * 60 + em) return false;
+        if (startMins !== null && endMins !== null && startMins > endMins) {
+          if (curMins < startMins && curMins > endMins) return false;
+        } else {
+          if (startMins !== null && curMins < startMins) return false;
+          if (endMins !== null && curMins > endMins) return false;
         }
       }
 
       return true;
     });
 
+    const resultRows = stepSeconds !== null ? aggregateMinuteRecordsByStep(filtered, stepSeconds) : filtered;
+
     // Sort descending by bucket_at, ascending by oht_id for deterministic composite cursor
-    filtered.sort((a, b) => {
+    resultRows.sort((a, b) => {
       const timeDiff = new Date(b.bucket_at).getTime() - new Date(a.bucket_at).getTime();
       if (timeDiff !== 0) return timeDiff;
       return a.oht_id.localeCompare(b.oht_id);
     });
 
-    const total = filtered.length;
+    const total = resultRows.length;
 
     // Apply cursor pagination
     let startIndex = 0;
     if (parsedCursor) {
-      startIndex = filtered.findIndex((r) => {
+      startIndex = resultRows.findIndex((r) => {
         const t = new Date(r.bucket_at).getTime();
         if (parsedCursor.ohtId) {
           return t < parsedCursor.bucketMs || (t === parsedCursor.bucketMs && r.oht_id > parsedCursor.ohtId);
@@ -418,8 +795,8 @@ class ScadaDatabase {
       }
     }
 
-    const paged = filtered.slice(startIndex, startIndex + safeLimit);
-    const hasMore = startIndex + safeLimit < filtered.length;
+    const paged = resultRows.slice(startIndex, startIndex + safeLimit);
+    const hasMore = startIndex + safeLimit < resultRows.length;
     const lastRow = paged[paged.length - 1];
     const nextCursor = hasMore && lastRow ? `${lastRow.bucket_at}|${lastRow.oht_id}` : null;
 

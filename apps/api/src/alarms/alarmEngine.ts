@@ -237,9 +237,10 @@ class AlarmEngine {
   }
 
   getSummary(): AlarmSummary {
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
-    const todayMs = today.getTime();
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+    const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+    nowIst.setUTCHours(0, 0, 0, 0);
+    const todayMs = nowIst.getTime() - IST_OFFSET_MS;
 
     let todayCount = 0;
     let unacknowledgedCount = 0;

@@ -211,13 +211,36 @@ class ExportWorker {
     const requestedLimit = request.query?.limit ? Number(request.query.limit) : ExportWorker.MAX_EXPORT_RECORDS;
     const boundedLimit = Math.min(Math.max(1, requestedLimit), ExportWorker.MAX_EXPORT_RECORDS);
 
-    // Fetch matching data from history service
-    const historyRes = await historyService.getHistory({
-      ...request.query,
-      limit: boundedLimit,
-    });
+    // Fetch matching data from history service (using bounded cursor pagination up to boundedLimit)
+    const records: HistoryRecord[] = [];
+    let cursor: string | undefined = request.query.cursor;
+    let firstPageMeta: HistoryResponse | null = null;
 
-    const records = historyRes.records;
+    while (records.length < boundedLimit) {
+      const remaining = boundedLimit - records.length;
+      const pageRes = await historyService.getHistory({
+        ...request.query,
+        cursor,
+        limit: Math.min(remaining, 2000),
+      });
+      if (!firstPageMeta) {
+        firstPageMeta = pageRes;
+      }
+      records.push(...pageRes.records);
+      if (!pageRes.nextCursor || pageRes.records.length === 0) {
+        break;
+      }
+      cursor = pageRes.nextCursor;
+    }
+
+    const historyRes: HistoryResponse = firstPageMeta
+      ? {
+          ...firstPageMeta,
+          records,
+          filteredCount: records.length,
+        }
+      : await historyService.getHistory({ ...request.query, limit: boundedLimit });
+
     job.totalRows = records.length;
     job.progressPercent = 30;
 

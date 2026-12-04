@@ -28,7 +28,7 @@ export const HistoryQuerySchema = z.object({
   from: ValidIsoDateString.optional(), // ISO UTC string
   to: ValidIsoDateString.optional(), // ISO UTC string
   ohtIds: z.array(OhtIdSchema).max(12).optional(),
-  resolution: HistoryResolutionSchema.default('1m'),
+  resolution: HistoryResolutionSchema.default('5m'),
   timeOfDayStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), // e.g. "09:00"
   timeOfDayEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), // e.g. "17:00"
   cursor: ValidHistoryCursor.optional(),
@@ -74,10 +74,10 @@ export type HistoryResponse = z.infer<typeof HistoryResponseSchema>;
 export const TrendsQuerySchema = z.object({
   ohtIds: z.array(OhtIdSchema).min(1).max(12),
   metric: z.enum(['level_pct', 'chlorine_mg_l', 'flow_m3h', 'totalizer_m3']),
-  range: z.enum(['15m', '1h', '6h', '24h', '7d', 'custom']).default('1h'),
+  range: z.enum(['15m', '1h', '6h', '12h', '24h', '7d', 'custom']).default('1h'),
   from: ValidIsoDateString.optional(),
   to: ValidIsoDateString.optional(),
-  resolution: HistoryResolutionSchema.default('1m'),
+  resolution: HistoryResolutionSchema.default('5m'),
 });
 export type TrendsQuery = z.infer<typeof TrendsQuerySchema>;
 

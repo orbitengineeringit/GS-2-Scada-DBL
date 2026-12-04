@@ -84,8 +84,9 @@ export class HistoryService {
     return d.toISOString().replace('T', ' ').slice(0, 19);
   }
 
-  async getHistory(query: HistoryQuery): Promise<HistoryResponse> {
+  async getHistory(query: HistoryQuery & { limit?: number }): Promise<HistoryResponse> {
     const bounds = this.getUtcBoundsForPreset(query.preset, query.from, query.to);
+    const resolution = query.resolution ?? '5m';
 
     const { records, nextCursor, total } = await scadaDb.queryHistory({
       ohtIds: query.ohtIds,
@@ -93,6 +94,7 @@ export class HistoryService {
       toUtc: bounds.toUtc,
       timeOfDayStart: query.timeOfDayStart,
       timeOfDayEnd: query.timeOfDayEnd,
+      resolution,
       limit: query.limit ?? 100,
       cursor: query.cursor,
     });
@@ -108,7 +110,7 @@ export class HistoryService {
       totalizer_m3: r.last_totalizer_m3,
       sampleCount: r.sample_count,
       quality: r.quality_coverage,
-      resolution: query.resolution ?? '1m',
+      resolution,
     }));
 
     return {
@@ -117,7 +119,7 @@ export class HistoryService {
       totalEstimated: total,
       queryBoundsUtc: { from: bounds.fromUtc, to: bounds.toUtc },
       queryBoundsIst: { from: bounds.fromIst, to: bounds.toIst },
-      resolution: query.resolution ?? '1m',
+      resolution,
       filteredCount: mappedRecords.length,
     };
   }
@@ -129,6 +131,7 @@ export class HistoryService {
     if (query.range === '15m') durationMs = 15 * 60 * 1000;
     else if (query.range === '1h') durationMs = 60 * 60 * 1000;
     else if (query.range === '6h') durationMs = 6 * 60 * 60 * 1000;
+    else if (query.range === '12h') durationMs = 12 * 60 * 60 * 1000;
     else if (query.range === '24h') durationMs = 24 * 60 * 60 * 1000;
     else if (query.range === '7d') durationMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -143,12 +146,14 @@ export class HistoryService {
 
     const fromUtc = new Date(fromMs).toISOString();
     const toUtc = new Date(toMs).toISOString();
+    const resolution = query.resolution ?? '5m';
 
     const { records } = await scadaDb.queryHistory({
       ohtIds: query.ohtIds,
       fromUtc,
       toUtc,
-      limit: 1000,
+      resolution,
+      limit: 10000,
     });
 
     const series: TankTrendSeries[] = [];
@@ -211,7 +216,7 @@ export class HistoryService {
       metric: query.metric,
       series,
       range: query.range,
-      resolution: query.resolution ?? '1m',
+      resolution,
     };
   }
 }

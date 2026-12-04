@@ -777,4 +777,179 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       child.kill('SIGTERM');
     }
   });
+
+  it('ROLLUP-5M: Aligns MQTT DB persistence to 5-minute UTC boundaries, handles empty/out-of-range packets, and aggregates 15m/1h queries', async () => {
+    const oht11Topic = `${env.MQTT_TOPIC_PREFIX}/OHT-11/telemetry`;
+    const now = new Date();
+    const baseMs = Math.floor(now.getTime() / (15 * 60 * 1000)) * (15 * 60 * 1000);
+    // Ensure timestamps are not in the future relative to Date.now()
+    const bucket0Start = baseMs;
+    const t1 = new Date(bucket0Start + 65 * 1000).toISOString(); // +01:05
+    const t2 = new Date(bucket0Start + 260 * 1000).toISOString(); // +04:20
+
+    // Empty / whitespace payload should be ignored without crashing or modifying live state
+    mqttGateway.handleMessage(oht11Topic, Buffer.alloc(0));
+    mqttGateway.handleMessage(oht11Topic, Buffer.from('   ', 'utf8'));
+
+    mqttGateway.handleMessage(
+      oht11Topic,
+      Buffer.from(
+        JSON.stringify({
+          schema_version: 1,
+          device_id: 'OHT-11',
+          boot_id: 'rollup-boot-1',
+          seq: 1,
+          ts: t1,
+          metrics: { level_pct: 40.0, chlorine_mg_l: 0.3, flow_m3h: 10.0, totalizer_m3: 5000.0 },
+          quality: { level_pct: 'good', chlorine_mg_l: 'good', flow_m3h: 'good', totalizer_m3: 'good' },
+        }),
+        'utf8'
+      )
+    );
+
+    // Second sample inside same 5-minute bucket with null level_pct should still increment sample_count
+    mqttGateway.handleMessage(
+      oht11Topic,
+      Buffer.from(
+        JSON.stringify({
+          schema_version: 1,
+          device_id: 'OHT-11',
+          boot_id: 'rollup-boot-1',
+          seq: 2,
+          ts: t2,
+          metrics: { level_pct: null, chlorine_mg_l: 0.5, flow_m3h: 20.0, totalizer_m3: 5002.5 },
+          quality: { level_pct: 'missing', chlorine_mg_l: 'good', flow_m3h: 'good', totalizer_m3: 'good' },
+        }),
+        'utf8'
+      )
+    );
+
+    // Out-of-range chlorine in r_data marks chlorine bad/null while preserving valid level_pct
+    const rDataMixed = mqttGateway.normalizeTopicPayload(env.MQTT_OHT01_TOPIC, {
+      params: {
+        dir: 'up',
+        id: 'rtu-mixed-1',
+        r_data: [
+          { name: 'LT_level', value: '60', err: '0' },
+          { name: 'chlorine', value: '-0.5', err: '0' },
+          { name: 'flow_rate', value: '12.5', err: '0' },
+        ],
+      },
+    });
+    expect(rDataMixed.metrics.level_pct).toBe(40);
+    expect(rDataMixed.metrics.chlorine_mg_l).toBeNull();
+    expect(rDataMixed.quality.chlorine_mg_l).toBe('bad');
+    expect(rDataMixed.metrics.flow_m3h).toBe(12.5);
+
+    const bucket0Iso = new Date(bucket0Start).toISOString();
+    const res5m = await scadaDb.queryHistory({
+      ohtIds: ['OHT-11'],
+      fromUtc: new Date(bucket0Start - 60 * 1000).toISOString(),
+      toUtc: new Date(bucket0Start + 15 * 60 * 1000).toISOString(),
+      resolution: '5m',
+      limit: 20,
+    });
+
+    const row = res5m.records.find((r) => r.bucket_at === bucket0Iso);
+    expect(row).toBeDefined();
+    expect(row?.level_pct_avg).toBe(40.0);
+    expect(row?.chlorine_mg_l_avg).toBe(0.4);
+    expect(row?.flow_m3h_avg).toBe(15.0);
+    expect(row?.last_totalizer_m3).toBe(5002.5);
+    expect(row?.sample_count).toBe(2);
+
+    // Also test 15m and 1h rollup aggregation across two 5m buckets in the same 15m window
+    const bucket5Iso = new Date(bucket0Start + 5 * 60 * 1000).toISOString();
+    await scadaDb.saveMinuteRecord({
+      oht_id: 'OHT-12',
+      bucket_at: bucket0Iso,
+      level_pct_avg: 60.0,
+      level_pct_min: 58.0,
+      level_pct_max: 62.0,
+      chlorine_mg_l_avg: 0.4,
+      chlorine_mg_l_min: 0.38,
+      chlorine_mg_l_max: 0.42,
+      flow_m3h_avg: 12.0,
+      flow_m3h_min: 11.0,
+      flow_m3h_max: 13.0,
+      last_totalizer_m3: 8000,
+      sample_count: 2,
+      quality_coverage: 'good',
+      created_at: bucket0Iso,
+    });
+    await scadaDb.saveMinuteRecord({
+      oht_id: 'OHT-12',
+      bucket_at: bucket5Iso,
+      level_pct_avg: 80.0,
+      level_pct_min: 79.0,
+      level_pct_max: 81.0,
+      chlorine_mg_l_avg: 0.6,
+      chlorine_mg_l_min: 0.58,
+      chlorine_mg_l_max: 0.62,
+      flow_m3h_avg: 18.0,
+      flow_m3h_min: 17.0,
+      flow_m3h_max: 19.0,
+      last_totalizer_m3: 8010,
+      sample_count: 2,
+      quality_coverage: 'good',
+      created_at: bucket5Iso,
+    });
+
+    const res15m = await scadaDb.queryHistory({
+      ohtIds: ['OHT-12'],
+      fromUtc: bucket0Iso,
+      toUtc: new Date(bucket0Start + 15 * 60 * 1000).toISOString(),
+      resolution: '15m',
+      limit: 10,
+    });
+    expect(res15m.records).toHaveLength(1);
+    expect(res15m.records[0].level_pct_avg).toBe(70);
+    expect(res15m.records[0].level_pct_min).toBe(58);
+    expect(res15m.records[0].level_pct_max).toBe(81);
+    expect(res15m.records[0].last_totalizer_m3).toBe(8010);
+    expect(res15m.records[0].sample_count).toBe(4);
+
+    // Log in to verify default 5m resolution & 12h trends range via REST API
+    loginRateLimiter.recordSuccessfulLogin('127.0.0.1', env.SCADA_USERNAME);
+    const loginRes = await server.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { username: env.SCADA_USERNAME, password: testPassword },
+    });
+    expect(loginRes.statusCode).toBe(200);
+    const { csrfToken: tmpCsrf } = JSON.parse(loginRes.payload);
+    const tmpCookie = (
+      Array.isArray(loginRes.headers['set-cookie'])
+        ? loginRes.headers['set-cookie'][0]
+        : (loginRes.headers['set-cookie'] as string)
+    ).split(';')[0];
+
+    const histDefaultRes = await server.inject({
+      method: 'GET',
+      url: '/api/v1/history?preset=today&ohtIds=OHT-11&limit=10',
+      headers: { cookie: tmpCookie },
+    });
+    expect(histDefaultRes.statusCode).toBe(200);
+    expect(JSON.parse(histDefaultRes.payload).resolution).toBe('5m');
+
+    const trends12hRes = await server.inject({
+      method: 'GET',
+      url: '/api/v1/trends?ohtIds=OHT-11&metric=level_pct&range=12h',
+      headers: { cookie: tmpCookie },
+    });
+    expect(trends12hRes.statusCode).toBe(200);
+    const trends12hBody = JSON.parse(trends12hRes.payload);
+    expect(trends12hBody.range).toBe('12h');
+    expect(trends12hBody.resolution).toBe('5m');
+
+    // Fleet summary propagates real active/unacknowledged alarm counts
+    const fleetSum = liveTelemetryStore.getFleetSummary();
+    expect(fleetSum.totalAlarmsCount).toBe(alarmEngine.getSummary().totalActiveCount);
+
+    await server.inject({
+      method: 'POST',
+      url: '/api/v1/auth/logout',
+      headers: { cookie: tmpCookie, 'x-csrf-token': tmpCsrf },
+    });
+  });
 });

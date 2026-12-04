@@ -12,9 +12,14 @@ export const ExportJobStatusSchema = z.enum([
 ]);
 export type ExportJobStatus = z.infer<typeof ExportJobStatusSchema>;
 
+export const ExportHistoryQuerySchema = HistoryQuerySchema.extend({
+  limit: z.coerce.number().int().min(1).max(10000).optional(),
+});
+export type ExportHistoryQuery = z.infer<typeof ExportHistoryQuerySchema>;
+
 export const CreateExportRequestSchema = z.object({
   format: ExportFormatSchema.default('xlsx'),
-  query: HistoryQuerySchema,
+  query: ExportHistoryQuerySchema,
 });
 export type CreateExportRequest = z.infer<typeof CreateExportRequestSchema>;
 

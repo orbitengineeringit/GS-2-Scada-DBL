@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
 import cookie from '@fastify/cookie';
+import WebSocket from 'ws';
 import { buildServer } from './server.js';
 import { env, parseEnv } from './config/env.js';
 import { hashPassword, verifyPassword, isValidArgon2idHash } from './auth/password.js';
@@ -402,6 +403,36 @@ describe('Security & Access Control Verification', () => {
       expect(lockStatus.locked).toBe(true);
       expect(lockStatus.remainingSeconds).toBeGreaterThan(0);
       loginRateLimiter.recordSuccessfulLogin(testIp);
+    });
+  });
+
+  describe('6. WebSocket 4401 Auth Close Code', () => {
+    it('closes unauthenticated /api/v1/live WS upgrade with 4401 while keeping plain HTTP GET as 401', async () => {
+      const httpRes = await server.inject({
+        method: 'GET',
+        url: '/api/v1/live',
+      });
+      expect(httpRes.statusCode).toBe(401);
+
+      const address = await server.listen({ port: 0, host: '127.0.0.1' });
+      const wsUrl = address.replace(/^http/, 'ws') + '/api/v1/live';
+
+      const closeCode = await new Promise<number>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('WS close timeout')), 3000);
+        const ws = new WebSocket(wsUrl, {
+          headers: { origin: 'http://localhost:5173' },
+        });
+        ws.on('close', (code) => {
+          clearTimeout(timer);
+          resolve(code);
+        });
+        ws.on('error', (err) => {
+          clearTimeout(timer);
+          reject(err);
+        });
+      });
+
+      expect(closeCode).toBe(4401);
     });
   });
 });

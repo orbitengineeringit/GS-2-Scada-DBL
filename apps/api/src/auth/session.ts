@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import cookie from '@fastify/cookie';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { env } from '../config/env.js';
+import { scadaDb } from '../storage/db.js';
 
 export type UserRole = 'operator' | 'admin' | 'viewer';
 
@@ -27,6 +28,22 @@ const SESSION_ID_PATTERN = /^[a-f0-9]{64}$/;
 const MAX_SESSIONS = 500;
 const ABSOLUTE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const IDLE_TIMEOUT_MS = 2 * 60 * 60 * 1000; // 2 hours
+const TOUCH_PERSIST_INTERVAL_MS = 60 * 1000; // Persist lastAccessedAt at most once per minute
+
+interface StoredSessionEntry {
+  sessionHash: string;
+  username: string;
+  role: UserRole;
+  displayName: string;
+  ipAddress: string;
+  userAgent: string;
+  userAgentHash: string;
+  createdAt: number;
+  lastAccessedAt: number;
+  lastPersistedTouchAt: number;
+  expiresAt: number;
+  csrfToken: string;
+}
 
 function hashSha256(value: string): string {
   return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
@@ -49,10 +66,37 @@ export function getSessionFingerprint(sessionId: string): string {
 }
 
 class SessionStore {
-  private sessions = new Map<string, UserSession>();
+  private sessions = new Map<string, StoredSessionEntry>();
   private readonly ttlMs = ABSOLUTE_TTL_MS;
   private readonly idleTimeoutMs = IDLE_TIMEOUT_MS;
   private readonly maxSessions = MAX_SESSIONS;
+
+  async hydrateFromDb(): Promise<void> {
+    const now = Date.now();
+    const persisted = await scadaDb.loadActiveSessions(now, this.idleTimeoutMs);
+    for (const rec of persisted) {
+      if (this.sessions.has(rec.sessionHash)) continue;
+      if (rec.expiresAt <= now || now - rec.lastAccessedAt > this.idleTimeoutMs) continue;
+      const role: UserRole =
+        rec.role === 'admin' || rec.role === 'operator' || rec.role === 'viewer'
+          ? rec.role
+          : 'operator';
+      this.sessions.set(rec.sessionHash, {
+        sessionHash: rec.sessionHash,
+        username: rec.username,
+        role,
+        displayName: rec.displayName,
+        ipAddress: rec.ipAddress,
+        userAgent: 'hydrated',
+        userAgentHash: rec.userAgentHash,
+        createdAt: rec.createdAt,
+        lastAccessedAt: rec.lastAccessedAt,
+        lastPersistedTouchAt: rec.lastAccessedAt,
+        expiresAt: rec.expiresAt,
+        csrfToken: rec.csrfToken,
+      });
+    }
+  }
 
   createSession(
     username: string,
@@ -79,25 +123,56 @@ class SessionStore {
     }
 
     const sessionId = crypto.randomBytes(32).toString('hex');
+    const sessionHash = hashSha256(sessionId);
     const csrfToken = crypto.randomBytes(24).toString('hex');
     const normalizedUa = userAgent || 'unknown';
+    const userAgentHash = hashSha256(normalizedUa);
+    const expiresAt = now + this.ttlMs;
 
-    const session: UserSession = {
+    const entry: StoredSessionEntry = {
+      sessionHash,
+      username,
+      role,
+      displayName,
+      ipAddress,
+      userAgent: normalizedUa,
+      userAgentHash,
+      createdAt: now,
+      lastAccessedAt: now,
+      lastPersistedTouchAt: now,
+      expiresAt,
+      csrfToken,
+    };
+
+    this.sessions.set(sessionHash, entry);
+    scadaDb
+      .saveSession({
+        sessionHash,
+        username,
+        role,
+        displayName,
+        ipAddress,
+        userAgentHash,
+        createdAt: now,
+        lastAccessedAt: now,
+        expiresAt,
+        csrfToken,
+      })
+      .catch(() => {});
+
+    return {
       sessionId,
       username,
       role,
       displayName,
       ipAddress,
       userAgent: normalizedUa,
-      userAgentHash: hashSha256(normalizedUa),
+      userAgentHash,
       createdAt: now,
       lastAccessedAt: now,
-      expiresAt: now + this.ttlMs,
+      expiresAt,
       csrfToken,
     };
-
-    this.sessions.set(sessionId, session);
-    return session;
   }
 
   /**
@@ -111,37 +186,57 @@ class SessionStore {
       return null;
     }
 
-    const session = this.sessions.get(verifiedSessionId);
-    if (!session) {
+    const incomingHash = hashSha256(verifiedSessionId);
+    const entry = this.sessions.get(incomingHash);
+    if (!entry) {
       return null;
     }
 
     const now = Date.now();
-    if (now > session.expiresAt || now - session.lastAccessedAt > this.idleTimeoutMs) {
-      this.sessions.delete(verifiedSessionId);
+    if (now > entry.expiresAt || now - entry.lastAccessedAt > this.idleTimeoutMs) {
+      this.sessions.delete(incomingHash);
+      scadaDb.deleteSession(incomingHash).catch(() => {});
       return null;
     }
 
     // Validate stored session integrity
     if (
-      !constantTimeHexEquals(session.sessionId, verifiedSessionId) ||
-      typeof session.csrfToken !== 'string' ||
-      session.csrfToken.length < 32
+      !constantTimeHexEquals(entry.sessionHash, incomingHash) ||
+      typeof entry.csrfToken !== 'string' ||
+      entry.csrfToken.length < 32
     ) {
-      this.sessions.delete(verifiedSessionId);
+      this.sessions.delete(incomingHash);
+      scadaDb.deleteSession(incomingHash).catch(() => {});
       return null;
     }
 
     // Bind User-Agent integrity when provided
     if (context?.userAgent !== undefined) {
       const incomingUaHash = hashSha256(context.userAgent || 'unknown');
-      if (!constantTimeHexEquals(session.userAgentHash, incomingUaHash)) {
+      if (!constantTimeHexEquals(entry.userAgentHash, incomingUaHash)) {
         return null;
       }
     }
 
-    session.lastAccessedAt = now;
-    return session;
+    entry.lastAccessedAt = now;
+    if (now - entry.lastPersistedTouchAt >= TOUCH_PERSIST_INTERVAL_MS) {
+      entry.lastPersistedTouchAt = now;
+      scadaDb.touchSession(incomingHash, now).catch(() => {});
+    }
+
+    return {
+      sessionId: verifiedSessionId,
+      username: entry.username,
+      role: entry.role,
+      displayName: entry.displayName,
+      ipAddress: entry.ipAddress,
+      userAgent: entry.userAgent,
+      userAgentHash: entry.userAgentHash,
+      createdAt: entry.createdAt,
+      lastAccessedAt: entry.lastAccessedAt,
+      expiresAt: entry.expiresAt,
+      csrfToken: entry.csrfToken,
+    };
   }
 
   /**
@@ -180,7 +275,10 @@ class SessionStore {
     if (!verifiedSessionId || !SESSION_ID_PATTERN.test(verifiedSessionId)) {
       return false;
     }
-    return this.sessions.delete(verifiedSessionId);
+    const sessionHash = hashSha256(verifiedSessionId);
+    const deleted = this.sessions.delete(sessionHash);
+    scadaDb.deleteSession(sessionHash).catch(() => {});
+    return deleted;
   }
 
   /**
@@ -208,6 +306,7 @@ class SessionStore {
         this.sessions.delete(id);
       }
     }
+    scadaDb.cleanupExpiredSessions(now, this.idleTimeoutMs).catch(() => {});
   }
 }
 

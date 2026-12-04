@@ -35,9 +35,15 @@ export const trendsRoutes: FastifyPluginAsync = async (fastify) => {
       });
     }
 
+    const defaultResolution =
+      rawQuery.resolution === undefined && rawQuery.range === '7d' && ohtIds.length > 4
+        ? '15m'
+        : rawQuery.resolution;
+
     const parseResult = TrendsQuerySchema.safeParse({
       ...rawQuery,
       ohtIds,
+      ...(defaultResolution !== undefined ? { resolution: defaultResolution } : {}),
     });
 
     if (!parseResult.success) {
@@ -52,6 +58,7 @@ export const trendsRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const { range, from, to } = parseResult.data;
+    const MAX_RANGE_MS = 366 * 24 * 60 * 60 * 1000;
     if (range === 'custom') {
       const fromMs = from ? Date.parse(from) : Number.NaN;
       const toMs = to ? Date.parse(to) : Number.NaN;
@@ -59,6 +66,12 @@ export const trendsRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.status(400).send({
           code: 'INVALID_TRENDS_QUERY',
           message: 'Custom trends query requires valid from and to timestamps with from <= to',
+        });
+      }
+      if (toMs - fromMs > MAX_RANGE_MS) {
+        return reply.status(400).send({
+          code: 'INVALID_TRENDS_QUERY',
+          message: 'Requested trends range exceeds maximum allowed 366-day window',
         });
       }
     } else if (

@@ -8,6 +8,8 @@ import {
   OhtLiveStateSchema,
   FleetSummarySchema,
   HistoryQuerySchema,
+  TrendsQuerySchema,
+  CreateExportRequestSchema,
   safeJsonParse,
   isSafePlainObject,
   isValidTelemetryTimestamp,
@@ -214,5 +216,23 @@ describe('Contracts & Schema Acceptance Verification', () => {
         cursor: '2026-10-16T12:00:00.000Z|OHT-99',
       }).success
     ).toBe(false);
+
+    const parsedDefaultHist = HistoryQuerySchema.parse({ preset: 'today' });
+    expect(parsedDefaultHist.resolution).toBe('5m');
+
+    const parsedDefaultTrends = TrendsQuerySchema.parse({
+      ohtIds: ['OHT-01'],
+      metric: 'level_pct',
+      range: '12h',
+    });
+    expect(parsedDefaultTrends.resolution).toBe('5m');
+    expect(parsedDefaultTrends.range).toBe('12h');
+
+    const parsedExportNoLimit = CreateExportRequestSchema.parse({
+      format: 'xlsx',
+      query: { preset: 'today' },
+    });
+    expect(parsedExportNoLimit.query.limit).toBeUndefined();
+    expect(parsedExportNoLimit.query.resolution).toBe('5m');
   });
 });

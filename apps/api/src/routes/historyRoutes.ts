@@ -50,6 +50,7 @@ export const historyRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const { preset, from, to } = parseResult.data;
+    const MAX_RANGE_MS = 366 * 24 * 60 * 60 * 1000;
     if (preset === 'custom') {
       const fromMs = from ? Date.parse(from) : Number.NaN;
       const toMs = to ? Date.parse(to) : Number.NaN;
@@ -57,6 +58,12 @@ export const historyRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.status(400).send({
           code: 'INVALID_HISTORY_QUERY',
           message: 'Custom history query requires valid from and to timestamps with from <= to',
+        });
+      }
+      if (toMs - fromMs > MAX_RANGE_MS) {
+        return reply.status(400).send({
+          code: 'INVALID_HISTORY_QUERY',
+          message: 'Requested custom range exceeds maximum allowed 366-day window',
         });
       }
     } else if (

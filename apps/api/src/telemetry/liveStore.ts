@@ -7,6 +7,7 @@ import {
   type TelemetryStatus,
 } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
+import { alarmEngine } from '../alarms/alarmEngine.js';
 
 class LiveTelemetryStore {
   private states = new Map<OhtId, OhtLiveState>();
@@ -46,13 +47,25 @@ class LiveTelemetryStore {
     }
   }
 
+  private getActiveAlarmCountsByOht(): Map<OhtId, number> {
+    const counts = new Map<OhtId, number>();
+    for (const evt of alarmEngine.events) {
+      if (evt.state === 'ACTIVE_UNACK' || evt.state === 'ACTIVE_ACK') {
+        counts.set(evt.ohtId, (counts.get(evt.ohtId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }
+
   getSnapshot(): Record<OhtId, OhtLiveState> {
+    const activeByOht = this.getActiveAlarmCountsByOht();
     const obj: Partial<Record<OhtId, OhtLiveState>> = {};
     for (const [id, state] of this.states.entries()) {
       obj[id] = {
         ...state,
         metrics: { ...state.metrics },
         quality: { ...state.quality },
+        activeAlarmsCount: activeByOht.get(id) ?? 0,
       };
     }
     return obj as Record<OhtId, OhtLiveState>;
@@ -60,13 +73,16 @@ class LiveTelemetryStore {
 
   getOhtState(id: OhtId): OhtLiveState | null {
     const s = this.states.get(id);
-    return s
-      ? {
-          ...s,
-          metrics: { ...s.metrics },
-          quality: { ...s.quality },
-        }
-      : null;
+    if (!s) return null;
+    const activeCount = alarmEngine.events.filter(
+      (evt) => evt.ohtId === id && (evt.state === 'ACTIVE_UNACK' || evt.state === 'ACTIVE_ACK')
+    ).length;
+    return {
+      ...s,
+      metrics: { ...s.metrics },
+      quality: { ...s.quality },
+      activeAlarmsCount: activeCount,
+    };
   }
 
   /**
@@ -144,6 +160,10 @@ class LiveTelemetryStore {
     const totalizerResolved = resolveMetric(metrics.totalizer_m3, quality.totalizer_m3, existing?.metrics.totalizer_m3, existing?.quality.totalizer_m3);
     const tempResolved = resolveMetric(metrics.temperature_c, quality.temperature_c, existing?.metrics.temperature_c, existing?.quality.temperature_c);
 
+    const activeAlarmsCount = alarmEngine.events.filter(
+      (evt) => evt.ohtId === ohtId && (evt.state === 'ACTIVE_UNACK' || evt.state === 'ACTIVE_ACK')
+    ).length;
+
     const updated: OhtLiveState = {
       ohtId,
       status,
@@ -167,7 +187,7 @@ class LiveTelemetryStore {
       seq,
       bootId,
       isDemo,
-      activeAlarmsCount: existing?.activeAlarmsCount ?? 0,
+      activeAlarmsCount,
     };
 
     this.states.set(ohtId, updated);
@@ -268,6 +288,8 @@ class LiveTelemetryStore {
     const fleetAverageChlorine =
       validChlorineCount > 0 ? parseFloat((chlorineSum / validChlorineCount).toFixed(2)) : null;
 
+    const alarmSummary = alarmEngine.getSummary();
+
     return {
       totalOhts: 12,
       onlineCount,
@@ -276,10 +298,10 @@ class LiveTelemetryStore {
       validChlorineCount,
       fleetAverageChlorine,
       totalInstantaneousFlow: parseFloat(totalFlow.toFixed(1)),
-      totalAlarmsCount: 0,
-      unacknowledgedAlarmsCount: 0,
-      highPriorityAlarmsCount: 0,
-      lowPriorityAlarmsCount: 0,
+      totalAlarmsCount: alarmSummary.totalActiveCount,
+      unacknowledgedAlarmsCount: alarmSummary.unacknowledgedCount,
+      highPriorityAlarmsCount: alarmSummary.highPriorityCount,
+      lowPriorityAlarmsCount: alarmSummary.lowPriorityCount,
       timestamp: new Date().toISOString(),
       isDemoFleet: isDemo,
     };

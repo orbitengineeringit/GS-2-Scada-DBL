@@ -82,6 +82,8 @@ function extractUserAgent(headers: Record<string, string | string[] | undefined>
 }
 
 export async function buildServer(): Promise<FastifyInstance> {
+  await sessionStore.hydrateFromDb();
+
   const server = Fastify({
     logger: false, // Clean test/runtime logs; errors logged explicitly without secrets
     bodyLimit: 1_048_576, // 1 MiB payload ceiling
@@ -167,6 +169,16 @@ export async function buildServer(): Promise<FastifyInstance> {
 
     // Allow CORS preflight for allowed origins
     if (request.method === 'OPTIONS') {
+      return;
+    }
+
+    // Let the /api/v1/live WebSocket handler reject unauthenticated/expired upgrades
+    // with explicit WS close code 4401 (instead of HTTP 401 -> browser 1006)
+    if (
+      pathname === '/api/v1/live' &&
+      typeof request.headers.upgrade === 'string' &&
+      request.headers.upgrade.toLowerCase() === 'websocket'
+    ) {
       return;
     }
 

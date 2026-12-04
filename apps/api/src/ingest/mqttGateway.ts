@@ -35,12 +35,14 @@ interface MinuteBatch {
   flow: MetricAccumulator | null;
   temperature: MetricAccumulator | null;
   lastTotalizer: number | null;
-  quality: string;
+  sampleCount: number;
+  hasValidMetric: boolean;
+  hasBadMetric: boolean;
 }
 
 const MAX_MQTT_PAYLOAD_BYTES = 16 * 1024;
 const MAX_RDATA_ITEMS = 64;
-const MINUTE_BATCH_TTL_MS = 5 * 60 * 1000;
+const MINUTE_BATCH_TTL_MS = 15 * 60 * 1000;
 const MAX_MINUTE_BATCHES = 240;
 
 function updateAccumulator(acc: MetricAccumulator | null, value: number): MetricAccumulator {
@@ -264,23 +266,54 @@ class MqttGateway {
             }
           }
         } else if (key === 'level_pct') {
-          metrics.level_pct = val !== null ? parseFloat(val.toFixed(2)) : null;
-          quality.level_pct = q;
+          if (val !== null && (val < 0 || val > 100)) {
+            metrics.level_pct = null;
+            quality.level_pct = 'bad';
+          } else {
+            metrics.level_pct = val !== null ? parseFloat(val.toFixed(2)) : null;
+            quality.level_pct = q;
+          }
         } else if (key === 'flow_rate' || key === 'flow' || key === 'flow_m3h') {
-          metrics.flow_m3h = val;
-          quality.flow_m3h = q;
+          if (val !== null && (val < 0 || val > 100000)) {
+            metrics.flow_m3h = null;
+            quality.flow_m3h = 'bad';
+          } else {
+            metrics.flow_m3h = val;
+            quality.flow_m3h = q;
+          }
         } else if (key === 'totalizer' || key === 'totalizer_m3') {
-          metrics.totalizer_m3 =
-            val !== null && defaultDeviceId === 'OHT-01'
-              ? parseFloat((val * env.OHT01_TOTALIZER_MULTIPLIER).toFixed(2))
-              : val;
-          quality.totalizer_m3 = q;
+          if (val !== null && (val < 0 || val > 1e12)) {
+            metrics.totalizer_m3 = null;
+            quality.totalizer_m3 = 'bad';
+          } else {
+            const scaled =
+              val !== null && defaultDeviceId === 'OHT-01'
+                ? parseFloat((val * env.OHT01_TOTALIZER_MULTIPLIER).toFixed(2))
+                : val;
+            if (scaled !== null && (scaled < 0 || scaled > 1e12)) {
+              metrics.totalizer_m3 = null;
+              quality.totalizer_m3 = 'bad';
+            } else {
+              metrics.totalizer_m3 = scaled;
+              quality.totalizer_m3 = q;
+            }
+          }
         } else if (key === 'chlorine' || key === 'chlorine_mg_l') {
-          metrics.chlorine_mg_l = val;
-          quality.chlorine_mg_l = q;
+          if (val !== null && (val < 0 || val > 20)) {
+            metrics.chlorine_mg_l = null;
+            quality.chlorine_mg_l = 'bad';
+          } else {
+            metrics.chlorine_mg_l = val;
+            quality.chlorine_mg_l = q;
+          }
         } else if (key === 'temperature' || key === 'temptrature' || key === 'temp' || key === 'temperature_c') {
-          metrics.temperature_c = val;
-          quality.temperature_c = q;
+          if (val !== null && (val < -20 || val > 100)) {
+            metrics.temperature_c = null;
+            quality.temperature_c = 'bad';
+          } else {
+            metrics.temperature_c = val;
+            quality.temperature_c = q;
+          }
         }
       }
 
@@ -306,20 +339,28 @@ class MqttGateway {
     const rawLtMeters = toNum(m.lt_level ?? m.LT_level ?? m.LT_leveL);
     const rawLevelFallback = toNum(m.level);
 
-    let normalizedLevelPct: number | undefined;
+    let normalizedLevelPct: number | null | undefined;
+    let levelOutOfRange = false;
     if (rawLevelPct !== undefined && rawLevelPct !== null) {
       normalizedLevelPct = parseFloat(rawLevelPct.toFixed(2));
     } else if (rawLtMeters !== undefined && rawLtMeters !== null) {
       if (env.OHT01_LT_MODE === 'inverted_pct') {
         if (rawLtMeters >= -5 && rawLtMeters <= 110) {
           normalizedLevelPct = convertInvertedPctToLevelPct(rawLtMeters);
+        } else {
+          normalizedLevelPct = null;
+          levelOutOfRange = true;
         }
       } else if (rawLtMeters >= -2 && rawLtMeters <= 50) {
         try {
           normalizedLevelPct = convertMetersToLevelPct(rawLtMeters);
         } catch {
-          normalizedLevelPct = undefined;
+          normalizedLevelPct = null;
+          levelOutOfRange = true;
         }
+      } else {
+        normalizedLevelPct = null;
+        levelOutOfRange = true;
       }
     } else if (rawLevelFallback !== undefined && rawLevelFallback !== null) {
       normalizedLevelPct = parseFloat(rawLevelFallback.toFixed(2));
@@ -341,6 +382,13 @@ class MqttGateway {
           : rawObj.ts
         : new Date().toISOString();
 
+    const resolvedQuality = levelOutOfRange
+      ? {
+          ...(isSafePlainObject(rawObj.quality) ? rawObj.quality : {}),
+          level_pct: 'bad',
+        }
+      : rawObj.quality;
+
     return {
       schema_version: rawObj.schema_version !== undefined ? rawObj.schema_version : 1,
       device_id: typeof rawObj.device_id === 'string' ? rawObj.device_id : defaultDeviceId,
@@ -357,7 +405,7 @@ class MqttGateway {
         totalizer_m3: normalizedTotalizer,
         temperature_c: toNum(m.temperature_c ?? m.temperature ?? m.temp),
       },
-      quality: rawObj.quality,
+      quality: resolvedQuality,
     };
   }
 
@@ -369,14 +417,20 @@ class MqttGateway {
       }
       const isDemo = topicTarget.isDemo;
 
-      // 1. Check payload size <= 16KB (PRD §5.3)
+      // 1. Check payload size <= 16KB and ignore empty/whitespace payloads (e.g. retained clear)
       if (!Buffer.isBuffer(payload) || payload.length > MAX_MQTT_PAYLOAD_BYTES) {
         console.warn(`[MQTT] Dropped oversized payload on ${topic}: ${payload?.length ?? 0} bytes`);
         return;
       }
+      if (payload.length === 0) {
+        return;
+      }
 
       // 2. Parse JSON safely (rejects prototype pollution keys)
-      const jsonStr = payload.toString('utf8');
+      const jsonStr = payload.toString('utf8').trim();
+      if (jsonStr.length === 0) {
+        return;
+      }
       const rawObj = safeJsonParse(jsonStr);
       if (!isSafePlainObject(rawObj)) {
         console.warn(`[MQTT] Dropped non-object telemetry payload on ${topic}`);
@@ -453,7 +507,7 @@ class MqttGateway {
       const fleetSummary = liveTelemetryStore.getFleetSummary(isDemo);
       wsManager.broadcastDelta(updatedState, fleetSummary);
 
-      // 10. Buffer aggregate for 1-minute historical bucket (skip demo writes in production)
+      // 10. Buffer aggregate for 5-minute historical bucket (skip demo writes in production)
       if (!isDemo || env.NODE_ENV !== 'production') {
         this.bufferMinuteSample(data.device_id, data.metrics, data.quality, data.ts);
       }
@@ -487,9 +541,10 @@ class MqttGateway {
     _quality: Record<string, SensorQuality>,
     ts: string
   ): void {
-    // Round to minute bucket boundary in UTC
+    // Round to 5-minute bucket boundary in UTC
     const d = new Date(ts);
-    d.setUTCSeconds(0, 0);
+    const alignedMinutes = Math.floor(d.getUTCMinutes() / 5) * 5;
+    d.setUTCMinutes(alignedMinutes, 0, 0);
     const bucketMs = d.getTime();
     const bucketAt = d.toISOString();
     const key = `${ohtId}-${bucketAt}`;
@@ -505,25 +560,43 @@ class MqttGateway {
         flow: null,
         temperature: null,
         lastTotalizer: null,
-        quality: 'good',
+        sampleCount: 0,
+        hasValidMetric: false,
+        hasBadMetric: false,
       };
       this.minuteBatches.set(key, batch);
     }
 
+    batch.sampleCount += 1;
+    const coreQualities = [
+      _quality.level_pct,
+      _quality.chlorine_mg_l,
+      _quality.flow_m3h,
+      _quality.totalizer_m3,
+    ];
+    if (coreQualities.some((q) => q === 'bad')) {
+      batch.hasBadMetric = true;
+    }
+
     if (typeof metrics.level_pct === 'number' && Number.isFinite(metrics.level_pct)) {
       batch.level = updateAccumulator(batch.level, metrics.level_pct);
+      batch.hasValidMetric = true;
     }
     if (typeof metrics.chlorine_mg_l === 'number' && Number.isFinite(metrics.chlorine_mg_l)) {
       batch.chlorine = updateAccumulator(batch.chlorine, metrics.chlorine_mg_l);
+      batch.hasValidMetric = true;
     }
     if (typeof metrics.flow_m3h === 'number' && Number.isFinite(metrics.flow_m3h)) {
       batch.flow = updateAccumulator(batch.flow, metrics.flow_m3h);
+      batch.hasValidMetric = true;
     }
     if (typeof metrics.temperature_c === 'number' && Number.isFinite(metrics.temperature_c)) {
       batch.temperature = updateAccumulator(batch.temperature, metrics.temperature_c);
+      batch.hasValidMetric = true;
     }
     if (typeof metrics.totalizer_m3 === 'number' && Number.isFinite(metrics.totalizer_m3)) {
       batch.lastTotalizer = metrics.totalizer_m3;
+      batch.hasValidMetric = true;
     }
 
     const levelAvg = batch.level ? parseFloat((batch.level.sum / batch.level.count).toFixed(1)) : null;
@@ -534,6 +607,14 @@ class MqttGateway {
     const tempAvg = batch.temperature
       ? parseFloat((batch.temperature.sum / batch.temperature.count).toFixed(2))
       : null;
+
+    const qualityCoverage = batch.hasValidMetric
+      ? batch.hasBadMetric
+        ? 'uncertain'
+        : 'good'
+      : batch.hasBadMetric
+      ? 'bad'
+      : 'missing';
 
     const record: MinuteRecord = {
       oht_id: ohtId,
@@ -549,13 +630,13 @@ class MqttGateway {
       flow_m3h_max: batch.flow ? batch.flow.max : null,
       last_totalizer_m3: batch.lastTotalizer,
       temperature_c_avg: tempAvg,
-      sample_count: batch.level?.count ?? 0,
-      quality_coverage: 'good',
+      sample_count: batch.sampleCount,
+      quality_coverage: qualityCoverage,
       created_at: new Date().toISOString(),
     };
 
     scadaDb.saveMinuteRecord(record).catch((err) => {
-      console.warn('[Storage] Asynchronous minute persistence warning:', err);
+      console.warn('[Storage] Asynchronous 5-minute persistence warning:', err);
     });
   }
 
