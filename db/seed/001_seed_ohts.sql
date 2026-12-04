@@ -1,12 +1,12 @@
 -- Seed file: exactly 12 OHTs for DBL Gandhisagar Package, Dist. Neemuch
 INSERT INTO ohts (id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order)
 VALUES 
-  ('OHT-01', 'OHT N 25 Hanspur', 'Hanspur', 'Hanspur', 500.0, 4.5, TRUE, 1),
-  ('OHT-02', 'OHT N03-01 Khimla', 'Khimla', 'Khimla', 750.0, 20.0, TRUE, 2),
-  ('OHT-03', 'OHMBR-01 Besala', 'Besala', 'Besala', 1000.0, 22.0, TRUE, 3),
-  ('OHT-04', 'OHT N07 Khetpaliya', 'Khetpaliya', 'Khetpaliya', 450.0, 16.0, TRUE, 4),
-  ('OHT-05', 'OHT N08-02 Jodmi', 'Jodmi', 'Jodmi', 600.0, 18.0, TRUE, 5),
-  ('OHT-06', 'OHT-06', 'Gandhisagar Intake & Campus OHT', 'Gandhisagar Headworks', 800.0, 24.0, TRUE, 6),
+  ('OHT-01', 'OHT N 25 Hanspur', 'Hanspur', 'Hanspur', 230.0, 4.5, TRUE, 1),
+  ('OHT-02', 'OHT N03-01 Khimla', 'Khimla', 'Khimla', 80.0, 20.0, TRUE, 2),
+  ('OHT-03', 'OHMBR-01 Besala', 'Besala', 'Besala', 5700.0, 22.0, TRUE, 3),
+  ('OHT-04', 'OHT N07 Khetpaliya', 'Khetpaliya', 'Khetpaliya', 50.0, 12.0, TRUE, 4),
+  ('OHT-05', 'OHT N08-02 Jodmi', 'Jodmi', 'Jodmi', 150.0, 12.0, TRUE, 5),
+  ('OHT-06', 'OHT N14-1 Kundaliya', 'Kundaliya', 'Kundaliya', 80.0, 14.0, TRUE, 6),
   ('OHT-07', 'OHT-07', 'Diken Village Distribution Point', 'Jawad Rural', 350.0, 15.0, TRUE, 7),
   ('OHT-08', 'OHT-08', 'Ratanpur Central Headworks OHT', 'Neemuch Central', 700.0, 20.0, TRUE, 8),
   ('OHT-09', 'OHT-09', 'Athana Town Zone B Elevated Tank', 'Jawad South', 500.0, 18.0, TRUE, 9),

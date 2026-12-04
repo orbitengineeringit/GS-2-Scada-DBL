@@ -29,18 +29,21 @@ describe('Contracts & Schema Acceptance Verification', () => {
       name: 'OHT N 25 Hanspur',
       siteLabel: 'Hanspur',
       zone: 'Hanspur',
+      capacityKl: 230,
     });
     expect(CONFIGURED_OHTS[1]).toMatchObject({
       id: 'OHT-02',
       name: 'OHT N03-01 Khimla',
       siteLabel: 'Khimla',
       zone: 'Khimla',
+      capacityKl: 80,
     });
     expect(CONFIGURED_OHTS[2]).toMatchObject({
       id: 'OHT-03',
       name: 'OHMBR-01 Besala',
       siteLabel: 'Besala',
       zone: 'Besala',
+      capacityKl: 5700,
       hasFlowMeter: false,
     });
     expect(CONFIGURED_OHTS[3]).toMatchObject({
@@ -48,6 +51,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       name: 'OHT N07 Khetpaliya',
       siteLabel: 'Khetpaliya',
       zone: 'Khetpaliya',
+      capacityKl: 50,
+      stagedHeightMeters: 12,
       hasFlowMeter: true,
     });
     expect(CONFIGURED_OHTS[4]).toMatchObject({
@@ -55,6 +60,17 @@ describe('Contracts & Schema Acceptance Verification', () => {
       name: 'OHT N08-02 Jodmi',
       siteLabel: 'Jodmi',
       zone: 'Jodmi',
+      capacityKl: 150,
+      stagedHeightMeters: 12,
+      hasFlowMeter: true,
+    });
+    expect(CONFIGURED_OHTS[5]).toMatchObject({
+      id: 'OHT-06',
+      name: 'OHT N14-1 Kundaliya',
+      siteLabel: 'Kundaliya',
+      zone: 'Kundaliya',
+      capacityKl: 80,
+      stagedHeightMeters: 14,
       hasFlowMeter: true,
     });
 
@@ -65,6 +81,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(ohtHasFlowMeter('OHT-02')).toBe(true);
     expect(ohtHasFlowMeter('OHT-04')).toBe(true);
     expect(ohtHasFlowMeter('OHT-05')).toBe(true);
+    expect(ohtHasFlowMeter('OHT-06')).toBe(true);
     for (const oht of CONFIGURED_OHTS) {
       expect(oht.hasFlowMeter).toBe(oht.id !== 'OHT-03');
       expect(ohtHasFlowMeter(oht)).toBe(oht.id !== 'OHT-03');
@@ -72,10 +89,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
     // OhtMetadataSchema defaults hasFlowMeter to true when omitted
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-06',
-      name: 'OHT-06',
-      siteLabel: 'Gandhisagar',
-      displayOrder: 6,
+      id: 'OHT-07',
+      name: 'OHT-07',
+      siteLabel: 'Diken Village Distribution Point',
+      displayOrder: 7,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
 
