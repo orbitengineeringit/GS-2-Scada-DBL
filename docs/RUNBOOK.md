@@ -56,6 +56,13 @@ Update `SCADA_PASSWORD_HASH` or `SESSION_SECRET` in `/etc/dbl-scada/api.env`, th
 sudo systemctl restart dbl-scada-api
 ```
 
+### Telemetry Freshness Thresholds (`LIVE` / `STALE` / `OFFLINE`)
+Field RTUs (Hanspur, Khimla, Besala) publish telemetry roughly every **30–60 seconds**. To prevent false `STALE` flickering between normal packets, the backend defaults to:
+- `FRESHNESS_STALE_SECONDS=180` (3 minutes)
+- `FRESHNESS_OFFLINE_SECONDS=600` (10 minutes)
+
+To adjust these thresholds in production, set `FRESHNESS_STALE_SECONDS` and `FRESHNESS_OFFLINE_SECONDS` in `/etc/dbl-scada/api.env` and restart `dbl-scada-api`.
+
 ---
 
 ## 3. Linking a Custom Domain Later

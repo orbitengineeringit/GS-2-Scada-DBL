@@ -102,9 +102,9 @@ const RawEnvSchema = z.object({
   CHLORINE_RANGE_MIN_PPM: z.coerce.number().finite().min(0).max(20).default(0),
   CHLORINE_RANGE_MAX_PPM: z.coerce.number().finite().positive().max(20).default(5),
 
-  // Freshness thresholds
-  FRESHNESS_STALE_SECONDS: z.coerce.number().finite().positive().default(45),
-  FRESHNESS_OFFLINE_SECONDS: z.coerce.number().finite().positive().default(180),
+  // Freshness thresholds (3 min stale covers normal 30-60s RTU cadence; 10 min offline)
+  FRESHNESS_STALE_SECONDS: z.coerce.number().finite().positive().default(180),
+  FRESHNESS_OFFLINE_SECONDS: z.coerce.number().finite().positive().default(600),
 
   // Storage
   STORAGE_MODE: z.enum(['postgres', 'memory']).default('memory'),

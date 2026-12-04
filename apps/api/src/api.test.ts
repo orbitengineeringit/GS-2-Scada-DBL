@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { buildServer } from './server.js';
 import { FastifyInstance } from 'fastify';
 import { MqttTelemetryPayloadSchema } from '@dbl-scada/contracts';
-import { env } from './config/env.js';
+import { env, parseEnv } from './config/env.js';
 import { hashPassword } from './auth/password.js';
 import { loginRateLimiter } from './auth/rateLimiter.js';
 import { scadaDb } from './storage/db.js';
@@ -733,7 +733,26 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(totalizer1x.metrics.totalizer_m3).toBe(420);
   });
 
-  it('RTU-02: Freshness watchdog preserves cached metrics and quality on STALE and OFFLINE', () => {
+  it('RTU-02: Freshness watchdog defaults to 180s/600s, keeps 60s cadence LIVE, and preserves cached metrics on STALE and OFFLINE', () => {
+    const defaultEnv = parseEnv({});
+    expect(defaultEnv.FRESHNESS_STALE_SECONDS).toBe(180);
+    expect(defaultEnv.FRESHNESS_OFFLINE_SECONDS).toBe(600);
+
+    // Normal 30-60s RTU transmission interval must remain LIVE (no false STALE flicker)
+    const normalIntervalSampledAt = new Date(Date.now() - 60 * 1000).toISOString();
+    liveTelemetryStore.updateTelemetry(
+      'OHT-04',
+      { level_pct: 55.5, chlorine_mg_l: 0.38, flow_m3h: 18.2, totalizer_m3: 9000, temperature_c: 24.1 },
+      { level_pct: 'good', chlorine_mg_l: 'good', flow_m3h: 'good', totalizer_m3: 'good', temperature_c: 'good' },
+      normalIntervalSampledAt,
+      new Date().toISOString(),
+      100,
+      'boot-stale-test',
+      false
+    );
+    liveTelemetryStore.evaluateFreshness();
+    expect(liveTelemetryStore.getOhtState('OHT-04')?.status).toBe('LIVE');
+
     const staleSampledAt = new Date(Date.now() - (env.FRESHNESS_STALE_SECONDS + 5) * 1000).toISOString();
     liveTelemetryStore.updateTelemetry(
       'OHT-04',
