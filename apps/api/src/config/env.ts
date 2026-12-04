@@ -48,6 +48,9 @@ function optionalBooleanEnv() {
   return z.preprocess(parseBooleanInput, z.boolean().optional());
 }
 
+export type LtMode = 'inverted_pct' | 'meters_ullage' | 'direct_pct';
+const LtModeSchema = z.enum(['inverted_pct', 'meters_ullage', 'direct_pct']);
+
 const RawEnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   HOST: z.string().min(1).default('0.0.0.0'),
@@ -69,18 +72,25 @@ const RawEnvSchema = z.object({
   MQTT_CLIENT_ID: z.string().min(1).default('dbl-gandhisagar-gateway'),
   MQTT_TOPIC_PREFIX: z.string().min(1).default('dbl/gandhisagar/oht/v1'),
   MQTT_OHT01_TOPIC: z.string().min(1).default('dbl/oht/n25/hanspur'),
+  MQTT_OHT02_TOPIC: z.string().min(1).default('dbl/oht/n03-01/khimla'),
   MQTT_USERNAME: z.string().optional(),
   MQTT_PASSWORD: z.string().optional(),
   MQTT_CA_FILE: z.string().optional(),
   MQTT_RECONNECT_PERIOD_MS: z.coerce.number().int().positive().default(5000),
 
-  // OHT-01 Level Transmitter (LT_level) & Totalizer Calibration
+  // OHT-01 (OHT N 25 Hanspur) Level Transmitter (LT_level) & Totalizer Calibration
   // inverted_pct: LT_level 100 = 0% water (empty), 0 = 100% water (full/overflow)
   // meters_ullage: inverted air-gap distance in meters (2.027m full, 4.5m depth)
-  OHT01_LT_MODE: z.enum(['inverted_pct', 'meters_ullage']).default('inverted_pct'),
+  OHT01_LT_MODE: LtModeSchema.default('inverted_pct'),
   OHT01_LT_FULL_OFFSET_METERS: z.coerce.number().finite().nonnegative().default(2.027),
   OHT01_LT_TANK_HEIGHT_METERS: z.coerce.number().finite().positive().default(4.5),
   OHT01_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(10),
+
+  // OHT-02 (OHT N03-01 Khimla) Level Transmitter (LT_level) & Totalizer Calibration
+  // inverted_pct: LT_level 100 = 0% water (empty), 0 = 100% water (full/overflow)
+  // Khimla physical SBEM 151 MFM display equals MQTT totalizer directly (multiplier = 1)
+  OHT02_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT02_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
 
   // Freshness thresholds
   FRESHNESS_STALE_SECONDS: z.coerce.number().finite().positive().default(45),
@@ -112,14 +122,17 @@ export interface Env {
   MQTT_CLIENT_ID: string;
   MQTT_TOPIC_PREFIX: string;
   MQTT_OHT01_TOPIC: string;
+  MQTT_OHT02_TOPIC: string;
   MQTT_USERNAME?: string;
   MQTT_PASSWORD?: string;
   MQTT_CA_FILE?: string;
   MQTT_RECONNECT_PERIOD_MS: number;
-  OHT01_LT_MODE: 'inverted_pct' | 'meters_ullage';
+  OHT01_LT_MODE: LtMode;
   OHT01_LT_FULL_OFFSET_METERS: number;
   OHT01_LT_TANK_HEIGHT_METERS: number;
   OHT01_TOTALIZER_MULTIPLIER: number;
+  OHT02_LT_MODE: LtMode;
+  OHT02_TOTALIZER_MULTIPLIER: number;
   FRESHNESS_STALE_SECONDS: number;
   FRESHNESS_OFFLINE_SECONDS: number;
   STORAGE_MODE: 'postgres' | 'memory';

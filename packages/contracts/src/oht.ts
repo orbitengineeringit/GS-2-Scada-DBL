@@ -45,9 +45,9 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
   },
   {
     id: 'OHT-02',
-    name: 'OHT-02',
-    siteLabel: 'Jawad Sector A (Industrial Feeder)',
-    zone: 'Jawad Block',
+    name: 'OHT N03-01 Khimla',
+    siteLabel: 'Khimla',
+    zone: 'Khimla',
     capacityKl: 750,
     stagedHeightMeters: 20,
     active: true,

@@ -20,7 +20,20 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OHT_IDS).toHaveLength(12);
     expect(CONFIGURED_OHTS).toHaveLength(12);
     expect(OHT_IDS[0]).toBe('OHT-01');
+    expect(OHT_IDS[1]).toBe('OHT-02');
     expect(OHT_IDS[11]).toBe('OHT-12');
+    expect(CONFIGURED_OHTS[0]).toMatchObject({
+      id: 'OHT-01',
+      name: 'OHT N 25 Hanspur',
+      siteLabel: 'Hanspur',
+      zone: 'Hanspur',
+    });
+    expect(CONFIGURED_OHTS[1]).toMatchObject({
+      id: 'OHT-02',
+      name: 'OHT N03-01 Khimla',
+      siteLabel: 'Khimla',
+      zone: 'Khimla',
+    });
 
     // Confirm OhtIdSchema accepts valid IDs and rejects invalid
     expect(OhtIdSchema.safeParse('OHT-01').success).toBe(true);

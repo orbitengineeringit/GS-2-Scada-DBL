@@ -9,7 +9,7 @@ import {
   type OhtId,
   type SensorQuality,
 } from '@dbl-scada/contracts';
-import { env } from '../config/env.js';
+import { env, type LtMode } from '../config/env.js';
 import { liveTelemetryStore } from '../telemetry/liveStore.js';
 import { wsManager } from '../live/wsServer.js';
 import { alarmEngine } from '../alarms/alarmEngine.js';
@@ -102,6 +102,114 @@ export function convertInvertedPctToLevelPct(rawPct: number): number {
   return parseFloat(Math.max(0, Math.min(100, pct)).toFixed(2));
 }
 
+export interface OhtCalibrationConfig {
+  ohtId: OhtId;
+  topic: string | null;
+  defaultBootId: string;
+  ltMode: LtMode;
+  ltFullOffsetMeters: number;
+  ltTankHeightMeters: number;
+  totalizerMultiplier: number;
+}
+
+const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = ['OHT-01', 'OHT-02'];
+
+/**
+ * Per-OHT topic, LT_level scaling, and totalizer multiplier configuration.
+ * Reads from `env` dynamically so runtime/test overrides take effect immediately.
+ */
+export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
+  switch (ohtId) {
+    case 'OHT-01':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT01_TOPIC,
+        defaultBootId: 'rtu-hanspur',
+        ltMode: env.OHT01_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT01_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-02':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT02_TOPIC,
+        defaultBootId: 'rtu-khimla',
+        ltMode: env.OHT02_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT02_TOTALIZER_MULTIPLIER,
+      };
+    default:
+      return {
+        ohtId,
+        topic: null,
+        defaultBootId: `rtu-${ohtId.toLowerCase()}`,
+        ltMode: 'direct_pct',
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: 1,
+      };
+  }
+}
+
+export function getConfiguredRtuTopics(): Array<{ topic: string; ohtId: OhtId }> {
+  return CALIBRATED_RTU_OHT_IDS.map((ohtId) => {
+    const cfg = getOhtCalibration(ohtId);
+    return cfg.topic ? { topic: cfg.topic, ohtId } : null;
+  }).filter((entry): entry is { topic: string; ohtId: OhtId } => entry !== null);
+}
+
+function normalizeLtLevelReading(
+  rawValue: number,
+  calibration: OhtCalibrationConfig,
+): { value: number | null; outOfRange: boolean } {
+  if (calibration.ltMode === 'inverted_pct') {
+    if (rawValue < -5 || rawValue > 110) {
+      return { value: null, outOfRange: true };
+    }
+    return { value: convertInvertedPctToLevelPct(rawValue), outOfRange: false };
+  }
+  if (calibration.ltMode === 'meters_ullage') {
+    if (rawValue < -2 || rawValue > 50) {
+      return { value: null, outOfRange: true };
+    }
+    try {
+      return {
+        value: convertMetersToLevelPct(
+          rawValue,
+          calibration.ltFullOffsetMeters,
+          calibration.ltTankHeightMeters,
+        ),
+        outOfRange: false,
+      };
+    } catch {
+      return { value: null, outOfRange: true };
+    }
+  }
+  if (rawValue < 0 || rawValue > 100) {
+    return { value: null, outOfRange: true };
+  }
+  return { value: parseFloat(rawValue.toFixed(2)), outOfRange: false };
+}
+
+function scaleTotalizerReading(
+  rawValue: number,
+  calibration: OhtCalibrationConfig,
+): { value: number | null; outOfRange: boolean } {
+  if (rawValue < 0 || rawValue > 1e12) {
+    return { value: null, outOfRange: true };
+  }
+  const scaled =
+    calibration.totalizerMultiplier === 1
+      ? rawValue
+      : parseFloat((rawValue * calibration.totalizerMultiplier).toFixed(2));
+  if (!Number.isFinite(scaled) || scaled < 0 || scaled > 1e12) {
+    return { value: null, outOfRange: true };
+  }
+  return { value: scaled, outOfRange: false };
+}
+
 class MqttGateway {
   private client: MqttClient | null = null;
   private deviceTrackers = new Map<string, DeviceTracker>();
@@ -124,7 +232,8 @@ class MqttGateway {
 
     this.client.on('connect', () => {
       wsManager.isBrokerConnected = true;
-      const topics = [env.MQTT_OHT01_TOPIC, `${env.MQTT_TOPIC_PREFIX}/+/telemetry`];
+      const rtuTopics = getConfiguredRtuTopics().map((entry) => entry.topic);
+      const topics = Array.from(new Set([...rtuTopics, `${env.MQTT_TOPIC_PREFIX}/+/telemetry`]));
       if (env.ENABLE_DEMO_SIMULATOR) {
         topics.push(`${env.MQTT_TOPIC_PREFIX}/demo/+/telemetry`);
       }
@@ -156,37 +265,39 @@ class MqttGateway {
     allowed: boolean;
     expectedOhtId: OhtId | null;
     isDemo: boolean;
+    isRtuTopic: boolean;
   } {
-    if (topic === env.MQTT_OHT01_TOPIC) {
-      return { allowed: true, expectedOhtId: 'OHT-01', isDemo: false };
+    const rtuMatch = getConfiguredRtuTopics().find((entry) => entry.topic === topic);
+    if (rtuMatch) {
+      return { allowed: true, expectedOhtId: rtuMatch.ohtId, isDemo: false, isRtuTopic: true };
     }
 
     const prefixWithSlash = `${env.MQTT_TOPIC_PREFIX}/`;
     if (!topic.startsWith(prefixWithSlash)) {
-      return { allowed: false, expectedOhtId: null, isDemo: false };
+      return { allowed: false, expectedOhtId: null, isDemo: false, isRtuTopic: false };
     }
 
     const segments = topic.slice(prefixWithSlash.length).split('/');
     if (segments.length === 2 && segments[1] === 'telemetry') {
       const parsedId = OhtIdSchema.safeParse(segments[0]);
       if (!parsedId.success) {
-        return { allowed: false, expectedOhtId: null, isDemo: false };
+        return { allowed: false, expectedOhtId: null, isDemo: false, isRtuTopic: false };
       }
-      return { allowed: true, expectedOhtId: parsedId.data, isDemo: false };
+      return { allowed: true, expectedOhtId: parsedId.data, isDemo: false, isRtuTopic: false };
     }
 
     if (segments.length === 3 && segments[0] === 'demo' && segments[2] === 'telemetry') {
       if (!env.ENABLE_DEMO_SIMULATOR) {
-        return { allowed: false, expectedOhtId: null, isDemo: true };
+        return { allowed: false, expectedOhtId: null, isDemo: true, isRtuTopic: false };
       }
       const parsedId = OhtIdSchema.safeParse(segments[1]);
       if (!parsedId.success) {
-        return { allowed: false, expectedOhtId: null, isDemo: true };
+        return { allowed: false, expectedOhtId: null, isDemo: true, isRtuTopic: false };
       }
-      return { allowed: true, expectedOhtId: parsedId.data, isDemo: true };
+      return { allowed: true, expectedOhtId: parsedId.data, isDemo: true, isRtuTopic: false };
     }
 
-    return { allowed: false, expectedOhtId: null, isDemo: false };
+    return { allowed: false, expectedOhtId: null, isDemo: false, isRtuTopic: false };
   }
 
   public normalizeTopicPayload(topic: string, rawObj: Record<string, any>): Record<string, any> {
@@ -196,7 +307,7 @@ class MqttGateway {
     const hasRData =
       isSafePlainObject(rawObj.params) && Array.isArray(rawObj.params.r_data);
 
-    if (topic !== env.MQTT_OHT01_TOPIC && !hasRData) return rawObj;
+    if (!topicTarget.isRtuTopic && !hasRData) return rawObj;
 
     const toNum = (v: unknown): number | null | undefined => {
       if (v === null || v === undefined || typeof v === 'boolean' || typeof v === 'object') {
@@ -208,6 +319,7 @@ class MqttGateway {
     };
 
     const defaultDeviceId: OhtId = topicTarget.expectedOhtId ?? 'OHT-01';
+    const calibration = getOhtCalibration(defaultDeviceId);
     const trackerLookupKey = `${topicTarget.isDemo ? 'demo' : 'live'}:${defaultDeviceId}`;
     const prevSeq =
       this.deviceTrackers.get(trackerLookupKey)?.lastSeq ??
@@ -245,25 +357,10 @@ class MqttGateway {
           if (val === null) {
             metrics.level_pct = null;
             quality.level_pct = q;
-          } else if (env.OHT01_LT_MODE === 'inverted_pct') {
-            if (val < -5 || val > 110) {
-              metrics.level_pct = null;
-              quality.level_pct = 'bad';
-            } else {
-              metrics.level_pct = convertInvertedPctToLevelPct(val);
-              quality.level_pct = q;
-            }
-          } else if (val < -2 || val > 50) {
-            metrics.level_pct = null;
-            quality.level_pct = 'bad';
           } else {
-            try {
-              metrics.level_pct = convertMetersToLevelPct(val);
-              quality.level_pct = q;
-            } catch {
-              metrics.level_pct = null;
-              quality.level_pct = 'bad';
-            }
+            const normalized = normalizeLtLevelReading(val, calibration);
+            metrics.level_pct = normalized.value;
+            quality.level_pct = normalized.outOfRange ? 'bad' : q;
           }
         } else if (key === 'level_pct') {
           if (val !== null && (val < 0 || val > 100)) {
@@ -282,21 +379,13 @@ class MqttGateway {
             quality.flow_m3h = q;
           }
         } else if (key === 'totalizer' || key === 'totalizer_m3') {
-          if (val !== null && (val < 0 || val > 1e12)) {
+          if (val === null) {
             metrics.totalizer_m3 = null;
-            quality.totalizer_m3 = 'bad';
+            quality.totalizer_m3 = q;
           } else {
-            const scaled =
-              val !== null && defaultDeviceId === 'OHT-01'
-                ? parseFloat((val * env.OHT01_TOTALIZER_MULTIPLIER).toFixed(2))
-                : val;
-            if (scaled !== null && (scaled < 0 || scaled > 1e12)) {
-              metrics.totalizer_m3 = null;
-              quality.totalizer_m3 = 'bad';
-            } else {
-              metrics.totalizer_m3 = scaled;
-              quality.totalizer_m3 = q;
-            }
+            const scaled = scaleTotalizerReading(val, calibration);
+            metrics.totalizer_m3 = scaled.value;
+            quality.totalizer_m3 = scaled.outOfRange ? 'bad' : q;
           }
         } else if (key === 'chlorine' || key === 'chlorine_mg_l') {
           if (val !== null && (val < 0 || val > 20)) {
@@ -326,7 +415,7 @@ class MqttGateway {
         boot_id:
           typeof rawObj.params.id === 'string' && rawObj.params.id.trim().length > 0
             ? rawObj.params.id.slice(0, 128)
-            : 'rtu-hanspur',
+            : calibration.defaultBootId,
         seq: prevSeq + 1,
         ts: new Date().toISOString(),
         metrics,
@@ -344,24 +433,9 @@ class MqttGateway {
     if (rawLevelPct !== undefined && rawLevelPct !== null) {
       normalizedLevelPct = parseFloat(rawLevelPct.toFixed(2));
     } else if (rawLtMeters !== undefined && rawLtMeters !== null) {
-      if (env.OHT01_LT_MODE === 'inverted_pct') {
-        if (rawLtMeters >= -5 && rawLtMeters <= 110) {
-          normalizedLevelPct = convertInvertedPctToLevelPct(rawLtMeters);
-        } else {
-          normalizedLevelPct = null;
-          levelOutOfRange = true;
-        }
-      } else if (rawLtMeters >= -2 && rawLtMeters <= 50) {
-        try {
-          normalizedLevelPct = convertMetersToLevelPct(rawLtMeters);
-        } catch {
-          normalizedLevelPct = null;
-          levelOutOfRange = true;
-        }
-      } else {
-        normalizedLevelPct = null;
-        levelOutOfRange = true;
-      }
+      const normalized = normalizeLtLevelReading(rawLtMeters, calibration);
+      normalizedLevelPct = normalized.value;
+      levelOutOfRange = normalized.outOfRange;
     } else if (rawLevelFallback !== undefined && rawLevelFallback !== null) {
       normalizedLevelPct = parseFloat(rawLevelFallback.toFixed(2));
     }
@@ -371,8 +445,10 @@ class MqttGateway {
     const normalizedTotalizer =
       rawTotalizerExplicit !== undefined
         ? rawTotalizerExplicit
-        : rawTotalizerUnscaled !== undefined && rawTotalizerUnscaled !== null && defaultDeviceId === 'OHT-01'
-        ? parseFloat((rawTotalizerUnscaled * env.OHT01_TOTALIZER_MULTIPLIER).toFixed(2))
+        : rawTotalizerUnscaled !== undefined && rawTotalizerUnscaled !== null
+        ? calibration.totalizerMultiplier === 1
+          ? rawTotalizerUnscaled
+          : parseFloat((rawTotalizerUnscaled * calibration.totalizerMultiplier).toFixed(2))
         : rawTotalizerUnscaled;
 
     const resolvedTs =
@@ -395,7 +471,7 @@ class MqttGateway {
       boot_id:
         typeof rawObj.boot_id === 'string' && rawObj.boot_id.trim().length > 0
           ? rawObj.boot_id.slice(0, 128)
-          : 'rtu-hanspur',
+          : calibration.defaultBootId,
       seq: rawObj.seq !== undefined ? rawObj.seq : prevSeq + 1,
       ts: resolvedTs,
       metrics: {

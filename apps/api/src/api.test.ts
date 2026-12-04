@@ -15,6 +15,7 @@ import {
   mqttGateway,
   convertMetersToLevelPct,
   convertInvertedPctToLevelPct,
+  getConfiguredRtuTopics,
 } from './ingest/mqttGateway.js';
 import { sanitizeCsvCell, sanitizeSpreadsheetText } from './exports/exportWorker.js';
 
@@ -124,6 +125,13 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     const ohts = JSON.parse(response.payload);
     expect(ohts).toHaveLength(12);
     expect(ohts[0].id).toBe('OHT-01');
+    expect(ohts[0].name).toBe('OHT N 25 Hanspur');
+    expect(ohts[1]).toMatchObject({
+      id: 'OHT-02',
+      name: 'OHT N03-01 Khimla',
+      siteLabel: 'Khimla',
+      zone: 'Khimla',
+    });
     expect(ohts[11].id).toBe('OHT-12');
   });
 
@@ -540,6 +548,81 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(uncachedBad.metrics.level_pct).toBeNull();
     expect(uncachedBad.metrics.level_pct).not.toBe(0);
     expect(uncachedBad.quality.level_pct).toBe('bad');
+  });
+
+  it('RTU-OHT02: OHT-02 (OHT N03-01 Khimla) converts inverted LT_level % and 1x totalizer on dbl/oht/n03-01/khimla', () => {
+    expect(env.MQTT_OHT02_TOPIC).toBe('dbl/oht/n03-01/khimla');
+    expect(env.OHT02_LT_MODE).toBe('inverted_pct');
+    expect(env.OHT02_TOTALIZER_MULTIPLIER).toBe(1);
+    expect(getConfiguredRtuTopics()).toEqual([
+      { topic: env.MQTT_OHT01_TOPIC, ohtId: 'OHT-01' },
+      { topic: env.MQTT_OHT02_TOPIC, ohtId: 'OHT-02' },
+    ]);
+
+    const khimlaFieldPayload = JSON.stringify({
+      params: {
+        dir: 'up',
+        id: '00601924123100049472',
+        r_data: [
+          { name: 'LT_level', value: '47', err: '0' },
+          { name: 'flow_rate', value: '38.4541', err: '0' },
+          { name: 'totalizer', value: '326', err: '0' },
+          { name: 'chlorine', value: '0.01', err: '0' },
+          { name: 'temperature', value: '23.1839', err: '0' },
+        ],
+      },
+    });
+    mqttGateway.handleMessage(env.MQTT_OHT02_TOPIC, Buffer.from(khimlaFieldPayload, 'utf8'));
+
+    const khimlaState = liveTelemetryStore.getOhtState('OHT-02');
+    expect(khimlaState?.status).toBe('LIVE');
+    expect(khimlaState?.bootId).toBe('00601924123100049472');
+    expect(khimlaState?.metrics.level_pct).toBe(53);
+    expect(khimlaState?.metrics.flow_m3h).toBe(38.4541);
+    expect(khimlaState?.metrics.totalizer_m3).toBe(326);
+    expect(khimlaState?.metrics.chlorine_mg_l).toBe(0.01);
+    expect(khimlaState?.metrics.temperature_c).toBe(23.1839);
+
+    // LT_level = 100 -> 0% (empty) and LT_level = 0 -> 100% (full/overflow)
+    mqttGateway.handleMessage(
+      env.MQTT_OHT02_TOPIC,
+      Buffer.from(
+        JSON.stringify({
+          params: { dir: 'up', id: '00601924123100049472', r_data: [{ name: 'LT_level', value: '100', err: '0' }] },
+        }),
+        'utf8'
+      )
+    );
+    expect(liveTelemetryStore.getOhtState('OHT-02')?.metrics.level_pct).toBe(0);
+
+    mqttGateway.handleMessage(
+      env.MQTT_OHT02_TOPIC,
+      Buffer.from(
+        JSON.stringify({
+          params: { dir: 'up', id: '00601924123100049472', r_data: [{ name: 'LT_level', value: '0', err: '0' }] },
+        }),
+        'utf8'
+      )
+    );
+    expect(liveTelemetryStore.getOhtState('OHT-02')?.metrics.level_pct).toBe(100);
+
+    // Out-of-range LT_level and err="1" stay null with bad quality
+    const khimlaOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT02_TOPIC, {
+      params: { dir: 'up', id: '00601924123100049472', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
+    });
+    expect(khimlaOutOfRange.metrics.level_pct).toBeNull();
+    expect(khimlaOutOfRange.quality.level_pct).toBe('bad');
+
+    // Verify OHT-01 retains 10x totalizer alongside OHT-02 1x totalizer
+    const hanspurNormalized = mqttGateway.normalizeTopicPayload(env.MQTT_OHT01_TOPIC, {
+      params: {
+        dir: 'up',
+        id: '00601924123100031414',
+        r_data: [{ name: 'totalizer', value: '191.7', err: '0' }],
+      },
+    });
+    expect(hanspurNormalized.device_id).toBe('OHT-01');
+    expect(hanspurNormalized.metrics.totalizer_m3).toBe(1917);
   });
 
   it('RTU-02: Freshness watchdog preserves cached metrics and quality on STALE and OFFLINE', () => {
