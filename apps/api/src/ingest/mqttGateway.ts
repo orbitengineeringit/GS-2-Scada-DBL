@@ -113,7 +113,7 @@ export interface OhtCalibrationConfig {
   totalizerMultiplier: number;
 }
 
-const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = ['OHT-01', 'OHT-02', 'OHT-03'];
+const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = ['OHT-01', 'OHT-02', 'OHT-03', 'OHT-04'];
 
 /**
  * Per-OHT topic, LT_level scaling, and totalizer multiplier configuration.
@@ -150,6 +150,16 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
         ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT03_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-04':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT04_TOPIC,
+        defaultBootId: 'rtu-khetpaliya',
+        ltMode: env.OHT04_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT04_TOTALIZER_MULTIPLIER,
       };
     default:
       return {
