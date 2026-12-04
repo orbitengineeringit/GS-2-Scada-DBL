@@ -17,6 +17,7 @@ import {
   type OhtGridCardItem,
 } from '../features/ohts/ohtGridUtils.js';
 import { formatDataAge, formatIstDateTime } from '../design/tokens.js';
+import { GoogleMapsLocationButton } from '../components/scada/GoogleMapsLocationButton.js';
 import {
   Search,
   Filter,
@@ -1083,16 +1084,19 @@ export const OHTGridPage: React.FC = () => {
               </div>
 
               <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate min-w-0">
                   {tank.id} · {tank.capacityKl} KL · {tank.ageLabel}
                 </span>
-                <Link
-                  to={`/oht/${tank.id}`}
-                  className="inline-flex items-center gap-1 min-h-[44px] px-2.5 -my-2 -mr-2 rounded-xl text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 transition-colors cursor-pointer shrink-0"
-                >
-                  <span>View Details</span>
-                  <span aria-hidden="true">→</span>
-                </Link>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <GoogleMapsLocationButton oht={tank} variant="compact" stopPropagation />
+                  <Link
+                    to={`/oht/${tank.id}`}
+                    className="inline-flex items-center gap-1 min-h-[44px] px-2.5 -my-2 -mr-2 rounded-xl text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 transition-colors cursor-pointer shrink-0"
+                  >
+                    <span>View Details</span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                </div>
               </div>
             </div>
           ))}

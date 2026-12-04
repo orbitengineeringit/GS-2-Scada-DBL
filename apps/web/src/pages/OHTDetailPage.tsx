@@ -10,6 +10,7 @@ import { OHTDetailProcess } from '../components/scada/OHTDetailProcess.js';
 import { TrendsModal } from '../components/trends/TrendsModal.js';
 import { Sparkline } from '../components/scada/Sparkline.js';
 import { TankBadgeIcon } from '../components/scada/TankBadgeIcon.js';
+import { GoogleMapsLocationButton } from '../components/scada/GoogleMapsLocationButton.js';
 import {
   Activity,
   LineChart,
@@ -722,59 +723,67 @@ export const OHTDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. ROW 3: View Tabs (Process | Trends | Historical Records) */}
-      <div
-        role="tablist"
-        aria-label="Tank data views"
-        className="grid grid-cols-3 sm:inline-flex items-center gap-1.5 sm:gap-2.5 mb-4 w-full sm:w-auto"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'process'}
-          onClick={() => handleTabChange('process')}
-          className={`min-h-[44px] flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-            activeTab === 'process'
-              ? 'bg-[#0084ff] text-white shadow-xs'
-              : 'bg-white sm:bg-transparent dark:bg-slate-900 sm:dark:bg-transparent border border-slate-200/80 sm:border-transparent dark:border-slate-800 text-slate-700 hover:text-[#0084ff] hover:bg-slate-100/70 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 font-semibold'
-          }`}
+      {/* 3. ROW 3: View Tabs (Process | Trends | Historical Records) + Direct Location Link */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4">
+        <div
+          role="tablist"
+          aria-label="Tank data views"
+          className="grid grid-cols-3 sm:inline-flex items-center gap-1.5 sm:gap-2.5 w-full sm:w-auto"
         >
-          <Activity className="w-4 h-4 shrink-0" />
-          <span className="sm:hidden truncate">Process</span>
-          <span className="hidden sm:inline whitespace-nowrap">Process Mimic &amp; Instrumentation</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'process'}
+            onClick={() => handleTabChange('process')}
+            className={`min-h-[44px] flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              activeTab === 'process'
+                ? 'bg-[#0084ff] text-white shadow-xs'
+                : 'bg-white sm:bg-transparent dark:bg-slate-900 sm:dark:bg-transparent border border-slate-200/80 sm:border-transparent dark:border-slate-800 text-slate-700 hover:text-[#0084ff] hover:bg-slate-100/70 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 font-semibold'
+            }`}
+          >
+            <Activity className="w-4 h-4 shrink-0" />
+            <span className="sm:hidden truncate">Process</span>
+            <span className="hidden sm:inline whitespace-nowrap">Process Mimic &amp; Instrumentation</span>
+          </button>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'trends'}
-          onClick={() => handleTabChange('trends')}
-          className={`min-h-[44px] flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-            activeTab === 'trends'
-              ? 'bg-[#0084ff] text-white shadow-xs'
-              : 'bg-white sm:bg-transparent dark:bg-slate-900 sm:dark:bg-transparent border border-slate-200/80 sm:border-transparent dark:border-slate-800 text-slate-700 hover:text-[#0084ff] hover:bg-slate-100/70 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 font-semibold'
-          }`}
-        >
-          <LineChart className="w-4 h-4 shrink-0" />
-          <span className="sm:hidden truncate">Trends</span>
-          <span className="hidden sm:inline whitespace-nowrap">Realtime &amp; Historical Trends</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'trends'}
+            onClick={() => handleTabChange('trends')}
+            className={`min-h-[44px] flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              activeTab === 'trends'
+                ? 'bg-[#0084ff] text-white shadow-xs'
+                : 'bg-white sm:bg-transparent dark:bg-slate-900 sm:dark:bg-transparent border border-slate-200/80 sm:border-transparent dark:border-slate-800 text-slate-700 hover:text-[#0084ff] hover:bg-slate-100/70 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 font-semibold'
+            }`}
+          >
+            <LineChart className="w-4 h-4 shrink-0" />
+            <span className="sm:hidden truncate">Trends</span>
+            <span className="hidden sm:inline whitespace-nowrap">Realtime &amp; Historical Trends</span>
+          </button>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'history'}
-          onClick={() => handleTabChange('history')}
-          className={`min-h-[44px] flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-            activeTab === 'history'
-              ? 'bg-[#0084ff] text-white shadow-xs'
-              : 'bg-white sm:bg-transparent dark:bg-slate-900 sm:dark:bg-transparent border border-slate-200/80 sm:border-transparent dark:border-slate-800 text-slate-700 hover:text-[#0084ff] hover:bg-slate-100/70 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 font-semibold'
-          }`}
-        >
-          <Clock className="w-4 h-4 shrink-0" />
-          <span className="sm:hidden truncate">History</span>
-          <span className="hidden sm:inline whitespace-nowrap">Historical Records</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'history'}
+            onClick={() => handleTabChange('history')}
+            className={`min-h-[44px] flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              activeTab === 'history'
+                ? 'bg-[#0084ff] text-white shadow-xs'
+                : 'bg-white sm:bg-transparent dark:bg-slate-900 sm:dark:bg-transparent border border-slate-200/80 sm:border-transparent dark:border-slate-800 text-slate-700 hover:text-[#0084ff] hover:bg-slate-100/70 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 font-semibold'
+            }`}
+          >
+            <Clock className="w-4 h-4 shrink-0" />
+            <span className="sm:hidden truncate">History</span>
+            <span className="hidden sm:inline whitespace-nowrap">Historical Records</span>
+          </button>
+        </div>
+
+        <GoogleMapsLocationButton
+          oht={metadata}
+          variant="pill"
+          className="self-start sm:self-auto"
+        />
       </div>
 
       {/* TAB CONTENT 1: Process Mimic (Default Exact Target UI) */}

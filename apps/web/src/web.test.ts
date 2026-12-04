@@ -1680,6 +1680,107 @@ describe('SCADA UI Engineering Verification', () => {
     expect(oht04Html).toContain('inlet-pipe-flow-active');
     expect(oht04Html).not.toContain('Stopped');
   });
+
+  it('Google Maps Location Links: exact OHT-01..OHT-06 URLs, null for OHT-07..OHT-12, and multicolor pin SVG SSR', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { buildGoogleMapsLocationUrl, getOhtLocationInfo } = await import(
+      './features/ohts/ohtMetadata.js'
+    );
+    const { GoogleMapsLocationButton } = await import(
+      './components/scada/GoogleMapsLocationButton.js'
+    );
+
+    const expectedCoords = [
+      { id: 'OHT-01', name: 'OHT N 25 Hanspur', lat: 24.447765, lng: 75.189505 },
+      { id: 'OHT-02', name: 'OHT N03-01 Khimla', lat: 23.25825, lng: 75.686362 },
+      { id: 'OHT-03', name: 'OHMBR-01 Besala', lat: 24.54385, lng: 75.477632 },
+      { id: 'OHT-04', name: 'OHT N07 Khetpaliya', lat: 24.495926, lng: 75.403064 },
+      { id: 'OHT-05', name: 'OHT N08-02 Jodmi', lat: 24.440528, lng: 75.429021 },
+      { id: 'OHT-06', name: 'OHT N14-1 Kundaliya', lat: 24.470427, lng: 75.334413 },
+    ] as const;
+
+    for (const item of expectedCoords) {
+      const expectedUrl = `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`;
+      const expectedHtmlHref = expectedUrl.replaceAll('&', '&amp;');
+      expect(buildGoogleMapsLocationUrl(item.lat, item.lng)).toBe(expectedUrl);
+
+      const infoById = getOhtLocationInfo(item.id);
+      expect(infoById).toEqual({
+        latitude: item.lat,
+        longitude: item.lng,
+        mapsUrl: expectedUrl,
+      });
+
+      const meta = CONFIGURED_OHTS.find((o) => o.id === item.id)!;
+      const pillHtml = renderToStaticMarkup(
+        React.createElement(GoogleMapsLocationButton, { oht: meta, variant: 'pill' })
+      );
+      expect(pillHtml).toContain(`href="${expectedHtmlHref}"`);
+      expect(pillHtml).toContain('target="_blank"');
+      expect(pillHtml).toContain('rel="noopener noreferrer"');
+      expect(pillHtml).toContain(`aria-label="Open ${item.name} location in Google Maps (opens in new tab)"`);
+      expect(pillHtml).toContain('Location');
+      expect(pillHtml).toContain('aria-hidden="true"');
+      expect(pillHtml).toContain('#EA4335');
+      expect(pillHtml).toContain('#4285F4');
+      expect(pillHtml).toContain('#FBBC05');
+      expect(pillHtml).toContain('#34A853');
+      expect(pillHtml).toContain('#FFFFFF');
+
+      const compactHtml = renderToStaticMarkup(
+        React.createElement(GoogleMapsLocationButton, {
+          oht: meta,
+          variant: 'compact',
+          stopPropagation: true,
+        })
+      );
+      expect(compactHtml).toContain(`href="${expectedHtmlHref}"`);
+      expect(compactHtml).toContain('target="_blank"');
+      expect(compactHtml).toContain('rel="noopener noreferrer"');
+      expect(compactHtml).not.toContain('>Location<');
+      expect(compactHtml).toContain('#EA4335');
+    }
+
+    for (const missingId of ['OHT-07', 'OHT-08', 'OHT-09', 'OHT-10', 'OHT-11', 'OHT-12'] as const) {
+      expect(getOhtLocationInfo(missingId)).toBeNull();
+      const meta = CONFIGURED_OHTS.find((o) => o.id === missingId)!;
+      const html = renderToStaticMarkup(
+        React.createElement(GoogleMapsLocationButton, { oht: meta, variant: 'pill' })
+      );
+      expect(html).toBe('');
+    }
+
+    // Explicit coordinates override & explicit null suppression
+    const customInfo = getOhtLocationInfo({
+      id: 'OHT-07',
+      latitude: 24.123456,
+      longitude: 75.654321,
+    });
+    expect(customInfo).toEqual({
+      latitude: 24.123456,
+      longitude: 75.654321,
+      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=24.123456,75.654321',
+    });
+    expect(
+      getOhtLocationInfo({
+        id: 'OHT-01',
+        latitude: null,
+        longitude: null,
+      })
+    ).toBeNull();
+
+    const srcRoot = path.resolve(__dirname);
+    const detailSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTDetailPage.tsx'), 'utf8');
+    expect(detailSrc).toContain('GoogleMapsLocationButton');
+    expect(detailSrc).toContain('variant="pill"');
+
+    const gridSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTGridPage.tsx'), 'utf8');
+    expect(gridSrc).toContain('GoogleMapsLocationButton');
+    expect(gridSrc).toContain('variant="compact"');
+  });
 });
 
 
