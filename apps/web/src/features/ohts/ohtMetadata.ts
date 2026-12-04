@@ -62,8 +62,8 @@ export function useOhtMetadata(ohtId: OhtId): OhtMetadata {
 
 /**
  * Primary display name for an OHT:
- * Returns configured project name when distinct from ID (e.g. "OHT N 25 Hanspur", "OHT N03-01 Khimla", "OHT N07 Khetpaliya", "OHT N08-02 Jodmi"),
- * otherwise returns the canonical OHT ID ("OHT-06" .. "OHT-12").
+ * Returns configured project name when distinct from ID (e.g. "OHT N 25 Hanspur", "OHT N03-01 Khimla", "OHT N07 Khetpaliya", "OHT N08-02 Jodmi", "OHT N14-1 Kundaliya"),
+ * otherwise returns the canonical OHT ID ("OHT-07" .. "OHT-12").
  */
 export function getOhtPrimaryName(meta: Pick<OhtMetadata, 'id' | 'name'>): string {
   const trimmedName = meta.name?.trim();
@@ -75,7 +75,7 @@ export function getOhtPrimaryName(meta: Pick<OhtMetadata, 'id' | 'name'>): strin
 
 /**
  * Full header title for detail views:
- * Named OHTs display their full name; generic OHTs display "OHT-06 — <siteLabel>".
+ * Named OHTs display their full name; generic OHTs display "OHT-07 — <siteLabel>".
  */
 export function getOhtFullTitle(meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLabel'>): string {
   const trimmedName = meta.name?.trim();
@@ -90,7 +90,8 @@ export function getOhtFullTitle(meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLab
  * Compact tank-wall emblem label inside the 3D process mimic bowl:
  * Strips trailing siteLabel from named OHTs ("OHT N 25 Hanspur" -> "OHT N 25",
  * "OHT N03-01 Khimla" -> "OHT N03-01", "OHMBR-01 Besala" -> "OHMBR-01",
- * "OHT N07 Khetpaliya" -> "OHT N07", "OHT N08-02 Jodmi" -> "OHT N08-02"),
+ * "OHT N07 Khetpaliya" -> "OHT N07", "OHT N08-02 Jodmi" -> "OHT N08-02",
+ * "OHT N14-1 Kundaliya" -> "OHT N14-1"),
  * falling back to OHT ID.
  */
 export function getOhtShortWallLabel(meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLabel'>): string {
@@ -119,7 +120,8 @@ export function getOhtShortWallLabel(meta: Pick<OhtMetadata, 'id' | 'name' | 'si
  * - Named OHMBR ("OHMBR-01 Besala"): "OHT-03 · OHMBR-01 Besala"
  * - Named OHT ("OHT N07 Khetpaliya"): "OHT-04 · OHT N07 Khetpaliya"
  * - Named OHT ("OHT N08-02 Jodmi"): "OHT-05 · OHT N08-02 Jodmi"
- * - Generic OHT ("OHT-06"): "OHT-06 · <siteLabel>"
+ * - Named OHT ("OHT N14-1 Kundaliya"): "OHT-06 · OHT N14-1 Kundaliya"
+ * - Generic OHT ("OHT-07"): "OHT-07 · <siteLabel>"
  */
 export function getOhtSelectorLabel(
   meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLabel'>
