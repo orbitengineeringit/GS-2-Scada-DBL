@@ -860,10 +860,18 @@ describe('SCADA UI Engineering Verification', () => {
       path.join(srcRoot, 'components/scada/OHTDetailProcess.tsx'),
       'utf8'
     );
+    expect(processSrc).toContain('(From WTP)');
+    expect(processSrc).toContain('inlet-direction-label');
     expect(processSrc).toContain('(To Distribution)');
+    expect(processSrc).toContain('outlet-direction-label');
+    expect(processSrc).toContain('FlowDirectionArrow');
     expect(processSrc).not.toContain('To City');
-    expect(processSrc).toContain('/assets/mimic_base_empty_tank.png?v=20261204b');
+    expect(processSrc).toContain('/assets/mimic_base_empty_tank.png?v=20261204c');
     expect(processSrc).toContain('/assets/mimic_tank_ladder_fg.png?v=20261204');
+    expect(processSrc).not.toMatch(/Stale \(Cached\)|STALE \(Cached\)|Offline \(Cached\)|OFFLINE \(Cached\)/);
+
+    const gridSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTGridPage.tsx'), 'utf8');
+    expect(gridSrc).not.toMatch(/Stale \(Cached\)|STALE \(Cached\)|Offline \(Cached\)|OFFLINE \(Cached\)/);
     expect(processSrc).toContain('inlet-pipe-flow-active');
     expect(processSrc).toContain('outlet-pipe-flow-active');
     expect(processSrc).toContain('lt01-leader-line');
