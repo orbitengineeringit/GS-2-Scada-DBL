@@ -112,7 +112,7 @@ export interface OhtCalibrationConfig {
   totalizerMultiplier: number;
 }
 
-const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = ['OHT-01', 'OHT-02'];
+const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = ['OHT-01', 'OHT-02', 'OHT-03'];
 
 /**
  * Per-OHT topic, LT_level scaling, and totalizer multiplier configuration.
@@ -139,6 +139,16 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
         ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT02_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-03':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT03_TOPIC,
+        defaultBootId: 'rtu-ohmbr01',
+        ltMode: env.OHT03_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT03_TOTALIZER_MULTIPLIER,
       };
     default:
       return {
@@ -329,7 +339,13 @@ class MqttGateway {
     // Handle RTU format: {"params":{"dir":"up","id":"...","r_data":[{"name":"LT_leveL","value":"2.077","err":"0"}, ...]}}
     if (hasRData && isSafePlainObject(rawObj.params)) {
       const rDataList = (rawObj.params.r_data as unknown[]).slice(0, MAX_RDATA_ITEMS);
-      const metrics: Record<string, number | null> = {};
+      const metrics: Record<string, number | null> = {
+        level_pct: null,
+        chlorine_mg_l: null,
+        flow_m3h: null,
+        totalizer_m3: null,
+        temperature_c: null,
+      };
       const quality: Record<string, SensorQuality> = {
         level_pct: 'missing',
         chlorine_mg_l: 'missing',
@@ -388,7 +404,10 @@ class MqttGateway {
             quality.totalizer_m3 = scaled.outOfRange ? 'bad' : q;
           }
         } else if (key === 'chlorine' || key === 'chlorine_mg_l') {
-          if (val !== null && (val < 0 || val > 20)) {
+          if (
+            val !== null &&
+            (val < env.CHLORINE_RANGE_MIN_PPM || val > env.CHLORINE_RANGE_MAX_PPM)
+          ) {
             metrics.chlorine_mg_l = null;
             quality.chlorine_mg_l = 'bad';
           } else {

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { buildServer } from './server.js';
 import { FastifyInstance } from 'fastify';
+import { MqttTelemetryPayloadSchema } from '@dbl-scada/contracts';
 import { env } from './config/env.js';
 import { hashPassword } from './auth/password.js';
 import { loginRateLimiter } from './auth/rateLimiter.js';
@@ -175,7 +176,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
   it('A08: Distinguishes true 0.0 from null/stale/missing', async () => {
     const now = new Date().toISOString();
     const zeroState = liveTelemetryStore.updateTelemetry(
-      'OHT-03',
+      'OHT-06',
       {
         level_pct: 0.0,
         chlorine_mg_l: 0.40,
@@ -558,6 +559,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(getConfiguredRtuTopics()).toEqual([
       { topic: env.MQTT_OHT01_TOPIC, ohtId: 'OHT-01' },
       { topic: env.MQTT_OHT02_TOPIC, ohtId: 'OHT-02' },
+      { topic: env.MQTT_OHT03_TOPIC, ohtId: 'OHT-03' },
     ]);
 
     const khimlaFieldPayload = JSON.stringify({
@@ -624,6 +626,111 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     });
     expect(hanspurNormalized.device_id).toBe('OHT-01');
     expect(hanspurNormalized.metrics.totalizer_m3).toBe(1917);
+  });
+
+  it('RTU-OHT03: OHT-03 (OHMBR-01 Besala) handles dbl/oht/OHMBR-01, 0-5 ppm chlorine, omitted flow/totalizer, and partial err=1 faults', () => {
+    expect(env.MQTT_OHT03_TOPIC).toBe('dbl/oht/OHMBR-01');
+    expect(env.OHT03_LT_MODE).toBe('inverted_pct');
+    expect(env.OHT03_TOTALIZER_MULTIPLIER).toBe(1);
+    expect(env.CHLORINE_RANGE_MIN_PPM).toBe(0);
+    expect(env.CHLORINE_RANGE_MAX_PPM).toBe(5);
+    expect(getConfiguredRtuTopics()).toContainEqual({
+      topic: 'dbl/oht/OHMBR-01',
+      ohtId: 'OHT-03',
+    });
+
+    // Sample B (live fault): chlorine omits "value" when err="1", while LT_level & temperature remain valid
+    const besalaFaultObj = {
+      params: {
+        dir: 'up',
+        id: '00601924123100055602',
+        r_data: [
+          { name: 'LT_level', value: '94', err: '0' },
+          { name: 'chlorine', err: '1' },
+          { name: 'temperature', value: '21.6425', err: '0' },
+        ],
+      },
+    };
+    const faultNormalized = mqttGateway.normalizeTopicPayload(env.MQTT_OHT03_TOPIC, besalaFaultObj);
+    expect(MqttTelemetryPayloadSchema.safeParse(faultNormalized).success).toBe(true);
+    expect(faultNormalized.device_id).toBe('OHT-03');
+    expect(faultNormalized.boot_id).toBe('00601924123100055602');
+    expect(faultNormalized.metrics.level_pct).toBe(6);
+    expect(faultNormalized.quality.level_pct).toBe('good');
+    expect(faultNormalized.metrics.chlorine_mg_l).toBeNull();
+    expect(faultNormalized.quality.chlorine_mg_l).toBe('bad');
+    expect(faultNormalized.metrics.temperature_c).toBe(21.6425);
+    expect(faultNormalized.quality.temperature_c).toBe('good');
+    expect(faultNormalized.metrics.flow_m3h).toBeNull();
+    expect(faultNormalized.quality.flow_m3h).toBe('missing');
+    expect(faultNormalized.metrics.totalizer_m3).toBeNull();
+    expect(faultNormalized.quality.totalizer_m3).toBe('missing');
+
+    // Ingesting Sample B on uncached OHT-03 keeps chlorine null/bad and flow/totalizer null/missing
+    mqttGateway.handleMessage(env.MQTT_OHT03_TOPIC, Buffer.from(JSON.stringify(besalaFaultObj), 'utf8'));
+    const stateAfterFault = liveTelemetryStore.getOhtState('OHT-03');
+    expect(stateAfterFault?.status).toBe('LIVE');
+    expect(stateAfterFault?.metrics.level_pct).toBe(6);
+    expect(stateAfterFault?.metrics.chlorine_mg_l).toBeNull();
+    expect(stateAfterFault?.quality.chlorine_mg_l).toBe('bad');
+    expect(stateAfterFault?.metrics.temperature_c).toBe(21.6425);
+    expect(stateAfterFault?.metrics.flow_m3h).toBeNull();
+    expect(stateAfterFault?.quality.flow_m3h).toBe('missing');
+    expect(stateAfterFault?.metrics.totalizer_m3).toBeNull();
+    expect(stateAfterFault?.quality.totalizer_m3).toBe('missing');
+
+    // Sample A (live nominal): chlorine=1.13345 (> 1.0, within 0-5 ppm), LT_level=94 -> 6%, flow/totalizer omitted -> null/missing
+    const besalaLivePayload = JSON.stringify({
+      params: {
+        dir: 'up',
+        id: '00601924123100055602',
+        r_data: [
+          { name: 'LT_level', value: '94', err: '0' },
+          { name: 'chlorine', value: '1.13345', err: '0' },
+          { name: 'temperature', value: '25.4769', err: '0' },
+        ],
+      },
+    });
+    mqttGateway.handleMessage(env.MQTT_OHT03_TOPIC, Buffer.from(besalaLivePayload, 'utf8'));
+
+    const stateAfterLive = liveTelemetryStore.getOhtState('OHT-03');
+    expect(stateAfterLive?.status).toBe('LIVE');
+    expect(stateAfterLive?.bootId).toBe('00601924123100055602');
+    expect(stateAfterLive?.metrics.level_pct).toBe(6);
+    expect(stateAfterLive?.quality.level_pct).toBe('good');
+    expect(stateAfterLive?.metrics.chlorine_mg_l).toBe(1.13345);
+    expect(stateAfterLive?.quality.chlorine_mg_l).toBe('good');
+    expect(stateAfterLive?.metrics.temperature_c).toBe(25.4769);
+    expect(stateAfterLive?.quality.temperature_c).toBe('good');
+    expect(stateAfterLive?.metrics.flow_m3h).toBeNull();
+    expect(stateAfterLive?.quality.flow_m3h).toBe('missing');
+    expect(stateAfterLive?.metrics.totalizer_m3).toBeNull();
+    expect(stateAfterLive?.quality.totalizer_m3).toBe('missing');
+
+    // Chlorine above configured 0-5 ppm sensor range is marked bad/null
+    const overRangeChlorine = mqttGateway.normalizeTopicPayload(env.MQTT_OHT03_TOPIC, {
+      params: {
+        dir: 'up',
+        id: '00601924123100055602',
+        r_data: [{ name: 'chlorine', value: '5.5', err: '0' }],
+      },
+    });
+    expect(overRangeChlorine.metrics.chlorine_mg_l).toBeNull();
+    expect(overRangeChlorine.quality.chlorine_mg_l).toBe('bad');
+
+    // 1x totalizer multiplier and inverted LT bounds (0 -> 100%, 100 -> 0%)
+    const totalizer1x = mqttGateway.normalizeTopicPayload(env.MQTT_OHT03_TOPIC, {
+      params: {
+        dir: 'up',
+        id: '00601924123100055602',
+        r_data: [
+          { name: 'LT_level', value: '0', err: '0' },
+          { name: 'totalizer', value: '420', err: '0' },
+        ],
+      },
+    });
+    expect(totalizer1x.metrics.level_pct).toBe(100);
+    expect(totalizer1x.metrics.totalizer_m3).toBe(420);
   });
 
   it('RTU-02: Freshness watchdog preserves cached metrics and quality on STALE and OFFLINE', () => {

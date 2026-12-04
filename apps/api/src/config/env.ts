@@ -73,6 +73,7 @@ const RawEnvSchema = z.object({
   MQTT_TOPIC_PREFIX: z.string().min(1).default('dbl/gandhisagar/oht/v1'),
   MQTT_OHT01_TOPIC: z.string().min(1).default('dbl/oht/n25/hanspur'),
   MQTT_OHT02_TOPIC: z.string().min(1).default('dbl/oht/n03-01/khimla'),
+  MQTT_OHT03_TOPIC: z.string().min(1).default('dbl/oht/OHMBR-01'),
   MQTT_USERNAME: z.string().optional(),
   MQTT_PASSWORD: z.string().optional(),
   MQTT_CA_FILE: z.string().optional(),
@@ -91,6 +92,15 @@ const RawEnvSchema = z.object({
   // Khimla physical SBEM 151 MFM display equals MQTT totalizer directly (multiplier = 1)
   OHT02_LT_MODE: LtModeSchema.default('inverted_pct'),
   OHT02_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-03 (OHMBR-01 Besala) Level Transmitter (LT_level) & Totalizer Calibration
+  // Uses same 006019241231... RTU series (inverted_pct: 100 = 0% water, 0 = 100% water)
+  OHT03_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT03_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // Operational Chlorine Analyzer Range (ppm / mg/L)
+  CHLORINE_RANGE_MIN_PPM: z.coerce.number().finite().min(0).max(20).default(0),
+  CHLORINE_RANGE_MAX_PPM: z.coerce.number().finite().positive().max(20).default(5),
 
   // Freshness thresholds
   FRESHNESS_STALE_SECONDS: z.coerce.number().finite().positive().default(45),
@@ -123,6 +133,7 @@ export interface Env {
   MQTT_TOPIC_PREFIX: string;
   MQTT_OHT01_TOPIC: string;
   MQTT_OHT02_TOPIC: string;
+  MQTT_OHT03_TOPIC: string;
   MQTT_USERNAME?: string;
   MQTT_PASSWORD?: string;
   MQTT_CA_FILE?: string;
@@ -133,6 +144,10 @@ export interface Env {
   OHT01_TOTALIZER_MULTIPLIER: number;
   OHT02_LT_MODE: LtMode;
   OHT02_TOTALIZER_MULTIPLIER: number;
+  OHT03_LT_MODE: LtMode;
+  OHT03_TOTALIZER_MULTIPLIER: number;
+  CHLORINE_RANGE_MIN_PPM: number;
+  CHLORINE_RANGE_MAX_PPM: number;
   FRESHNESS_STALE_SECONDS: number;
   FRESHNESS_OFFLINE_SECONDS: number;
   STORAGE_MODE: 'postgres' | 'memory';
@@ -174,6 +189,9 @@ function validateCorsOrigins(rawCors: string): string[] {
 
 export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
   const parsed = RawEnvSchema.parse(rawEnv);
+  if (parsed.CHLORINE_RANGE_MIN_PPM >= parsed.CHLORINE_RANGE_MAX_PPM) {
+    throw new Error('[CONFIG] CHLORINE_RANGE_MIN_PPM must be strictly less than CHLORINE_RANGE_MAX_PPM');
+  }
   const isProduction = parsed.NODE_ENV === 'production';
 
   if (isProduction) {
