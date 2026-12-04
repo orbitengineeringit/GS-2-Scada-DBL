@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { type OhtId, type ExportFormat, CONFIGURED_OHTS } from '@dbl-scada/contracts';
+import { type OhtId, type ExportFormat } from '@dbl-scada/contracts';
 import { useAuth } from '../context/AuthContext.js';
-import { useOhtLiveState } from '../features/live/useLiveTelemetry.js';
+import { useOhtLiveState, useLiveTelemetryStore } from '../features/live/useLiveTelemetry.js';
+import { getOhtPrimaryName, useOhtMetadataList } from '../features/ohts/ohtMetadata.js';
+import { matchesOhtSearch } from '../features/ohts/ohtGridUtils.js';
 import { apiFetch } from '../lib/apiFetch.js';
 import { OHTDetailProcess } from '../components/scada/OHTDetailProcess.js';
 import { TrendsModal } from '../components/trends/TrendsModal.js';
@@ -27,6 +29,7 @@ import {
   RefreshCw,
   FileSpreadsheet,
   X,
+  Search,
 } from 'lucide-react';
 
 function getTodayIstDateString(): string {
@@ -77,10 +80,17 @@ export const OHTDetailPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { isAuthenticated, csrfToken } = useAuth();
 
+  const ohtMetadataList = useOhtMetadataList();
+  const ohtsLiveMap = useLiveTelemetryStore((s) => s.ohts);
+
   const normalizedParam = ohtId?.toUpperCase() || 'OHT-01';
-  const metadata = CONFIGURED_OHTS.find((m) => m.id === normalizedParam) || CONFIGURED_OHTS[0];
+  const metadata = ohtMetadataList.find((m) => m.id === normalizedParam) || ohtMetadataList[0];
   const validOhtId = metadata.id as OhtId;
   const liveState = useOhtLiveState(validOhtId);
+
+  // Switcher pill strip filter & quick search
+  const [pillFilterMode, setPillFilterMode] = useState<'all' | 'live'>('all');
+  const [pillSearch, setPillSearch] = useState('');
 
   // Tab State: supports ?tab=history URL param
   const paramTab = searchParams.get('tab') as 'process' | 'trends' | 'history' | null;
@@ -503,10 +513,35 @@ export const OHTDetailPage: React.FC = () => {
     return [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages];
   };
 
-  const tankDisplayName = validOhtId === 'OHT-01' ? 'OHT N 25 Hanspur' : validOhtId;
+  const tankDisplayName = getOhtPrimaryName(metadata);
+
+  const liveOhtCount = ohtMetadataList.filter((m) => {
+    const st = ohtsLiveMap[m.id]?.status;
+    return st === 'LIVE' || st === 'DEMO';
+  }).length;
+
+  const filteredSwitcherOhts = ohtMetadataList.filter((meta) => {
+    const st = ohtsLiveMap[meta.id]?.status;
+    if (pillFilterMode === 'live' && st !== 'LIVE' && st !== 'DEMO') {
+      return false;
+    }
+    if (pillSearch.trim()) {
+      return matchesOhtSearch(
+        {
+          id: meta.id,
+          displayName: getOhtPrimaryName(meta),
+          name: meta.name,
+          zone: meta.zone,
+          siteLabel: meta.siteLabel,
+        },
+        pillSearch
+      );
+    }
+    return true;
+  });
 
   return (
-    <div className="font-sans w-full max-w-[1380px] mx-auto min-w-0 overflow-x-clip">
+    <div className="font-sans w-full max-w-[1380px] mx-auto min-w-0 overflow-x-hidden">
       {/* 1. ROW 1: Breadcrumbs (Overview > 12 OHTs > OHT-01) */}
       <nav
         aria-label="Breadcrumb"
@@ -535,36 +570,155 @@ export const OHTDetailPage: React.FC = () => {
         </span>
       </nav>
 
-      {/* 2. ROW 2: 12 OHT Switcher Pills (OHT-01 .. OHT-12) */}
-      <div
-        role="navigation"
-        aria-label="Switch overhead tank"
-        className="w-full min-w-0 flex items-center gap-1.5 sm:gap-2 mb-3 overflow-x-auto scrollbar-none py-1 px-0.5"
-      >
-        {CONFIGURED_OHTS.map((meta) => {
-          const isActive = meta.id === validOhtId;
-          const label = meta.id === 'OHT-01' ? 'OHT N 25 Hanspur' : meta.id;
-          return (
+      {/* 2. ROW 2: 12 OHT Switcher Controls + Pills (OHT-01 .. OHT-12) */}
+      <div className="space-y-2 mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            role="group"
+            aria-label="Filter OHT selector pills"
+            className="inline-flex items-center rounded-xl p-1 bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700"
+          >
             <button
-              key={meta.id}
-              ref={(el) => {
-                pillRefs.current[meta.id] = el;
-              }}
               type="button"
-              onClick={() =>
-                navigate(`/oht/${meta.id}${activeTab !== 'process' ? `?tab=${activeTab}` : ''}`)
-              }
-              aria-current={isActive ? 'page' : undefined}
-              className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center px-3.5 sm:px-4 py-2 text-xs sm:text-[13px] font-bold rounded-lg sm:rounded-xl transition-all shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                isActive
-                  ? 'bg-[#0084ff] text-white shadow-xs font-black ring-2 ring-blue-500/25'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-[#0084ff] dark:hover:text-white border border-slate-200/90 dark:border-slate-700 hover:border-blue-400 dark:hover:border-slate-500 shadow-2xs'
+              onClick={() => setPillFilterMode('all')}
+              aria-pressed={pillFilterMode === 'all'}
+              className={`min-h-[38px] sm:min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                pillFilterMode === 'all'
+                  ? 'bg-white dark:bg-slate-900 text-[#0084ff] dark:text-sky-400 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              {label}
+              All ({ohtMetadataList.length})
             </button>
-          );
-        })}
+            <button
+              type="button"
+              onClick={() => setPillFilterMode('live')}
+              aria-pressed={pillFilterMode === 'live'}
+              className={`min-h-[38px] sm:min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                pillFilterMode === 'live'
+                  ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+              <span>Live Only ({liveOhtCount})</span>
+            </button>
+          </div>
+
+          <div className="relative flex-1 sm:flex-initial sm:w-64 min-w-[160px]">
+            <label htmlFor="detail-oht-filter-input" className="sr-only">
+              Quick filter OHT switcher
+            </label>
+            <Search
+              className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              id="detail-oht-filter-input"
+              type="text"
+              value={pillSearch}
+              onChange={(e) => setPillSearch(e.target.value)}
+              placeholder="Find OHT (e.g. Hanspur, Khimla)..."
+              className="w-full min-h-[44px] sm:min-h-[38px] pl-8 pr-8 py-1.5 text-xs rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500"
+            />
+            {pillSearch && (
+              <button
+                type="button"
+                onClick={() => setPillSearch('')}
+                aria-label="Clear OHT filter"
+                className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div
+          role="navigation"
+          aria-label="Switch overhead tank"
+          className="w-full min-w-0 flex flex-wrap items-center gap-1.5 sm:gap-2 py-1 px-0.5"
+        >
+          {filteredSwitcherOhts.length === 0 ? (
+            <div className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/50 text-xs text-slate-600 dark:text-slate-300">
+              <span>
+                {pillFilterMode === 'live' && liveOhtCount === 0
+                  ? 'No OHTs currently live'
+                  : 'No OHTs match your quick filter'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPillFilterMode('all');
+                  setPillSearch('');
+                }}
+                className="min-h-[36px] px-3 rounded-lg bg-blue-600 text-white font-semibold cursor-pointer shrink-0"
+              >
+                Show All ({ohtMetadataList.length})
+              </button>
+            </div>
+          ) : (
+            filteredSwitcherOhts.map((meta) => {
+              const isActive = meta.id === validOhtId;
+              const label = getOhtPrimaryName(meta);
+              const ohtStatus = ohtsLiveMap[meta.id]?.status ?? 'OFFLINE';
+              const statusDotClass =
+                ohtStatus === 'LIVE'
+                  ? isActive
+                    ? 'bg-emerald-300 ring-2 ring-white/40'
+                    : 'bg-emerald-500'
+                  : ohtStatus === 'DEMO'
+                  ? isActive
+                    ? 'bg-purple-200 ring-2 ring-white/40'
+                    : 'bg-purple-500'
+                  : ohtStatus === 'STALE'
+                  ? isActive
+                    ? 'bg-amber-300'
+                    : 'bg-amber-500'
+                  : isActive
+                  ? 'bg-slate-200'
+                  : 'bg-slate-400';
+
+              return (
+                <button
+                  key={meta.id}
+                  ref={(el) => {
+                    pillRefs.current[meta.id] = el;
+                  }}
+                  type="button"
+                  title={`${meta.id} · ${meta.siteLabel} (${ohtStatus})`}
+                  onClick={() =>
+                    navigate(`/oht/${meta.id}${activeTab !== 'process' ? `?tab=${activeTab}` : ''}`)
+                  }
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-[13px] font-bold rounded-lg sm:rounded-xl transition-all shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                    isActive
+                      ? 'bg-[#0084ff] text-white shadow-xs font-black ring-2 ring-blue-500/25'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-[#0084ff] dark:hover:text-white border border-slate-200/90 dark:border-slate-700 hover:border-blue-400 dark:hover:border-slate-500 shadow-2xs'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${statusDotClass}`}
+                    aria-hidden="true"
+                  />
+                  <span>{label}</span>
+                  {label !== meta.id && (
+                    <span
+                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                        isActive
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300'
+                      }`}
+                    >
+                      {meta.id}
+                    </span>
+                  )}
+                  <span className="sr-only"> ({ohtStatus})</span>
+                </button>
+              );
+            })
+          )}
+        </div>
       </div>
 
       {/* 3. ROW 3: View Tabs (Process | Trends | Historical Records) */}
@@ -1288,7 +1442,7 @@ export const OHTDetailPage: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <h3 id="export-modal-title" className="text-base font-bold text-slate-900 dark:text-white">
-                    Export Log: {validOhtId}
+                    Export Log: {tankDisplayName !== validOhtId ? `${tankDisplayName} (${validOhtId})` : validOhtId}
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
                     Formatted spreadsheet generation for DBL Gandhisagar Package

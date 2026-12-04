@@ -4,6 +4,7 @@ import { AppHeader } from './AppHeader.js';
 import { AppFooter } from './AppFooter.js';
 import { MobileNav } from './MobileNav.js';
 import { initLiveWebSocket } from '../../features/live/useLiveTelemetry.js';
+import { fetchOhtMetadata } from '../../features/ohts/ohtMetadata.js';
 
 export const AppLayout: React.FC = () => {
   const location = useLocation();
@@ -11,8 +12,9 @@ export const AppLayout: React.FC = () => {
 
   const isOhtGrid = location.pathname === '/oht' || location.pathname === '/oht/';
 
-  // Connect and manage WebSocket life-cycle across application
+  // Connect and manage WebSocket life-cycle + authoritative OHT metadata across application
   useEffect(() => {
+    void fetchOhtMetadata();
     const disconnect = initLiveWebSocket();
     return () => {
       disconnect();

@@ -1,9 +1,15 @@
 import React, { useState, useEffect, useRef, useId, useMemo, useCallback } from 'react';
-import { type HistoryRecord, type ExportFormat, CONFIGURED_OHTS } from '@dbl-scada/contracts';
+import { type HistoryRecord, type ExportFormat, type OhtId } from '@dbl-scada/contracts';
 import { useAuth } from '../context/AuthContext.js';
 import { apiFetch } from '../lib/apiFetch.js';
 import { Sparkline } from '../components/scada/Sparkline.js';
 import { TankBadgeIcon } from '../components/scada/TankBadgeIcon.js';
+import { OhtAssetSelector } from '../components/scada/OhtAssetSelector.js';
+import {
+  getOhtSecondaryLabel,
+  getOhtSelectorLabel,
+  useOhtMetadataMap,
+} from '../features/ohts/ohtMetadata.js';
 import {
   Clock,
   Calendar,
@@ -21,10 +27,14 @@ import {
   X,
   AlertCircle,
   Filter,
+  ArrowUpDown,
 } from 'lucide-react';
 
 type PresetType = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
 type ResolutionType = 'raw' | '1m' | '5m' | '15m' | '1h';
+type HistoryQualityFilter = 'ALL' | 'GOOD' | 'UNCERTAIN' | 'BAD' | 'MISSING';
+type HistorySortField = 'time' | 'ohtId' | 'level_pct' | 'chlorine_mg_l' | 'flow_m3h' | 'totalizer_m3';
+type SortDirection = 'asc' | 'desc';
 
 function toIstBoundaryIso(dateStr: string, endOfDay: boolean): string | undefined {
   if (!dateStr) return undefined;
@@ -78,11 +88,16 @@ function getQualityChip(quality?: string) {
 
 export const HistoryPage: React.FC = () => {
   const { isAuthenticated, csrfToken, user } = useAuth();
+  const ohtMetadataMap = useOhtMetadataMap();
   const defaultIstDate = useMemo(() => getTodayIstDate(), []);
 
   const [preset, setPreset] = useState<PresetType>('today');
   const [selectedOht, setSelectedOht] = useState<string>('ALL');
   const [interval, setInterval] = useState<ResolutionType>('5m');
+  const [qualityFilter, setQualityFilter] = useState<HistoryQualityFilter>('ALL');
+  const [sortField, setSortField] = useState<HistorySortField>('time');
+  const [sortDir, setSortDir] = useState<SortDirection>('desc');
+  const [sortAnnouncement, setSortAnnouncement] = useState<string>('');
   const [timeOfDayStart, setTimeOfDayStart] = useState<string>('');
   const [timeOfDayEnd, setTimeOfDayEnd] = useState<string>('');
   const [customFrom, setCustomFrom] = useState<string>(defaultIstDate);
@@ -296,10 +311,22 @@ export const HistoryPage: React.FC = () => {
     setPreset('today');
     setSelectedOht('ALL');
     setInterval('5m');
+    setQualityFilter('ALL');
+    setSortField('time');
+    setSortDir('desc');
     setTimeOfDayStart('');
     setTimeOfDayEnd('');
     setCustomFrom(defaultIstDate);
     setCustomTo(defaultIstDate);
+  };
+
+  const handleToggleSort = (field: HistorySortField, label: string) => {
+    const nextDir: SortDirection =
+      sortField === field ? (sortDir === 'desc' ? 'asc' : 'desc') : field === 'ohtId' ? 'asc' : 'desc';
+    setSortField(field);
+    setSortDir(nextDir);
+    setCurrentPage(1);
+    setSortAnnouncement(`Sorted by ${label}, ${nextDir === 'asc' ? 'ascending' : 'descending'}`);
   };
 
   const downloadAuthenticatedFile = async (downloadUrl: string, fallbackName: string) => {
@@ -453,12 +480,51 @@ export const HistoryPage: React.FC = () => {
     .map((r) => r.totalizer_m3)
     .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
 
-  // Pagination over loaded records + server cursor support
-  const totalLoaded = records.length;
-  const totalCount = Math.max(totalEstimated, totalLoaded);
+  // Filter by quality + sort loaded records cleanly
+  const processedRecords = useMemo(() => {
+    const base =
+      qualityFilter === 'ALL'
+        ? records
+        : records.filter((r) => {
+            const q = (r.quality || 'good').toUpperCase();
+            if (qualityFilter === 'UNCERTAIN') {
+              return q === 'UNCERTAIN' || q === 'PARTIAL';
+            }
+            return q === qualityFilter;
+          });
+
+    if (sortField === 'time' && sortDir === 'desc') {
+      return base;
+    }
+
+    const factor = sortDir === 'asc' ? 1 : -1;
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    return [...base].sort((a, b) => {
+      if (sortField === 'time') {
+        const at = Date.parse(a.bucketAt || '') || 0;
+        const bt = Date.parse(b.bucketAt || '') || 0;
+        return factor * (at - bt);
+      }
+      if (sortField === 'ohtId') {
+        return factor * collator.compare(a.ohtId, b.ohtId);
+      }
+      const av = a[sortField];
+      const bv = b[sortField];
+      const aValid = typeof av === 'number' && Number.isFinite(av);
+      const bValid = typeof bv === 'number' && Number.isFinite(bv);
+      if (!aValid && !bValid) return 0;
+      if (!aValid) return 1;
+      if (!bValid) return -1;
+      return factor * (av - bv);
+    });
+  }, [records, qualityFilter, sortField, sortDir]);
+
+  // Pagination over processed records + server cursor support
+  const totalLoaded = processedRecords.length;
+  const totalCount = qualityFilter === 'ALL' ? Math.max(totalEstimated, totalLoaded) : totalLoaded;
   const loadedPages = Math.max(1, Math.ceil(totalLoaded / pageSize));
   const startIndex = (currentPage - 1) * pageSize;
-  const displayedRecords = records.slice(startIndex, startIndex + pageSize);
+  const displayedRecords = processedRecords.slice(startIndex, startIndex + pageSize);
   const endRecord = Math.min(startIndex + displayedRecords.length, totalLoaded);
 
   const getPageNumbers = () => {
@@ -488,7 +554,9 @@ export const HistoryPage: React.FC = () => {
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight flex flex-wrap items-center gap-2">
               <span>Historical Records &amp; Audit Logs</span>
               {selectedOht !== 'ALL' && (
-                <span className="text-blue-600 dark:text-blue-400 font-bold">: {selectedOht}</span>
+                <span className="text-blue-600 dark:text-blue-400 font-bold">
+                  : {ohtMetadataMap[selectedOht as OhtId] ? getOhtSelectorLabel(ohtMetadataMap[selectedOht as OhtId]) : selectedOht}
+                </span>
               )}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -610,35 +678,17 @@ export const HistoryPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Asset Selection Pills (Wrap cleanly on all viewports, >=44px touch target) */}
-        <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-1.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => setSelectedOht('ALL')}
-            aria-pressed={selectedOht === 'ALL'}
-            className={`min-h-[44px] px-3 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer col-span-3 sm:col-span-1 ${
-              selectedOht === 'ALL'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
-            }`}
-          >
-            All Assets (12)
-          </button>
-          {CONFIGURED_OHTS.map((oht) => (
-            <button
-              key={oht.id}
-              type="button"
-              onClick={() => setSelectedOht(oht.id)}
-              aria-pressed={selectedOht === oht.id}
-              className={`min-h-[44px] px-2.5 py-2 text-xs font-mono font-semibold rounded-lg transition-all cursor-pointer ${
-                selectedOht === oht.id
-                  ? 'bg-blue-600 text-white shadow-xs font-bold'
-                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200/80 dark:border-slate-700 hover:border-slate-300'
-              }`}
-            >
-              {oht.id}
-            </button>
-          ))}
+        {/* Asset Selection Pills (ID + Name + Status Dot + Quick Search) */}
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+          <OhtAssetSelector
+            mode="single"
+            selectedId={selectedOht}
+            onSelect={(id) => {
+              setSelectedOht(id);
+              setCurrentPage(1);
+            }}
+            title="Filter by Overhead Tank:"
+          />
         </div>
 
         {/* Active Query Window Info */}
@@ -737,7 +787,10 @@ export const HistoryPage: React.FC = () => {
 
       {/* Main Historical Records Container */}
       <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <p role="status" className="sr-only">
+          {sortAnnouncement}
+        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
               Historical Records Log
@@ -747,15 +800,59 @@ export const HistoryPage: React.FC = () => {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleFetchData()}
-            disabled={loading}
-            aria-label="Refresh historical records"
-            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600' : ''}`} />
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="history-quality-filter" className="sr-only">
+              Filter loaded records by quality
+            </label>
+            <select
+              id="history-quality-filter"
+              value={qualityFilter}
+              onChange={(e) => {
+                setQualityFilter(e.target.value as HistoryQualityFilter);
+                setCurrentPage(1);
+              }}
+              className="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              <option value="ALL">Quality: All</option>
+              <option value="GOOD">Quality: GOOD</option>
+              <option value="UNCERTAIN">Quality: UNCERTAIN</option>
+              <option value="BAD">Quality: BAD</option>
+              <option value="MISSING">Quality: MISSING</option>
+            </select>
+
+            <label htmlFor="history-sort-mobile" className="sr-only">
+              Sort historical records
+            </label>
+            <select
+              id="history-sort-mobile"
+              value={`${sortField}:${sortDir}`}
+              onChange={(e) => {
+                const [f, d] = e.target.value.split(':') as [HistorySortField, SortDirection];
+                setSortField(f);
+                setSortDir(d);
+                setCurrentPage(1);
+              }}
+              className="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              <option value="time:desc">Sort: Time (Newest)</option>
+              <option value="time:asc">Sort: Time (Oldest)</option>
+              <option value="ohtId:asc">Sort: Asset (OHT-01..12)</option>
+              <option value="level_pct:desc">Sort: Level (High-Low)</option>
+              <option value="level_pct:asc">Sort: Level (Low-High)</option>
+              <option value="flow_m3h:desc">Sort: Flow (High-Low)</option>
+              <option value="totalizer_m3:desc">Sort: Totalizer (High-Low)</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={() => handleFetchData()}
+              disabled={loading}
+              aria-label="Refresh historical records"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+            </button>
+          </div>
         </div>
 
         {fetchError && (
@@ -799,6 +896,8 @@ export const HistoryPage: React.FC = () => {
             <div className="md:hidden space-y-3">
               {displayedRecords.map((r, i) => {
                 const qualityChip = getQualityChip(r.quality);
+                const ohtMeta = ohtMetadataMap[r.ohtId as OhtId];
+                const ohtName = ohtMeta ? getOhtSecondaryLabel(ohtMeta) : r.ohtId;
                 return (
                   <article
                     key={r.id || i}
@@ -806,10 +905,15 @@ export const HistoryPage: React.FC = () => {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono font-bold text-sm text-slate-900 dark:text-white">
                             {r.ohtId}
                           </span>
+                          {ohtName !== r.ohtId && (
+                            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300 truncate">
+                              {ohtName}
+                            </span>
+                          )}
                           <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
                             {r.resolution}
                           </span>
@@ -871,50 +975,119 @@ export const HistoryPage: React.FC = () => {
             </div>
 
             {/* Desktop & Tablet Table (>=768px) */}
-            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <div
+              role="region"
+              aria-label="Historical telemetry records table"
+              tabIndex={0}
+              className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800"
+            >
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#f8fafc] dark:bg-slate-800/60 font-semibold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
                   <tr>
-                    <th className="sticky left-0 z-10 bg-[#f8fafc] dark:bg-slate-800 px-4 py-3.5 whitespace-nowrap">
-                      <span className="flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <th
+                      scope="col"
+                      aria-sort={sortField === 'time' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className="sticky left-0 z-10 bg-[#f8fafc] dark:bg-slate-800 whitespace-nowrap"
+                    >
+                      <button
+                        type="button"
+                        aria-description="Sortable"
+                        onClick={() => handleToggleSort('time', 'Time')}
+                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                      >
+                        <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                         <span>Time (IST)</span>
-                      </span>
+                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                      </button>
                     </th>
-                    <th className="px-4 py-3.5 whitespace-nowrap">Asset</th>
-                    <th className="px-4 py-3.5 whitespace-nowrap">
-                      <span className="flex items-center gap-1.5">
-                        <Droplets className="w-3.5 h-3.5 text-[#0084ff]" />
+                    <th
+                      scope="col"
+                      aria-sort={sortField === 'ohtId' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className="whitespace-nowrap"
+                    >
+                      <button
+                        type="button"
+                        aria-description="Sortable"
+                        onClick={() => handleToggleSort('ohtId', 'Asset')}
+                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                      >
+                        <span>Asset</span>
+                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th
+                      scope="col"
+                      aria-sort={sortField === 'level_pct' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className="whitespace-nowrap"
+                    >
+                      <button
+                        type="button"
+                        aria-description="Sortable"
+                        onClick={() => handleToggleSort('level_pct', 'Level')}
+                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                      >
+                        <Droplets className="w-3.5 h-3.5 text-[#0084ff]" aria-hidden="true" />
                         <span>Level (%)</span>
-                      </span>
+                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                      </button>
                     </th>
-                    <th className="px-4 py-3.5 whitespace-nowrap">
-                      <span className="flex items-center gap-1.5">
-                        <FlaskConical className="w-3.5 h-3.5 text-[#10b981]" />
+                    <th
+                      scope="col"
+                      aria-sort={sortField === 'chlorine_mg_l' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className="whitespace-nowrap"
+                    >
+                      <button
+                        type="button"
+                        aria-description="Sortable"
+                        onClick={() => handleToggleSort('chlorine_mg_l', 'Chlorine')}
+                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                      >
+                        <FlaskConical className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
                         <span>Chlorine (mg/L)</span>
-                      </span>
+                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                      </button>
                     </th>
-                    <th className="px-4 py-3.5 whitespace-nowrap">
-                      <span className="flex items-center gap-1.5">
-                        <Waves className="w-3.5 h-3.5 text-[#0084ff]" />
+                    <th
+                      scope="col"
+                      aria-sort={sortField === 'flow_m3h' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className="whitespace-nowrap"
+                    >
+                      <button
+                        type="button"
+                        aria-description="Sortable"
+                        onClick={() => handleToggleSort('flow_m3h', 'Flow')}
+                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                      >
+                        <Waves className="w-3.5 h-3.5 text-[#0084ff]" aria-hidden="true" />
                         <span>Flow (m³/h)</span>
-                      </span>
+                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                      </button>
                     </th>
-                    <th className="px-4 py-3.5 whitespace-nowrap">
-                      <span className="flex items-center gap-1.5">
-                        <Database className="w-3.5 h-3.5 text-[#a855f7]" />
+                    <th
+                      scope="col"
+                      aria-sort={sortField === 'totalizer_m3' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className="whitespace-nowrap"
+                    >
+                      <button
+                        type="button"
+                        aria-description="Sortable"
+                        onClick={() => handleToggleSort('totalizer_m3', 'Totalizer')}
+                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                      >
+                        <Database className="w-3.5 h-3.5 text-[#a855f7]" aria-hidden="true" />
                         <span>Totalizer (m³)</span>
-                      </span>
+                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                      </button>
                     </th>
-                    <th className="px-4 py-3.5 whitespace-nowrap">
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
                       <span className="flex items-center gap-1.5">
-                        <FileText className="w-3.5 h-3.5 text-slate-400" />
+                        <FileText className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                         <span>Samples</span>
                       </span>
                     </th>
-                    <th className="px-4 py-3.5 whitespace-nowrap">
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
                       <span className="flex items-center gap-1.5">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#0084ff]" />
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#0084ff]" aria-hidden="true" />
                         <span>Quality</span>
                       </span>
                     </th>
@@ -940,8 +1113,15 @@ export const HistoryPage: React.FC = () => {
                         >
                           {r.bucketAtIst || r.bucketAt}
                         </td>
-                        <td className="px-4 py-3.5 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                          {r.ohtId}
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <div className="font-mono font-bold text-slate-900 dark:text-white">
+                            {r.ohtId}
+                          </div>
+                          {ohtMetadataMap[r.ohtId as OhtId] && (
+                            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 max-w-[160px] truncate">
+                              {getOhtSecondaryLabel(ohtMetadataMap[r.ohtId as OhtId])}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 font-mono font-bold text-[#0084ff] dark:text-blue-400 tabular-nums whitespace-nowrap">
                           {r.level_pct !== null && r.level_pct !== undefined
@@ -1224,7 +1404,7 @@ export const HistoryPage: React.FC = () => {
                   Active Query Scope (Matches Table):
                 </div>
                 <div className="text-slate-500 dark:text-slate-400 font-mono">
-                  Assets: {selectedOht === 'ALL' ? 'All 12 OHTs' : selectedOht} · Preset: {preset.toUpperCase()} · Interval: {interval}
+                  Assets: {selectedOht === 'ALL' ? 'All 12 OHTs' : (ohtMetadataMap[selectedOht as OhtId] ? getOhtSelectorLabel(ohtMetadataMap[selectedOht as OhtId]) : selectedOht)} · Preset: {preset.toUpperCase()} · Interval: {interval}
                 </div>
                 {(timeOfDayStart || timeOfDayEnd) && (
                   <div className="text-slate-500 dark:text-slate-400 font-mono">

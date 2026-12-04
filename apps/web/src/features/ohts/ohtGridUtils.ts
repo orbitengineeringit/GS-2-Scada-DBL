@@ -1,0 +1,310 @@
+import type { OhtId, OhtLiveState, OhtMetadata } from '@dbl-scada/contracts';
+import { getOhtPrimaryName } from './ohtMetadata.js';
+
+export type GridStatusFilter = 'All' | 'Live' | 'Stale' | 'Offline' | 'Has Alarms';
+
+export type GridLevelBandFilter =
+  | 'All'
+  | 'Low (<25%)'
+  | 'Normal (25-90%)'
+  | 'High/Overflow (>=90%)';
+
+export type GridSortOption =
+  | 'default'
+  | 'live-first'
+  | 'name-asc'
+  | 'level-desc'
+  | 'level-asc'
+  | 'flow-desc'
+  | 'totalizer-desc'
+  | 'recent';
+
+export const GRID_STATUS_OPTIONS: readonly GridStatusFilter[] = [
+  'All',
+  'Live',
+  'Stale',
+  'Offline',
+  'Has Alarms',
+];
+
+export const GRID_LEVEL_BAND_OPTIONS: readonly GridLevelBandFilter[] = [
+  'All',
+  'Low (<25%)',
+  'Normal (25-90%)',
+  'High/Overflow (>=90%)',
+];
+
+export const GRID_SORT_OPTIONS: readonly { value: GridSortOption; label: string }[] = [
+  { value: 'default', label: 'Default (OHT-01..12)' },
+  { value: 'live-first', label: 'Live & Active First' },
+  { value: 'name-asc', label: 'Name (A-Z)' },
+  { value: 'level-desc', label: 'Level (High to Low)' },
+  { value: 'level-asc', label: 'Level (Low to High)' },
+  { value: 'flow-desc', label: 'Flow Rate (High to Low)' },
+  { value: 'totalizer-desc', label: 'Totalizer (High to Low)' },
+  { value: 'recent', label: 'Recently Updated' },
+];
+
+export interface OhtGridCardItem {
+  id: OhtId;
+  displayOrder: number;
+  displayName: string;
+  name: string;
+  siteLabel: string;
+  zone: string;
+  capacityKl: number;
+  status: OhtLiveState['status'];
+  isLive: boolean;
+  isStale: boolean;
+  isOffline: boolean;
+  isDemo: boolean;
+  activeAlarmsCount: number;
+  levelVal: number | null;
+  levelPctRaw: number | null;
+  flowM3h: number | null;
+  flowKld: number | null;
+  chlorineMgL: number | null;
+  totalizerM3: number | null;
+  sampledAt: string | null;
+  sampledAtMs: number | null;
+  ageSeconds: number | null;
+  hasAnyCached: boolean;
+}
+
+export interface OhtGridFilterState {
+  searchQuery: string;
+  statusFilter: GridStatusFilter;
+  levelBandFilter: GridLevelBandFilter;
+  zoneFilter: string; // 'All Zones' or a specific zone
+  sortBy: GridSortOption;
+}
+
+export const DEFAULT_GRID_FILTERS: OhtGridFilterState = {
+  searchQuery: '',
+  statusFilter: 'All',
+  levelBandFilter: 'All',
+  zoneFilter: 'All Zones',
+  sortBy: 'default',
+};
+
+const nameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+function isValidFiniteMetric(
+  val: number | null | undefined,
+  quality: string | undefined
+): val is number {
+  return (
+    typeof val === 'number' &&
+    Number.isFinite(val) &&
+    quality !== 'bad' &&
+    quality !== 'missing'
+  );
+}
+
+export function buildOhtGridItem(
+  meta: OhtMetadata,
+  live: OhtLiveState | undefined
+): OhtGridCardItem {
+  const status: OhtLiveState['status'] = live?.status ?? 'OFFLINE';
+  const isLive = status === 'LIVE' || status === 'DEMO';
+  const isStale = status === 'STALE';
+  const isOffline = status === 'OFFLINE' || status === 'FAULT';
+  const isDemo = status === 'DEMO' || Boolean(live?.isDemo);
+
+  const levelPctRaw = isValidFiniteMetric(live?.metrics?.level_pct, live?.quality?.level_pct)
+    ? live!.metrics.level_pct!
+    : null;
+  const levelVal = levelPctRaw !== null ? Math.round(levelPctRaw) : null;
+
+  const flowM3h = isValidFiniteMetric(live?.metrics?.flow_m3h, live?.quality?.flow_m3h)
+    ? Number(live!.metrics.flow_m3h!.toFixed(1))
+    : null;
+  const flowKld =
+    isValidFiniteMetric(live?.metrics?.flow_m3h, live?.quality?.flow_m3h)
+      ? Math.round(live!.metrics.flow_m3h! * 24)
+      : null;
+
+  const chlorineMgL = isValidFiniteMetric(
+    live?.metrics?.chlorine_mg_l,
+    live?.quality?.chlorine_mg_l
+  )
+    ? Number(live!.metrics.chlorine_mg_l!.toFixed(2))
+    : null;
+
+  const totalizerM3 = isValidFiniteMetric(
+    live?.metrics?.totalizer_m3,
+    live?.quality?.totalizer_m3
+  )
+    ? Number(live!.metrics.totalizer_m3!.toFixed(1))
+    : null;
+
+  const hasAnyCached =
+    levelPctRaw !== null ||
+    flowM3h !== null ||
+    chlorineMgL !== null ||
+    totalizerM3 !== null;
+
+  const sampledAt = live?.sampledAt ?? null;
+  const parsedMs = sampledAt ? Date.parse(sampledAt) : Number.NaN;
+  const sampledAtMs = Number.isFinite(parsedMs) ? parsedMs : null;
+
+  return {
+    id: meta.id,
+    displayOrder: meta.displayOrder,
+    displayName: getOhtPrimaryName(meta),
+    name: meta.name,
+    siteLabel: meta.siteLabel,
+    zone: meta.zone,
+    capacityKl: meta.capacityKl ?? 500,
+    status,
+    isLive,
+    isStale,
+    isOffline,
+    isDemo,
+    activeAlarmsCount: live?.activeAlarmsCount ?? 0,
+    levelVal,
+    levelPctRaw,
+    flowM3h,
+    flowKld,
+    chlorineMgL,
+    totalizerM3,
+    sampledAt,
+    sampledAtMs,
+    ageSeconds: live?.ageSeconds ?? null,
+    hasAnyCached,
+  };
+}
+
+export function extractDynamicZones(ohts: readonly Pick<OhtMetadata, 'zone'>[]): string[] {
+  const unique = new Set<string>();
+  for (const o of ohts) {
+    const z = o.zone?.trim();
+    if (z) unique.add(z);
+  }
+  return Array.from(unique).sort((a, b) => nameCollator.compare(a, b));
+}
+
+export function matchesOhtSearch(
+  item: Pick<OhtGridCardItem, 'id' | 'displayName' | 'name' | 'zone' | 'siteLabel'>,
+  query: string
+): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return (
+    item.id.toLowerCase().includes(q) ||
+    item.displayName.toLowerCase().includes(q) ||
+    item.name.toLowerCase().includes(q) ||
+    item.zone.toLowerCase().includes(q) ||
+    item.siteLabel.toLowerCase().includes(q)
+  );
+}
+
+export function filterAndSortOhtGridItems(
+  items: readonly OhtGridCardItem[],
+  filters: OhtGridFilterState
+): OhtGridCardItem[] {
+  const filtered = items.filter((item) => {
+    if (!matchesOhtSearch(item, filters.searchQuery)) {
+      return false;
+    }
+
+    if (filters.statusFilter === 'Live' && !item.isLive) {
+      return false;
+    }
+    if (filters.statusFilter === 'Stale' && !item.isStale) {
+      return false;
+    }
+    if (filters.statusFilter === 'Offline' && !item.isOffline) {
+      return false;
+    }
+    if (filters.statusFilter === 'Has Alarms' && item.activeAlarmsCount <= 0) {
+      return false;
+    }
+
+    if (filters.levelBandFilter !== 'All') {
+      const lvl = item.levelPctRaw;
+      if (lvl === null) return false;
+      if (filters.levelBandFilter === 'Low (<25%)' && !(lvl < 25)) {
+        return false;
+      }
+      if (filters.levelBandFilter === 'Normal (25-90%)' && !(lvl >= 25 && lvl < 90)) {
+        return false;
+      }
+      if (filters.levelBandFilter === 'High/Overflow (>=90%)' && !(lvl >= 90)) {
+        return false;
+      }
+    }
+
+    if (filters.zoneFilter !== 'All Zones' && item.zone !== filters.zoneFilter) {
+      return false;
+    }
+
+    return true;
+  });
+
+  if (filters.sortBy === 'default') {
+    return [...filtered].sort((a, b) => a.displayOrder - b.displayOrder);
+  }
+
+  return [...filtered].sort((a, b) => {
+    switch (filters.sortBy) {
+      case 'live-first': {
+        const rank = (x: OhtGridCardItem) => (x.isLive ? 0 : x.isStale ? 1 : 2);
+        const rDiff = rank(a) - rank(b);
+        if (rDiff !== 0) return rDiff;
+        if (b.activeAlarmsCount !== a.activeAlarmsCount) {
+          return b.activeAlarmsCount - a.activeAlarmsCount;
+        }
+        if ((b.sampledAtMs ?? -1) !== (a.sampledAtMs ?? -1)) {
+          return (b.sampledAtMs ?? -1) - (a.sampledAtMs ?? -1);
+        }
+        return a.displayOrder - b.displayOrder;
+      }
+      case 'name-asc': {
+        const cmp = nameCollator.compare(a.displayName, b.displayName);
+        return cmp !== 0 ? cmp : a.displayOrder - b.displayOrder;
+      }
+      case 'level-desc': {
+        const av = a.levelPctRaw ?? -1;
+        const bv = b.levelPctRaw ?? -1;
+        if (bv !== av) return bv - av;
+        return a.displayOrder - b.displayOrder;
+      }
+      case 'level-asc': {
+        const av = a.levelPctRaw ?? Number.POSITIVE_INFINITY;
+        const bv = b.levelPctRaw ?? Number.POSITIVE_INFINITY;
+        if (av !== bv) return av - bv;
+        return a.displayOrder - b.displayOrder;
+      }
+      case 'flow-desc': {
+        const av = a.flowM3h ?? -1;
+        const bv = b.flowM3h ?? -1;
+        if (bv !== av) return bv - av;
+        return a.displayOrder - b.displayOrder;
+      }
+      case 'totalizer-desc': {
+        const av = a.totalizerM3 ?? -1;
+        const bv = b.totalizerM3 ?? -1;
+        if (bv !== av) return bv - av;
+        return a.displayOrder - b.displayOrder;
+      }
+      case 'recent': {
+        const av = a.sampledAtMs ?? -1;
+        const bv = b.sampledAtMs ?? -1;
+        if (bv !== av) return bv - av;
+        return a.displayOrder - b.displayOrder;
+      }
+      default:
+        return a.displayOrder - b.displayOrder;
+    }
+  });
+}
+
+export function countActiveGridFilters(filters: OhtGridFilterState): number {
+  let count = 0;
+  if (filters.statusFilter !== 'All') count++;
+  if (filters.levelBandFilter !== 'All') count++;
+  if (filters.zoneFilter !== 'All Zones') count++;
+  if (filters.sortBy !== 'default') count++;
+  return count;
+}

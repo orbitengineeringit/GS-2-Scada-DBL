@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import * as echarts from 'echarts';
-import { CONFIGURED_OHTS, type OhtId } from '@dbl-scada/contracts';
+import { type OhtId } from '@dbl-scada/contracts';
 import { useTheme } from '../context/ThemeContext.js';
 import { useLiveTelemetryStore } from '../features/live/useLiveTelemetry.js';
+import { OhtAssetSelector } from '../components/scada/OhtAssetSelector.js';
+import {
+  getOhtPrimaryName,
+  getOhtSelectorLabel,
+  useOhtMetadataMap,
+} from '../features/ohts/ohtMetadata.js';
 import { apiFetch } from '../lib/apiFetch.js';
 import { formatIstDateTime } from '../design/tokens.js';
 import {
@@ -154,6 +160,7 @@ export const TrendsPage: React.FC = () => {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const liveOhts = useLiveTelemetryStore((s) => s.ohts);
+  const ohtMetadataMap = useOhtMetadataMap();
 
   const [metric, setMetric] = useState<MetricKey>('level_pct');
   const [selectedOhts, setSelectedOhts] = useState<OhtId[]>(['OHT-01', 'OHT-02', 'OHT-06']);
@@ -392,8 +399,11 @@ export const TrendsPage: React.FC = () => {
         return pt && typeof pt.value === 'number' && Number.isFinite(pt.value) ? pt.value : null;
       });
 
+      const seriesDisplayName = ohtMetadataMap[entry.ohtId]
+        ? getOhtSelectorLabel(ohtMetadataMap[entry.ohtId])
+        : entry.ohtId;
       const baseSeries: echarts.LineSeriesOption = {
-        name: entry.ohtId,
+        name: seriesDisplayName,
         type: 'line',
         smooth: false,
         showSymbol: chartModel.sortedTimestamps.length <= 25,
@@ -473,13 +483,14 @@ export const TrendsPage: React.FC = () => {
             const headerIst = (ts && chartModel.istLookup.get(ts)) || chartModel.xLabels[idx] || '';
 
             const rows = items.map((item: any, itemIdx: number) => {
-              const ohtId = String(item?.seriesName || '');
-              const entry = chartModel.seriesMaps.find((m) => m.ohtId === ohtId);
+              const seriesName = String(item?.seriesName || '');
+              const ohtIdMatch = seriesName.match(/^(OHT-\d{2})/)?.[1] as OhtId | undefined;
+              const entry = chartModel.seriesMaps.find((m) => m.ohtId === (ohtIdMatch ?? seriesName));
               const pt = ts ? entry?.map.get(ts) : undefined;
               const rawVal = typeof item?.value === 'number' ? item.value : null;
               return {
                 color: String(item?.color || SERIES_COLORS[itemIdx % SERIES_COLORS.length]),
-                ohtId,
+                ohtId: seriesName,
                 valueText: rawVal !== null ? `${formatMetricValue(rawVal, metric)} ${unit}` : '—',
                 quality: pt?.quality,
               };
@@ -534,7 +545,7 @@ export const TrendsPage: React.FC = () => {
       },
       true
     );
-  }, [chartModel, chartWidth, isDark, metric]);
+  }, [chartModel, chartWidth, isDark, metric, ohtMetadataMap]);
 
   return (
     <div className="space-y-5 min-w-0">
@@ -688,39 +699,19 @@ export const TrendsPage: React.FC = () => {
       </div>
 
       {/* OHT Multi-Tank Selector Bar */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-scada-panel-dark p-4 shadow-sm space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Select Tanks to Compare (1–6):
-          </span>
-          {selectionHint && (
-            <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
-              {selectionHint}
-            </span>
-          )}
-        </div>
-        <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2">
-          {CONFIGURED_OHTS.map((oht) => {
-            const isSelected = selectedOhts.includes(oht.id);
-            const colorIdx = selectedOhts.indexOf(oht.id);
-            return (
-              <button
-                key={oht.id}
-                type="button"
-                onClick={() => toggleOhtSelection(oht.id)}
-                aria-pressed={isSelected}
-                className={`min-h-[44px] min-w-[44px] px-3 py-2 rounded-lg text-xs font-mono font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  isSelected
-                    ? 'text-white shadow-sm'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-                style={isSelected ? { backgroundColor: SERIES_COLORS[colorIdx % SERIES_COLORS.length] } : undefined}
-              >
-                <span>{oht.id}</span>
-              </button>
-            );
-          })}
-        </div>
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-scada-panel-dark p-4 shadow-sm">
+        <OhtAssetSelector
+          mode="multi"
+          selectedIds={selectedOhts}
+          onToggle={toggleOhtSelection}
+          onSelectLive={(liveIds) => {
+            setSelectionHint(null);
+            setSelectedOhts(liveIds.slice(0, 6));
+          }}
+          seriesColors={SERIES_COLORS}
+          title="Select Tanks to Compare (1–6):"
+          hint={selectionHint}
+        />
       </div>
 
       {/* Main Trends Chart Box */}
@@ -783,13 +774,15 @@ export const TrendsPage: React.FC = () => {
                   className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span
                         className="w-3 h-3 rounded-full shrink-0"
                         style={{ backgroundColor: SERIES_COLORS[sIdx % SERIES_COLORS.length] }}
                       />
-                      <span className="font-mono font-bold text-xs text-scada-navy dark:text-white">
-                        {s.ohtId}
+                      <span className="font-mono font-bold text-xs text-scada-navy dark:text-white truncate">
+                        {ohtMetadataMap[s.ohtId]
+                          ? `${s.ohtId}${getOhtPrimaryName(ohtMetadataMap[s.ohtId]) !== s.ohtId ? ` · ${getOhtPrimaryName(ohtMetadataMap[s.ohtId])}` : ''}`
+                          : s.ohtId}
                       </span>
                     </div>
                     <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">

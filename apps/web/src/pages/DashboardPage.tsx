@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { OHT_IDS, type TrendsResponse } from '@dbl-scada/contracts';
 import { useFleetSummary, useLiveTelemetryStore } from '../features/live/useLiveTelemetry.js';
+import { getOhtPrimaryName, useOhtMetadataMap } from '../features/ohts/ohtMetadata.js';
 import { apiFetch } from '../lib/apiFetch.js';
 import { formatIstDateTime } from '../design/tokens.js';
 import {
@@ -158,6 +159,7 @@ export const DashboardPage: React.FC = () => {
   const summary = useFleetSummary();
   const ohtsState = useLiveTelemetryStore((state) => state.ohts);
   const wsConnected = useLiveTelemetryStore((state) => state.wsConnected);
+  const ohtMetadataMap = useOhtMetadataMap();
 
   const [levelRange, setLevelRange] = useState<'1h' | '6h' | '24h' | '7d'>('24h');
   const [chlorineRange, setChlorineRange] = useState<'1h' | '6h' | '24h' | '7d'>('24h');
@@ -950,6 +952,7 @@ export const DashboardPage: React.FC = () => {
                   const h = bar.flow !== null ? Math.max(2, (bar.flow / maxLiveFlow) * 80) : 0;
                   return (
                     <g key={bar.id}>
+                      <title>{`${bar.id} · ${getOhtPrimaryName(ohtMetadataMap[bar.id])}: ${bar.flow !== null ? `${bar.flow.toFixed(1)} m³/h` : 'Offline'}`}</title>
                       {bar.flow !== null ? (
                         <rect x={x} y={95 - h} width="12" height={h} fill="#2563eb" rx="2" />
                       ) : (
