@@ -98,6 +98,24 @@ const ProbeBullseyeIcon: React.FC<{ className?: string }> = ({ className = 'w-3.
   </svg>
 );
 
+// Crisp vector direction arrow for INLET (From WTP) and OUTLET (To Distribution)
+const FlowDirectionArrow: React.FC = () => (
+  <svg
+    viewBox="0 0 36 16"
+    className="w-8 h-4 mx-auto mt-1.5 text-[#0b63f6]"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M3 8H31M24.5 2.5L32 8L24.5 13.5"
+      stroke="currentColor"
+      strokeWidth="3.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
   state,
   metadata,
@@ -434,24 +452,13 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
       ? metrics.temperature_c
       : null;
 
-  const hasAnyCachedMetric =
-    validLevel ||
-    flowVal !== null ||
-    chlorineVal !== null ||
-    totalizerVal !== null ||
-    temperatureVal !== null;
-
   const statusBadgeText =
     status === 'LIVE'
       ? 'LIVE'
       : status === 'DEMO'
       ? 'DEMO'
       : status === 'STALE'
-      ? hasAnyCachedMetric
-        ? 'STALE (Cached)'
-        : 'STALE'
-      : hasAnyCachedMetric
-      ? 'OFFLINE (Cached)'
+      ? 'STALE'
       : 'OFFLINE';
 
   const displayTitle = getOhtFullTitle(metadata);
@@ -720,11 +727,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 : status === 'DEMO'
                 ? 'Demo Mode'
                 : status === 'STALE'
-                ? hasAnyCachedMetric
-                  ? 'Stale (Cached)'
-                  : 'Stale'
-                : hasAnyCachedMetric
-                ? 'Offline (Cached)'
+                ? 'Stale'
                 : 'Offline'}
             </span>
 
@@ -813,7 +816,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           >
             {/* Background 3D Render with clean empty tank bowl (no baked-in static water) */}
             <img
-              src="/assets/mimic_base_empty_tank.png?v=20261204b"
+              src="/assets/mimic_base_empty_tank.png?v=20261204c"
               alt="DBL Gandhisagar Process Mimic & Instrumentation"
               className="absolute inset-0 w-[1380px] h-[378px] object-cover pointer-events-none rounded-2xl"
             />
@@ -1046,11 +1049,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               : status === 'DEMO'
               ? 'Demo Mode'
               : status === 'STALE'
-              ? hasAnyCachedMetric
-                ? 'Stale (Cached)'
-                : 'Stale'
-              : hasAnyCachedMetric
-              ? 'Offline (Cached)'
+              ? 'Stale'
               : 'Offline'}
           </div>
 
@@ -1272,18 +1271,37 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
         </div>
 
         {/* ============================================================ */}
+        {/* INLET (From WTP) LABEL — Plain Left Pipe                     */}
+        {/* ============================================================ */}
+        <div
+          className="absolute text-center pointer-events-none select-none z-20"
+          style={{ left: 16, top: 236, width: 112 }}
+          data-testid="inlet-direction-label"
+        >
+          <div className="text-[14px] font-extrabold tracking-wide text-[#0b63f6] leading-tight">
+            INLET
+          </div>
+          <div className="text-[12.5px] font-bold text-[#0b63f6] leading-tight whitespace-nowrap">
+            (From WTP)
+          </div>
+          <FlowDirectionArrow />
+        </div>
+
+        {/* ============================================================ */}
         {/* OUTLET (To Distribution) LABEL — Plain Right Pipe            */}
         {/* ============================================================ */}
         <div
           className="absolute text-center pointer-events-none select-none z-20"
           style={{ left: 1212, top: 236, width: 156 }}
+          data-testid="outlet-direction-label"
         >
           <div className="text-[14px] font-extrabold tracking-wide text-[#0b63f6] leading-tight">
             OUTLET
           </div>
-          <div className="text-[12.5px] font-bold text-[#0b63f6] leading-tight">
+          <div className="text-[12.5px] font-bold text-[#0b63f6] leading-tight whitespace-nowrap">
             (To Distribution)
           </div>
+          <FlowDirectionArrow />
         </div>
 
         {/* ============================================================ */}

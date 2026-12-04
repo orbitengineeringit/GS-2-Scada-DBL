@@ -128,10 +128,10 @@ function decorateTankCard(item: OhtGridCardItem): DecoratedTankCard {
   let dotClass = 'bg-slate-400';
 
   if (item.isOffline) {
-    badgeText = item.hasAnyCached ? 'OFFLINE (Cached)' : 'OFFLINE';
+    badgeText = 'OFFLINE';
     ringColor = '#94a3b8';
   } else if (item.isStale) {
-    badgeText = item.hasAnyCached ? 'STALE (Cached)' : 'STALE';
+    badgeText = 'STALE';
     ringColor = '#f97316';
     badgeClass = 'bg-[#ffedd5] text-[#c2410c] dark:bg-orange-950/60 dark:text-orange-300';
     dotClass = 'bg-[#f97316]';
