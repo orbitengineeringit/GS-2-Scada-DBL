@@ -7,6 +7,7 @@ import { buildServer } from './server.js';
 import { env, parseEnv } from './config/env.js';
 import { hashPassword, verifyPassword, isValidArgon2idHash } from './auth/password.js';
 import { sessionStore } from './auth/session.js';
+import { scadaDb } from './storage/db.js';
 import { loginRateLimiter } from './auth/rateLimiter.js';
 import { exportWorker } from './exports/exportWorker.js';
 
@@ -433,6 +434,40 @@ describe('Security & Access Control Verification', () => {
       });
 
       expect(closeCode).toBe(4401);
+    });
+
+    it('ensureSessionTable recovers from concurrent 23505 race when table exists', async () => {
+      const dbAny = scadaDb as unknown as {
+        pool: { query: (sql: string) => Promise<{ rows: Array<Record<string, unknown>> }> } | null;
+        sessionTableReady: Promise<boolean> | null;
+      };
+      const origPool = dbAny.pool;
+      const origReady = dbAny.sessionTableReady;
+
+      try {
+        dbAny.sessionTableReady = null;
+        dbAny.pool = {
+          query: async (sql: string) => {
+            if (sql.includes('CREATE TABLE IF NOT EXISTS scada_sessions')) {
+              const err = Object.assign(
+                new Error('duplicate key value violates unique constraint "pg_type_typname_nsp_index"'),
+                { code: '23505' }
+              );
+              throw err;
+            }
+            if (sql.includes("to_regclass('public.scada_sessions')")) {
+              return { rows: [{ tbl: 'scada_sessions' }] };
+            }
+            return { rows: [] };
+          },
+        };
+
+        const ready = await scadaDb.ensureSessionTable();
+        expect(ready).toBe(true);
+      } finally {
+        dbAny.pool = origPool;
+        dbAny.sessionTableReady = origReady;
+      }
     });
   });
 });
