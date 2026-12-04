@@ -103,7 +103,7 @@ export const OhtAssetSelector: React.FC<OhtAssetSelectorProps> = (props) => {
               type="button"
               onClick={() => setFilterMode('all')}
               aria-pressed={filterMode === 'all'}
-              className={`min-h-[38px] sm:min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[44px] lg:min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 filterMode === 'all'
                   ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs'
                   : 'text-slate-600 dark:text-slate-300'
@@ -115,7 +115,7 @@ export const OhtAssetSelector: React.FC<OhtAssetSelectorProps> = (props) => {
               type="button"
               onClick={() => setFilterMode('live')}
               aria-pressed={filterMode === 'live'}
-              className={`min-h-[38px] sm:min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`min-h-[44px] lg:min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                 filterMode === 'live'
                   ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-2xs'
                   : 'text-slate-600 dark:text-slate-300'
@@ -130,7 +130,7 @@ export const OhtAssetSelector: React.FC<OhtAssetSelectorProps> = (props) => {
             <button
               type="button"
               onClick={() => props.onSelectLive?.(liveIds)}
-              className="min-h-[38px] sm:min-h-[34px] px-3 py-1 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer"
+              className="min-h-[44px] lg:min-h-[36px] px-3 py-1 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer"
             >
               Compare Live ({Math.min(6, liveIds.length)})
             </button>
@@ -147,14 +147,14 @@ export const OhtAssetSelector: React.FC<OhtAssetSelectorProps> = (props) => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter ID / Hanspur / Khimla..."
-              className="w-full min-h-[40px] sm:min-h-[36px] pl-8 pr-8 py-1 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              className="w-full min-h-[44px] lg:min-h-[36px] pl-8 pr-11 lg:pr-8 py-1 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear OHT filter"
-                className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] lg:min-w-[34px] lg:min-h-[34px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -192,7 +192,7 @@ export const OhtAssetSelector: React.FC<OhtAssetSelectorProps> = (props) => {
                 setFilterMode('all');
                 setSearchQuery('');
               }}
-              className="min-h-[36px] px-3 rounded-lg bg-blue-600 text-white font-semibold cursor-pointer"
+              className="min-h-[44px] lg:min-h-[36px] px-3 rounded-lg bg-blue-600 text-white font-semibold cursor-pointer"
             >
               Show All
             </button>
