@@ -89,6 +89,17 @@ describe('Contracts & Schema Acceptance Verification', () => {
     });
     expect(CONFIGURED_OHTS[6]).toMatchObject({
       id: 'OHT-07',
+      name: 'OHT N18 Amarpura',
+      siteLabel: 'Amarpura',
+      zone: 'Amarpura',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.485062,
+      longitude: 75.308991,
+      hasFlowMeter: true,
+    });
+    expect(CONFIGURED_OHTS[7]).toMatchObject({
+      id: 'OHT-08',
       latitude: null,
       longitude: null,
     });
@@ -100,8 +111,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates('OHT-04')).toEqual({ latitude: 24.495926, longitude: 75.403064 });
     expect(getOhtCoordinates('OHT-05')).toEqual({ latitude: 24.440528, longitude: 75.429021 });
     expect(getOhtCoordinates('OHT-06')).toEqual({ latitude: 24.470427, longitude: 75.334413 });
-    expect(getOhtCoordinates('OHT-07')).toBeNull();
-    expect(getOhtCoordinates(CONFIGURED_OHTS[6])).toBeNull();
+    expect(getOhtCoordinates('OHT-07')).toEqual({ latitude: 24.485062, longitude: 75.308991 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[6])).toEqual({ latitude: 24.485062, longitude: 75.308991 });
+    expect(getOhtCoordinates('OHT-08')).toBeNull();
+    expect(getOhtCoordinates(CONFIGURED_OHTS[7])).toBeNull();
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -110,8 +123,11 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[5])).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.470427,75.334413'
     );
-    expect(getOhtGoogleMapsUrl('OHT-07')).toBeNull();
-    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[6])).toBeNull();
+    expect(getOhtGoogleMapsUrl('OHT-07')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.485062,75.308991'
+    );
+    expect(getOhtGoogleMapsUrl('OHT-08')).toBeNull();
+    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[7])).toBeNull();
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -143,6 +159,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(ohtHasFlowMeter('OHT-04')).toBe(true);
     expect(ohtHasFlowMeter('OHT-05')).toBe(true);
     expect(ohtHasFlowMeter('OHT-06')).toBe(true);
+    expect(ohtHasFlowMeter('OHT-07')).toBe(true);
     for (const oht of CONFIGURED_OHTS) {
       expect(oht.hasFlowMeter).toBe(oht.id !== 'OHT-03');
       expect(ohtHasFlowMeter(oht)).toBe(oht.id !== 'OHT-03');
@@ -150,10 +167,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
     // OhtMetadataSchema defaults hasFlowMeter to true when omitted
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-07',
-      name: 'OHT-07',
-      siteLabel: 'Diken Village Distribution Point',
-      displayOrder: 7,
+      id: 'OHT-08',
+      name: 'OHT-08',
+      siteLabel: 'Ratanpur Central Headworks OHT',
+      displayOrder: 8,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
 

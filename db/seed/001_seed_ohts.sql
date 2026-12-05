@@ -7,7 +7,7 @@ VALUES
   ('OHT-04', 'OHT N07 Khetpaliya', 'Khetpaliya', 'Khetpaliya', 50.0, 12.0, TRUE, 4),
   ('OHT-05', 'OHT N08-02 Jodmi', 'Jodmi', 'Jodmi', 150.0, 12.0, TRUE, 5),
   ('OHT-06', 'OHT N14-1 Kundaliya', 'Kundaliya', 'Kundaliya', 80.0, 14.0, TRUE, 6),
-  ('OHT-07', 'OHT-07', 'Diken Village Distribution Point', 'Jawad Rural', 350.0, 15.0, TRUE, 7),
+  ('OHT-07', 'OHT N18 Amarpura', 'Amarpura', 'Amarpura', NULL, NULL, TRUE, 7),
   ('OHT-08', 'OHT-08', 'Ratanpur Central Headworks OHT', 'Neemuch Central', 700.0, 20.0, TRUE, 8),
   ('OHT-09', 'OHT-09', 'Athana Town Zone B Elevated Tank', 'Jawad South', 500.0, 18.0, TRUE, 9),
   ('OHT-10', 'OHT-10', 'Sarwania Maharaj Elevated Reservoir', 'Manasa Rural', 650.0, 19.0, TRUE, 10),
