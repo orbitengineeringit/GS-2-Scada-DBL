@@ -154,7 +154,7 @@ export const OhtAssetSelector: React.FC<OhtAssetSelectorProps> = (props) => {
               aria-label="Filter OHT list by ID, name, or zone"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter (e.g. Hanspur, Khimla, Kundaliya, Amarpura)..."
+              placeholder="Filter (e.g. Hanspur, Khimla, Amarpura, Kadikhurd)..."
               className="w-full min-h-[44px] lg:min-h-[36px] pl-8 pr-11 lg:pr-8 py-1 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
             />
             {searchQuery && (

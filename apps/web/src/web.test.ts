@@ -188,15 +188,28 @@ describe('SCADA UI Engineering Verification', () => {
       displayOrder: 7,
       hasFlowMeter: true,
     };
-    const generic = {
+    const kadikhurd = {
       id: 'OHT-08' as const,
-      name: 'OHT-08',
-      siteLabel: 'Ratanpur Central Headworks OHT',
-      zone: 'Neemuch Central',
-      capacityKl: 700,
-      stagedHeightMeters: 20,
+      name: 'OHT N19 Kadikhurd',
+      siteLabel: 'Kadikhurd',
+      zone: 'Kadikhurd',
+      capacityKl: 140,
+      stagedHeightMeters: 12,
+      latitude: 24.485064,
+      longitude: 75.308989,
       active: true,
       displayOrder: 8,
+      hasFlowMeter: true,
+    };
+    const generic = {
+      id: 'OHT-09' as const,
+      name: 'OHT-09',
+      siteLabel: 'Athana Town Zone B Elevated Tank',
+      zone: 'Jawad South',
+      capacityKl: 500,
+      stagedHeightMeters: 18,
+      active: true,
+      displayOrder: 9,
     };
 
     expect(getOhtPrimaryName(hanspur)).toBe('OHT N 25 Hanspur');
@@ -206,7 +219,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(getOhtPrimaryName(jodmi)).toBe('OHT N08-02 Jodmi');
     expect(getOhtPrimaryName(kundaliya)).toBe('OHT N14-1 Kundaliya');
     expect(getOhtPrimaryName(amarpura)).toBe('OHT N18 Amarpura');
-    expect(getOhtPrimaryName(generic)).toBe('OHT-08');
+    expect(getOhtPrimaryName(kadikhurd)).toBe('OHT N19 Kadikhurd');
+    expect(getOhtPrimaryName(generic)).toBe('OHT-09');
 
     expect(getOhtFullTitle(hanspur)).toBe('OHT N 25 Hanspur');
     expect(getOhtFullTitle(khimla)).toBe('OHT N03-01 Khimla');
@@ -215,7 +229,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(getOhtFullTitle(jodmi)).toBe('OHT N08-02 Jodmi');
     expect(getOhtFullTitle(kundaliya)).toBe('OHT N14-1 Kundaliya');
     expect(getOhtFullTitle(amarpura)).toBe('OHT N18 Amarpura');
-    expect(getOhtFullTitle(generic)).toBe('OHT-08 — Ratanpur Central Headworks OHT');
+    expect(getOhtFullTitle(kadikhurd)).toBe('OHT N19 Kadikhurd');
+    expect(getOhtFullTitle(generic)).toBe('OHT-09 — Athana Town Zone B Elevated Tank');
 
     expect(getOhtShortWallLabel(hanspur)).toBe('OHT N 25');
     expect(getOhtShortWallLabel(khimla)).toBe('OHT N03-01');
@@ -227,7 +242,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(getOhtShortWallLabel(jodmi)).toBe('OHT N08-02');
     expect(getOhtShortWallLabel(kundaliya)).toBe('OHT N14-1');
     expect(getOhtShortWallLabel(amarpura)).toBe('OHT N18');
-    expect(getOhtShortWallLabel(generic)).toBe('OHT-08');
+    expect(getOhtShortWallLabel(kadikhurd)).toBe('OHT N19');
+    expect(getOhtShortWallLabel(generic)).toBe('OHT-09');
 
     expect(getOhtSelectorLabel(hanspur)).toBe('OHT-01 · OHT N 25 Hanspur');
     expect(getOhtSelectorLabel(khimla)).toBe('OHT-02 · OHT N03-01 Khimla');
@@ -236,12 +252,14 @@ describe('SCADA UI Engineering Verification', () => {
     expect(getOhtSelectorLabel(jodmi)).toBe('OHT-05 · OHT N08-02 Jodmi');
     expect(getOhtSelectorLabel(kundaliya)).toBe('OHT-06 · OHT N14-1 Kundaliya');
     expect(getOhtSelectorLabel(amarpura)).toBe('OHT-07 · OHT N18 Amarpura');
-    expect(getOhtSelectorLabel(generic)).toBe('OHT-08 · Ratanpur Central Headworks OHT');
+    expect(getOhtSelectorLabel(kadikhurd)).toBe('OHT-08 · OHT N19 Kadikhurd');
+    expect(getOhtSelectorLabel(generic)).toBe('OHT-09 · Athana Town Zone B Elevated Tank');
 
     expect(isFlowMeterSupported(khetpaliya)).toBe(true);
     expect(isFlowMeterSupported(jodmi)).toBe(true);
     expect(isFlowMeterSupported(kundaliya)).toBe(true);
     expect(isFlowMeterSupported(amarpura)).toBe(true);
+    expect(isFlowMeterSupported(kadikhurd)).toBe(true);
   });
 
   it('OHT Grid Filters & Sorting: search, status, level band, dynamic zone, and all 8 sort modes', async () => {
@@ -318,14 +336,14 @@ describe('SCADA UI Engineering Verification', () => {
         hasFlowMeter: true,
       },
       {
-        id: 'OHT-08' as const,
-        name: 'OHT-08',
-        siteLabel: 'Ratanpur Central Headworks OHT',
-        zone: 'Neemuch Central',
-        capacityKl: 700,
-        stagedHeightMeters: 20,
+        id: 'OHT-09' as const,
+        name: 'OHT-09',
+        siteLabel: 'Athana Town Zone B Elevated Tank',
+        zone: 'Jawad South',
+        capacityKl: 500,
+        stagedHeightMeters: 18,
         active: true,
-        displayOrder: 8,
+        displayOrder: 9,
       },
     ];
 
@@ -434,7 +452,7 @@ describe('SCADA UI Engineering Verification', () => {
       ),
       buildOhtGridItem(
         metas[6],
-        makeLive('OHT-08', {
+        makeLive('OHT-09', {
           status: 'LIVE',
           level: 60,
           flow: 10.0,
@@ -446,15 +464,15 @@ describe('SCADA UI Engineering Verification', () => {
     ];
 
     // Dynamic zones & actual KL capacities
-    expect(items.map((x) => x.capacityKl)).toEqual([230, 80, 5700, 50, 150, 80, 700]);
+    expect(items.map((x) => x.capacityKl)).toEqual([230, 80, 5700, 50, 150, 80, 500]);
     expect(extractDynamicZones(metas)).toEqual([
       'Besala',
       'Hanspur',
+      'Jawad South',
       'Jodmi',
       'Khetpaliya',
       'Khimla',
       'Kundaliya',
-      'Neemuch Central',
     ]);
 
     // Search by name / ID / zone / siteLabel
@@ -489,10 +507,10 @@ describe('SCADA UI Engineering Verification', () => {
       )
     ).toEqual(['OHT-06']);
     expect(
-      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'ratanpur' }).map(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'athana' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-08']);
+    ).toEqual(['OHT-09']);
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'oht-04' }).map(
         (x) => x.id
@@ -504,7 +522,7 @@ describe('SCADA UI Engineering Verification', () => {
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, statusFilter: 'Live' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-02', 'OHT-05', 'OHT-06', 'OHT-08']);
+    ).toEqual(['OHT-01', 'OHT-02', 'OHT-05', 'OHT-06', 'OHT-09']);
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, statusFilter: 'Stale' }).map(
         (x) => x.id
@@ -533,7 +551,7 @@ describe('SCADA UI Engineering Verification', () => {
         ...DEFAULT_GRID_FILTERS,
         levelBandFilter: 'Normal (25-90%)',
       }).map((x) => x.id)
-    ).toEqual(['OHT-02', 'OHT-08']);
+    ).toEqual(['OHT-02', 'OHT-09']);
     expect(
       filterAndSortOhtGridItems(items, {
         ...DEFAULT_GRID_FILTERS,
@@ -553,49 +571,49 @@ describe('SCADA UI Engineering Verification', () => {
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'default' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-02', 'OHT-03', 'OHT-04', 'OHT-05', 'OHT-06', 'OHT-08']);
+    ).toEqual(['OHT-01', 'OHT-02', 'OHT-03', 'OHT-04', 'OHT-05', 'OHT-06', 'OHT-09']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'live-first' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-02', 'OHT-06', 'OHT-05', 'OHT-08', 'OHT-03', 'OHT-04']);
+    ).toEqual(['OHT-01', 'OHT-02', 'OHT-06', 'OHT-05', 'OHT-09', 'OHT-03', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'name-asc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-03', 'OHT-01', 'OHT-02', 'OHT-04', 'OHT-05', 'OHT-06', 'OHT-08']);
+    ).toEqual(['OHT-03', 'OHT-01', 'OHT-02', 'OHT-04', 'OHT-05', 'OHT-06', 'OHT-09']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'level-desc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-03', 'OHT-08', 'OHT-02', 'OHT-05', 'OHT-06', 'OHT-01', 'OHT-04']);
+    ).toEqual(['OHT-03', 'OHT-09', 'OHT-02', 'OHT-05', 'OHT-06', 'OHT-01', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'level-asc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-06', 'OHT-05', 'OHT-02', 'OHT-08', 'OHT-03', 'OHT-04']);
+    ).toEqual(['OHT-01', 'OHT-06', 'OHT-05', 'OHT-02', 'OHT-09', 'OHT-03', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'flow-desc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-02', 'OHT-01', 'OHT-08', 'OHT-05', 'OHT-06', 'OHT-03', 'OHT-04']);
+    ).toEqual(['OHT-02', 'OHT-01', 'OHT-09', 'OHT-05', 'OHT-06', 'OHT-03', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'totalizer-desc' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-08', 'OHT-05', 'OHT-02', 'OHT-06', 'OHT-03', 'OHT-04']);
+    ).toEqual(['OHT-01', 'OHT-09', 'OHT-05', 'OHT-02', 'OHT-06', 'OHT-03', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'recent' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-02', 'OHT-06', 'OHT-05', 'OHT-08', 'OHT-01', 'OHT-03', 'OHT-04']);
+    ).toEqual(['OHT-02', 'OHT-06', 'OHT-05', 'OHT-09', 'OHT-01', 'OHT-03', 'OHT-04']);
 
     expect(countActiveGridFilters(DEFAULT_GRID_FILTERS)).toBe(0);
     expect(
@@ -1708,7 +1726,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(oht04Html).not.toContain('Stopped');
   });
 
-  it('Google Maps Location Links: exact OHT-01..OHT-07 URLs, null for OHT-08..OHT-12, and multicolor pin SVG SSR', async () => {
+  it('Google Maps Location Links: exact OHT-01..OHT-08 URLs, null for OHT-09..OHT-12, and multicolor pin SVG SSR', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const fs = await import('node:fs');
@@ -1728,6 +1746,7 @@ describe('SCADA UI Engineering Verification', () => {
       { id: 'OHT-05', name: 'OHT N08-02 Jodmi', lat: 24.440528, lng: 75.429021 },
       { id: 'OHT-06', name: 'OHT N14-1 Kundaliya', lat: 24.470427, lng: 75.334413 },
       { id: 'OHT-07', name: 'OHT N18 Amarpura', lat: 24.485062, lng: 75.308991 },
+      { id: 'OHT-08', name: 'OHT N19 Kadikhurd', lat: 24.485064, lng: 75.308989 },
     ] as const;
 
     for (const item of expectedCoords) {
@@ -1778,7 +1797,7 @@ describe('SCADA UI Engineering Verification', () => {
       expect(compactHtml).toContain('#EA4335');
     }
 
-    for (const missingId of ['OHT-08', 'OHT-09', 'OHT-10', 'OHT-11', 'OHT-12'] as const) {
+    for (const missingId of ['OHT-09', 'OHT-10', 'OHT-11', 'OHT-12'] as const) {
       expect(getOhtLocationInfo(missingId)).toBeNull();
       const meta = CONFIGURED_OHTS.find((o) => o.id === missingId)!;
       const html = renderToStaticMarkup(
@@ -1789,7 +1808,7 @@ describe('SCADA UI Engineering Verification', () => {
 
     // Explicit coordinates override & explicit null suppression
     const customInfo = getOhtLocationInfo({
-      id: 'OHT-08',
+      id: 'OHT-09',
       latitude: 24.123456,
       longitude: 75.654321,
     });
@@ -1923,6 +1942,129 @@ describe('SCADA UI Engineering Verification', () => {
     const kpiText = kpiHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     expect(kpiText).toContain('Usable Capacity: —');
     expect(kpiText).not.toContain('500 KL');
+  });
+
+  it('OHT-08 (OHT N19 Kadikhurd): 140 KL capacity, Google Maps URL, and live telemetry SSR render exact values', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const {
+      formatOhtCapacityKl,
+      getOhtFullTitle,
+      getOhtLocationInfo,
+      getOhtSelectorLabel,
+      getOhtShortWallLabel,
+      isFlowMeterSupported,
+    } = await import('./features/ohts/ohtMetadata.js');
+    const { buildOhtGridItem } = await import('./features/ohts/ohtGridUtils.js');
+    const { GoogleMapsLocationButton } = await import('./components/scada/GoogleMapsLocationButton.js');
+    const { OHTDetailProcess } = await import('./components/scada/OHTDetailProcess.js');
+    const { OHTProcessLiveKpiGraphs } = await import('./components/scada/OHTProcessLiveKpiGraphs.js');
+    const {
+      createDefaultPipeFlowState,
+      updatePipeFlowState,
+    } = await import('./features/live/useLiveTelemetry.js');
+
+    const kadikhurdMeta = {
+      id: 'OHT-08' as const,
+      name: 'OHT N19 Kadikhurd',
+      siteLabel: 'Kadikhurd',
+      zone: 'Kadikhurd',
+      capacityKl: 140,
+      stagedHeightMeters: 12,
+      latitude: 24.485064,
+      longitude: 75.308989,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 8,
+    };
+
+    expect(getOhtShortWallLabel(kadikhurdMeta)).toBe('OHT N19');
+    expect(getOhtFullTitle(kadikhurdMeta)).toBe('OHT N19 Kadikhurd');
+    expect(getOhtSelectorLabel(kadikhurdMeta)).toBe('OHT-08 · OHT N19 Kadikhurd');
+    expect(isFlowMeterSupported(kadikhurdMeta)).toBe(true);
+    expect(formatOhtCapacityKl(kadikhurdMeta.capacityKl)).toBe('140 KL');
+    expect(getOhtLocationInfo('OHT-08')).toEqual({
+      latitude: 24.485064,
+      longitude: 75.308989,
+      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=24.485064,75.308989',
+    });
+
+    const locationHtml = renderToStaticMarkup(
+      React.createElement(GoogleMapsLocationButton, { oht: kadikhurdMeta, variant: 'pill' })
+    );
+    expect(locationHtml).toContain(
+      'href="https://www.google.com/maps/search/?api=1&amp;query=24.485064,75.308989"'
+    );
+
+    const kadikhurdLive = {
+      ohtId: 'OHT-08' as const,
+      status: 'LIVE' as const,
+      metrics: {
+        level_pct: 14,
+        chlorine_mg_l: 0.01,
+        flow_m3h: 0,
+        totalizer_m3: 422.19,
+        temperature_c: 22.1802,
+      },
+      quality: {
+        level_pct: 'good' as const,
+        chlorine_mg_l: 'good' as const,
+        flow_m3h: 'good' as const,
+        totalizer_m3: 'good' as const,
+        temperature_c: 'good' as const,
+      },
+      sampledAt: '2026-12-05T06:00:00.000Z',
+      receivedAt: '2026-12-05T06:00:01.000Z',
+      ageSeconds: 2,
+      seq: 1,
+      bootId: '00601924123100046847',
+      isDemo: false,
+      activeAlarmsCount: 0,
+    };
+
+    const gridItem = buildOhtGridItem(kadikhurdMeta, kadikhurdLive);
+    expect(gridItem.capacityKl).toBe(140);
+    expect(gridItem.displayName).toBe('OHT N19 Kadikhurd');
+
+    const pipeFlow = updatePipeFlowState(createDefaultPipeFlowState(), kadikhurdLive);
+
+    const processHtml = renderToStaticMarkup(
+      React.createElement(OHTDetailProcess, {
+        state: kadikhurdLive,
+        metadata: kadikhurdMeta,
+        pipeFlow,
+        historyRecords: [],
+      })
+    );
+    const processText = processHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+    expect(processText).toContain('OHT N19 Kadikhurd');
+    expect(processText).toContain('OHT N19');
+    expect(processText).toContain('Capacity: 140 KL');
+    expect(processText).toContain('Usable Capacity: 140 KL');
+    expect(processText).toContain('14.00 %');
+    expect(processText).toContain('422.2 m³');
+    expect(processText).toContain('0.00 m³/h');
+    expect(processText).toContain('No Flow');
+    expect(processText).toContain('0.01 mg/L');
+    expect(processText).toContain('22.2 °C');
+    expect(processText).toContain('Good');
+    expect(processHtml).not.toContain('Stopped');
+    expect(processHtml).not.toContain('inlet-pipe-flow-active');
+
+    const kpiHtml = renderToStaticMarkup(
+      React.createElement(OHTProcessLiveKpiGraphs, {
+        state: kadikhurdLive,
+        metadata: kadikhurdMeta,
+        historyRecords: [],
+      })
+    );
+    const kpiText = kpiHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(kpiText).toContain('Usable Capacity: 140 KL');
+    expect(kpiText).toContain('14.0');
+    expect(kpiText).toContain('422.2 m³');
+    expect(kpiText).toContain('0.0');
+    expect(kpiText).toContain('0.01');
   });
 });
 
