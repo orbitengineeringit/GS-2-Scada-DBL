@@ -19,7 +19,12 @@ import {
 } from 'lucide-react';
 import { OHTProcessLiveKpiGraphs } from './OHTProcessLiveKpiGraphs.js';
 import { CENTER_TANK_BOUNDS, computeCenterTankWaterState } from './tankGeometry.js';
-import { getOhtFullTitle, getOhtShortWallLabel, isFlowMeterSupported } from '../../features/ohts/ohtMetadata.js';
+import {
+  formatOhtCapacityKl,
+  getOhtFullTitle,
+  getOhtShortWallLabel,
+  isFlowMeterSupported,
+} from '../../features/ohts/ohtMetadata.js';
 
 interface OHTDetailProcessProps {
   state: OhtLiveState;
@@ -530,6 +535,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
 
   const displayTitle = getOhtFullTitle(metadata);
   const tankWallLabel = getOhtShortWallLabel(metadata);
+  const formattedCapacityKl = formatOhtCapacityKl(metadata.capacityKl, '');
+  const capacityDisplay = formattedCapacityKl || '—';
   const hasFlowMeter = isFlowMeterSupported(metadata);
 
   const pipeAnim = computePipeAnimationState(state, pipeFlow);
@@ -599,7 +606,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             )}
           </div>
           <span className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-            Capacity: {metadata.capacityKl || 500} KL
+            Capacity: {capacityDisplay}
           </span>
         </div>
 
@@ -779,7 +786,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400 font-medium mt-0.5">
-              {metadata.id} · Zone: {metadata.zone} · Usable Capacity: {metadata.capacityKl || 500} KL
+              {metadata.id} · Zone: {metadata.zone} · Usable Capacity: {capacityDisplay}
             </p>
           </div>
 
@@ -1099,7 +1106,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             </span>
           </div>
           <p className="text-[12px] text-slate-600 font-medium mt-0.5 whitespace-nowrap">
-            {metadata.id} · Zone: {metadata.zone} · Usable Capacity: {metadata.capacityKl || 500} KL
+            {metadata.id} · Zone: {metadata.zone} · Usable Capacity: {capacityDisplay}
           </p>
         </div>
 
@@ -1163,9 +1170,11 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             <div className="text-[15px] font-extrabold tracking-tight text-[#073a79] dark:text-sky-100 leading-tight whitespace-nowrap">
               {tankWallLabel}
             </div>
-            <div className="text-[12px] font-bold text-[#0369a1] dark:text-sky-300 leading-none mt-0.5">
-              {metadata.capacityKl || 500} KL
-            </div>
+            {formattedCapacityKl && (
+              <div className="text-[12px] font-bold text-[#0369a1] dark:text-sky-300 leading-none mt-0.5">
+                {formattedCapacityKl}
+              </div>
+            )}
           </div>
         </div>
 
@@ -1346,7 +1355,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 )}
               </div>
               <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">
-                Capacity: {metadata.capacityKl || 500} KL
+                Capacity: {capacityDisplay}
               </div>
             </div>
           </div>

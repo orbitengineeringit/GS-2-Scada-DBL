@@ -62,8 +62,8 @@ export function useOhtMetadata(ohtId: OhtId): OhtMetadata {
 
 /**
  * Primary display name for an OHT:
- * Returns configured project name when distinct from ID (e.g. "OHT N 25 Hanspur", "OHT N03-01 Khimla", "OHT N07 Khetpaliya", "OHT N08-02 Jodmi", "OHT N14-1 Kundaliya"),
- * otherwise returns the canonical OHT ID ("OHT-07" .. "OHT-12").
+ * Returns configured project name when distinct from ID (e.g. "OHT N 25 Hanspur", "OHT N03-01 Khimla", "OHT N07 Khetpaliya", "OHT N08-02 Jodmi", "OHT N14-1 Kundaliya", "OHT N18 Amarpura"),
+ * otherwise returns the canonical OHT ID ("OHT-08" .. "OHT-12").
  */
 export function getOhtPrimaryName(meta: Pick<OhtMetadata, 'id' | 'name'>): string {
   const trimmedName = meta.name?.trim();
@@ -75,7 +75,7 @@ export function getOhtPrimaryName(meta: Pick<OhtMetadata, 'id' | 'name'>): strin
 
 /**
  * Full header title for detail views:
- * Named OHTs display their full name; generic OHTs display "OHT-07 — <siteLabel>".
+ * Named OHTs display their full name; generic OHTs display "OHT-08 — <siteLabel>".
  */
 export function getOhtFullTitle(meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLabel'>): string {
   const trimmedName = meta.name?.trim();
@@ -91,7 +91,7 @@ export function getOhtFullTitle(meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLab
  * Strips trailing siteLabel from named OHTs ("OHT N 25 Hanspur" -> "OHT N 25",
  * "OHT N03-01 Khimla" -> "OHT N03-01", "OHMBR-01 Besala" -> "OHMBR-01",
  * "OHT N07 Khetpaliya" -> "OHT N07", "OHT N08-02 Jodmi" -> "OHT N08-02",
- * "OHT N14-1 Kundaliya" -> "OHT N14-1"),
+ * "OHT N14-1 Kundaliya" -> "OHT N14-1", "OHT N18 Amarpura" -> "OHT N18"),
  * falling back to OHT ID.
  */
 export function getOhtShortWallLabel(meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLabel'>): string {
@@ -121,7 +121,8 @@ export function getOhtShortWallLabel(meta: Pick<OhtMetadata, 'id' | 'name' | 'si
  * - Named OHT ("OHT N07 Khetpaliya"): "OHT-04 · OHT N07 Khetpaliya"
  * - Named OHT ("OHT N08-02 Jodmi"): "OHT-05 · OHT N08-02 Jodmi"
  * - Named OHT ("OHT N14-1 Kundaliya"): "OHT-06 · OHT N14-1 Kundaliya"
- * - Generic OHT ("OHT-07"): "OHT-07 · <siteLabel>"
+ * - Named OHT ("OHT N18 Amarpura"): "OHT-07 · OHT N18 Amarpura"
+ * - Generic OHT ("OHT-08"): "OHT-08 · <siteLabel>"
  */
 export function getOhtSelectorLabel(
   meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLabel'>
@@ -145,6 +146,20 @@ export function getOhtSecondaryLabel(
     return primary;
   }
   return meta.siteLabel?.trim() || meta.zone?.trim() || meta.id;
+}
+
+/**
+ * Formats an OHT's usable capacity in KL when known and positive, otherwise returns `fallback` ("—").
+ * Never fabricates a placeholder KL value (e.g. 500 KL) when capacity is pending confirmation (`null`).
+ */
+export function formatOhtCapacityKl(
+  capacityKl: number | null | undefined,
+  fallback = '—'
+): string {
+  if (typeof capacityKl === 'number' && Number.isFinite(capacityKl) && capacityKl > 0) {
+    return `${capacityKl} KL`;
+  }
+  return fallback;
 }
 
 export type OhtFlowCapabilityInput =
@@ -198,7 +213,7 @@ export type OhtLocationInput =
   | undefined;
 
 /**
- * Known field GPS coordinates for commissioned stations (OHT-01..OHT-06).
+ * Known field GPS coordinates for commissioned stations (OHT-01..OHT-07).
  * Acts as fallback until contracts/API populate `latitude` and `longitude` directly.
  */
 const FALLBACK_OHT_COORDINATES: Readonly<Partial<Record<OhtId, OhtCoordinates>>> = {
@@ -208,6 +223,7 @@ const FALLBACK_OHT_COORDINATES: Readonly<Partial<Record<OhtId, OhtCoordinates>>>
   'OHT-04': { latitude: 24.495926, longitude: 75.403064 },
   'OHT-05': { latitude: 24.440528, longitude: 75.429021 },
   'OHT-06': { latitude: 24.470427, longitude: 75.334413 },
+  'OHT-07': { latitude: 24.485062, longitude: 75.308991 },
 };
 
 function isValidCoordinatePair(
@@ -235,7 +251,7 @@ export function buildGoogleMapsLocationUrl(latitude: number, longitude: number):
 
 /**
  * Resolves GPS coordinates and Google Maps URL for an OHT metadata object or ID.
- * Returns `null` when coordinates are missing (e.g. OHT-07..OHT-12).
+ * Returns `null` when coordinates are missing (e.g. OHT-08..OHT-12).
  */
 export function getOhtLocationInfo(metaOrId: OhtLocationInput): OhtLocationInfo | null {
   if (!metaOrId) return null;
@@ -259,14 +275,12 @@ export function getOhtLocationInfo(metaOrId: OhtLocationInput): OhtLocationInfo 
   }
 
   const ohtId = (typeof metaOrId === 'string' ? metaOrId : metaOrId.id) as OhtId;
-  const storeMeta = useOhtMetadataStore.getState().byId[ohtId] as
+  const storeState = useOhtMetadataStore.getState();
+  const storeMeta = storeState.byId[ohtId] as
     | (OhtMetadata & { latitude?: number | null; longitude?: number | null })
     | undefined;
 
   if (storeMeta) {
-    if (storeMeta.latitude === null || storeMeta.longitude === null) {
-      return null;
-    }
     if (
       isValidCoordinatePair(storeMeta.latitude, storeMeta.longitude) &&
       typeof storeMeta.longitude === 'number'
@@ -276,6 +290,12 @@ export function getOhtLocationInfo(metaOrId: OhtLocationInput): OhtLocationInfo 
         longitude: storeMeta.longitude,
         mapsUrl: buildGoogleMapsLocationUrl(storeMeta.latitude, storeMeta.longitude),
       };
+    }
+    if (
+      storeState.loadedFromApi &&
+      (storeMeta.latitude === null || storeMeta.longitude === null)
+    ) {
+      return null;
     }
   }
 

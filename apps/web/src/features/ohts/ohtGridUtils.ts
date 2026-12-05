@@ -52,7 +52,7 @@ export interface OhtGridCardItem {
   name: string;
   siteLabel: string;
   zone: string;
-  capacityKl: number;
+  capacityKl: number | null;
   hasFlowMeter: boolean;
   status: OhtLiveState['status'];
   isLive: boolean;
@@ -157,7 +157,12 @@ export function buildOhtGridItem(
     name: meta.name,
     siteLabel: meta.siteLabel,
     zone: meta.zone,
-    capacityKl: meta.capacityKl ?? 500,
+    capacityKl:
+      typeof meta.capacityKl === 'number' &&
+      Number.isFinite(meta.capacityKl) &&
+      meta.capacityKl > 0
+        ? meta.capacityKl
+        : null,
     hasFlowMeter,
     status,
     isLive,
