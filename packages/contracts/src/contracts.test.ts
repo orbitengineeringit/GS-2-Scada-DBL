@@ -100,6 +100,17 @@ describe('Contracts & Schema Acceptance Verification', () => {
     });
     expect(CONFIGURED_OHTS[7]).toMatchObject({
       id: 'OHT-08',
+      name: 'OHT N19 Kadikhurd',
+      siteLabel: 'Kadikhurd',
+      zone: 'Kadikhurd',
+      capacityKl: 140,
+      stagedHeightMeters: 12,
+      latitude: 24.485064,
+      longitude: 75.308989,
+      hasFlowMeter: true,
+    });
+    expect(CONFIGURED_OHTS[8]).toMatchObject({
+      id: 'OHT-09',
       latitude: null,
       longitude: null,
     });
@@ -113,8 +124,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates('OHT-06')).toEqual({ latitude: 24.470427, longitude: 75.334413 });
     expect(getOhtCoordinates('OHT-07')).toEqual({ latitude: 24.485062, longitude: 75.308991 });
     expect(getOhtCoordinates(CONFIGURED_OHTS[6])).toEqual({ latitude: 24.485062, longitude: 75.308991 });
-    expect(getOhtCoordinates('OHT-08')).toBeNull();
-    expect(getOhtCoordinates(CONFIGURED_OHTS[7])).toBeNull();
+    expect(getOhtCoordinates('OHT-08')).toEqual({ latitude: 24.485064, longitude: 75.308989 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[7])).toEqual({ latitude: 24.485064, longitude: 75.308989 });
+    expect(getOhtCoordinates('OHT-09')).toBeNull();
+    expect(getOhtCoordinates(CONFIGURED_OHTS[8])).toBeNull();
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -126,8 +139,11 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtGoogleMapsUrl('OHT-07')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.485062,75.308991'
     );
-    expect(getOhtGoogleMapsUrl('OHT-08')).toBeNull();
-    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[7])).toBeNull();
+    expect(getOhtGoogleMapsUrl('OHT-08')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.485064,75.308989'
+    );
+    expect(getOhtGoogleMapsUrl('OHT-09')).toBeNull();
+    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[8])).toBeNull();
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -160,6 +176,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(ohtHasFlowMeter('OHT-05')).toBe(true);
     expect(ohtHasFlowMeter('OHT-06')).toBe(true);
     expect(ohtHasFlowMeter('OHT-07')).toBe(true);
+    expect(ohtHasFlowMeter('OHT-08')).toBe(true);
     for (const oht of CONFIGURED_OHTS) {
       expect(oht.hasFlowMeter).toBe(oht.id !== 'OHT-03');
       expect(ohtHasFlowMeter(oht)).toBe(oht.id !== 'OHT-03');
@@ -167,10 +184,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
     // OhtMetadataSchema defaults hasFlowMeter to true when omitted
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-08',
-      name: 'OHT-08',
-      siteLabel: 'Ratanpur Central Headworks OHT',
-      displayOrder: 8,
+      id: 'OHT-09',
+      name: 'OHT-09',
+      siteLabel: 'Athana Town Zone B Elevated Tank',
+      displayOrder: 9,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
 
