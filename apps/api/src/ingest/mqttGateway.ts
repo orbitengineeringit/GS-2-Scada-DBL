@@ -121,6 +121,7 @@ const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = [
   'OHT-05',
   'OHT-06',
   'OHT-07',
+  'OHT-08',
 ];
 
 /**
@@ -198,6 +199,16 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
         ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT07_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-08':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT08_TOPIC,
+        defaultBootId: 'rtu-kadikhurd',
+        ltMode: env.OHT08_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT08_TOTALIZER_MULTIPLIER,
       };
     default:
       return {
