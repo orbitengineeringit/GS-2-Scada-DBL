@@ -620,7 +620,7 @@ export const OHTDetailPage: React.FC = () => {
               type="text"
               value={pillSearch}
               onChange={(e) => setPillSearch(e.target.value)}
-              placeholder="Find OHT (e.g. Hanspur, Khimla, Jodmi, Kundaliya)..."
+              placeholder="Find OHT (e.g. Hanspur, Khimla, Kundaliya, Amarpura)..."
               className="w-full min-h-[44px] lg:min-h-[38px] pl-8 pr-11 lg:pr-8 py-1.5 text-xs rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500"
             />
             {pillSearch && (
@@ -832,7 +832,9 @@ export const OHTDetailPage: React.FC = () => {
                   : '—'}
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Operating level in {metadata.capacityKl || 500} KL overhead staging tank.
+                {typeof metadata.capacityKl === 'number' && metadata.capacityKl > 0
+                  ? `Operating level in ${metadata.capacityKl} KL overhead staging tank.`
+                  : 'Operating level in overhead staging tank (capacity pending confirmation).'}
               </p>
             </div>
 

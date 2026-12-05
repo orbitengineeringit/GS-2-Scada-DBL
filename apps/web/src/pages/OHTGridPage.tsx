@@ -1085,7 +1085,7 @@ export const OHTGridPage: React.FC = () => {
 
               <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                 <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate min-w-0">
-                  {tank.id} · {tank.capacityKl} KL · {tank.ageLabel}
+                  {tank.id} · {tank.capacityKl !== null ? `${tank.capacityKl} KL` : tank.siteLabel || '—'} · {tank.ageLabel}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <GoogleMapsLocationButton oht={tank} variant="compact" stopPropagation />

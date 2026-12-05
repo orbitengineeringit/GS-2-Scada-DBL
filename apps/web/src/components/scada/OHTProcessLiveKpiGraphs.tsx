@@ -2,7 +2,7 @@ import React, { useState, useId, useEffect, useRef, useMemo } from 'react';
 import { type OhtLiveState, type OhtMetadata } from '@dbl-scada/contracts';
 import { ChevronDown } from 'lucide-react';
 import { apiFetch } from '../../lib/apiFetch.js';
-import { isFlowMeterSupported } from '../../features/ohts/ohtMetadata.js';
+import { formatOhtCapacityKl, isFlowMeterSupported } from '../../features/ohts/ohtMetadata.js';
 
 export const CHLORINE_RANGE_MIN_PPM = 0;
 export const CHLORINE_RANGE_MAX_PPM = 5.0;
@@ -331,7 +331,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
     ? 37.6
     : null;
 
-  const tankCapacityKl = metadata.capacityKl || 500;
+  const capacityDisplay = formatOhtCapacityKl(metadata.capacityKl);
 
   const flowM3h = validFlow
     ? Math.max(0, metrics.flow_m3h!)
@@ -695,7 +695,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
                 </span>
               </div>
               <div className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-1 leading-none">
-                Usable Capacity: {tankCapacityKl} KL
+                Usable Capacity: {capacityDisplay}
               </div>
             </div>
           </div>
