@@ -14,10 +14,10 @@ COPY postgresql.conf /etc/postgresql/postgresql.conf
 COPY pgbackrest.conf.tmpl /etc/pgbackrest/pgbackrest.conf.tmpl
 COPY entrypoint-pg.sh /usr/local/bin/entrypoint-pg.sh
 COPY apply-scada-sql.sh /docker-entrypoint-initdb.d/10-apply-scada-sql.sh
-COPY init-pgbackrest-stanza.sh /docker-entrypoint-initdb.d/99-init-pgbackrest-stanza.sh
+COPY init-pgbackrest-stanza.sh /docker-entrypoint-initdb.d/00-init-pgbackrest-stanza.sh
 
 RUN chmod 644 /etc/postgresql/postgresql.conf /etc/pgbackrest/pgbackrest.conf.tmpl \
-  && chmod 755 /usr/local/bin/entrypoint-pg.sh /docker-entrypoint-initdb.d/10-apply-scada-sql.sh /docker-entrypoint-initdb.d/99-init-pgbackrest-stanza.sh
+  && chmod 755 /usr/local/bin/entrypoint-pg.sh /docker-entrypoint-initdb.d/00-init-pgbackrest-stanza.sh /docker-entrypoint-initdb.d/10-apply-scada-sql.sh
 
 ENV PGDATA=/var/lib/postgresql/data/pgdata \
     PGBACKREST_STANZA=scada \

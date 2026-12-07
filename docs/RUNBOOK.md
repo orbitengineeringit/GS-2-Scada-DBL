@@ -70,7 +70,7 @@ cd /opt/dbl-scada
 PW='NEW_STRONG_PASSWORD' pnpm --filter @dbl-scada/api exec tsx -e "import { hashPassword } from './src/auth/password.js'; console.log(await hashPassword(process.env.PW!));"
 openssl rand -hex 32
 ```
-Update `SCADA_PASSWORD_HASH` or `SESSION_SECRET` in `/srv/scadas/dbl/.env`, then gracefully recreate `dbl-app`:
+Update `SCADA_PASSWORD_HASH` or `SESSION_SECRET` in `/srv/scadas/dbl/app.env` (note `app.env` is loaded via Compose `env_file` so `$argon2id$...` is never `$`-interpolated), then gracefully recreate `dbl-app`:
 ```bash
 cd /srv/scadas/dbl && docker compose up -d --no-deps --force-recreate app
 ```
@@ -80,7 +80,7 @@ Field RTUs (Hanspur, Khimla, Besala, Khetpaliya, Jodmi, Kundaliya, Amarpura, Kad
 - `FRESHNESS_STALE_SECONDS=180` (3 minutes)
 - `FRESHNESS_OFFLINE_SECONDS=600` (10 minutes)
 
-Adjust these values in `/srv/scadas/dbl/.env` and recreate `dbl-app`.
+Adjust these values in `/srv/scadas/dbl/app.env` and recreate `dbl-app`.
 
 ---
 
@@ -91,7 +91,7 @@ Adjust these values in `/srv/scadas/dbl/.env` and recreate `dbl-app`.
    ```bash
    sudo certbot --nginx -d scada.yourdomain.com
    ```
-3. Update `CORS_ORIGIN=https://scada.yourdomain.com` in `/srv/scadas/dbl/.env` and recreate `dbl-app`:
+3. Update `CORS_ORIGIN=https://scada.yourdomain.com` in `/srv/scadas/dbl/app.env` and recreate `dbl-app`:
    ```bash
    cd /srv/scadas/dbl && docker compose up -d --no-deps --force-recreate app
    ```

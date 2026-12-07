@@ -89,7 +89,8 @@ mkdir -p \
   "${CLIENT_DIR}/initdb/migrations" \
   "${CLIENT_DIR}/initdb/seed"
 
-# Node runtime inside container runs as UID/GID 1000 (node)
+# postgres:17-bookworm runs postgres as UID/GID 999; node runtime runs as UID/GID 1000
+chown -R 999:999 "${CLIENT_DIR}/data/pgdata" "${CLIENT_DIR}/backups/pgbackrest" 2>/dev/null || true
 chown -R 1000:1000 "${CLIENT_DIR}/data/spool" "${CLIENT_DIR}/data/exports" 2>/dev/null || true
 chmod 700 "${CLIENT_DIR}/data/pgdata" "${CLIENT_DIR}/backups/pgbackrest" "${CLIENT_DIR}/certs"
 chmod 755 "${CLIENT_DIR}/data/maintenance"
@@ -103,18 +104,22 @@ if [ -d "${REPO_ROOT}/db/seed" ]; then
   cp "${REPO_ROOT}/db/seed/"*.sql "${CLIENT_DIR}/initdb/seed/" 2>/dev/null || true
 fi
 
-# Render isolated .env from template with fresh local secrets
+# Render isolated .env (Compose & Postgres vars only; no `$` characters)
 sed \
   -e "s|^CLIENT_SLUG=.*|CLIENT_SLUG=${CLIENT_SLUG}|" \
   -e "s|^APP_PORT=.*|APP_PORT=${APP_PORT}|" \
-  -e "s|^CORS_ORIGIN=.*|CORS_ORIGIN=https://${DOMAIN}|" \
-  -e "s|^SESSION_SECRET=.*|SESSION_SECRET=${SESSION_SECRET}|" \
   -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${PG_PASSWORD}|" \
-  -e "s|^DATABASE_URL=.*|DATABASE_URL=postgresql://scada:${PG_PASSWORD}@db:5432/scada?sslmode=disable|" \
-  -e "s|^MQTT_CLIENT_ID=.*|MQTT_CLIENT_ID=${CLIENT_SLUG}-scada-gateway|" \
   "${SCRIPT_DIR}/.env.client.example" > "${CLIENT_DIR}/.env"
 
-chmod 600 "${CLIENT_DIR}/.env"
+# Render isolated app.env (passed via env_file without Compose `$` interpolation)
+sed \
+  -e "s|^CORS_ORIGIN=.*|CORS_ORIGIN=https://${DOMAIN}|" \
+  -e "s|^SESSION_SECRET=.*|SESSION_SECRET=${SESSION_SECRET}|" \
+  -e "s|^DATABASE_URL=.*|DATABASE_URL=postgresql://scada:${PG_PASSWORD}@db:5432/scada?sslmode=disable|" \
+  -e "s|^MQTT_CLIENT_ID=.*|MQTT_CLIENT_ID=${CLIENT_SLUG}-scada-gateway|" \
+  "${SCRIPT_DIR}/app.env.client.example" > "${CLIENT_DIR}/app.env"
+
+chmod 600 "${CLIENT_DIR}/.env" "${CLIENT_DIR}/app.env"
 
 # Render isolated Nginx vhost config
 NGINX_OUT="${CLIENT_DIR}/nginx-${CLIENT_SLUG}.conf"
@@ -142,9 +147,9 @@ cat <<EOF
   Domain    : https://${DOMAIN}
 
 Next steps:
-  1. Edit ${CLIENT_DIR}/.env and replace:
+  1. Edit ${CLIENT_DIR}/app.env and replace:
      - SCADA_USERNAME
-     - SCADA_PASSWORD_HASH (Argon2id PHC hash)
+     - SCADA_PASSWORD_HASH (Argon2id PHC hash; placed in app.env to avoid Compose dollar interpolation)
      - MQTT_BROKER_URL (mqtts://...), MQTT_USERNAME, MQTT_PASSWORD
   2. Issue TLS certificate:
      sudo certbot --nginx -d ${DOMAIN}
