@@ -42,8 +42,8 @@ if command -v free >/dev/null 2>&1; then
   free -h | awk 'NR==2 { printf "  Memory    : %s used / %s total (avail %s)\n", $3, $2, $7 } NR==3 { printf "  Swap      : %s used / %s total\n", $3, $2 }'
 fi
 df -hP / | awk 'NR==2 {
-  pct=$5; gsub(/%/, "", pct);
-  warn=(pct >= 80) ? " [WARNING >=80% CIRCUIT BREAKER]" : "";
+  pct=$5; gsub(/%/, "", pct); pctNum=pct + 0;
+  warn=(pctNum >= 80) ? " [WARNING >=80% CIRCUIT BREAKER]" : "";
   printf "  Root Disk : %s used / %s total (%s)%s\n", $3, $2, $5, warn
 }'
 
