@@ -8,6 +8,7 @@ import {
   type AlarmPriority,
 } from '@dbl-scada/contracts';
 import { auditService } from '../auth/audit.js';
+import { scadaDb } from '../storage/db.js';
 
 const MAX_ALARM_EVENTS = 2000;
 
@@ -155,10 +156,16 @@ class AlarmEngine {
         this.events.unshift(event);
         this.pruneEvents();
         newEvents.push(event);
+        scadaDb.recordAlarmEvent({ ...event }).catch((err) => {
+          console.warn('[Alarms] Failed to persist raised alarm event:', (err as Error).message);
+        });
       } else if (isCleared && existing) {
         // Condition cleared, but preserve acknowledge status
         existing.clearedAt = new Date().toISOString();
         existing.state = existing.state === 'ACTIVE_ACK' ? 'CLEARED_ACK' : 'CLEARED_UNACK';
+        scadaDb.recordAlarmEvent({ ...existing }).catch((err) => {
+          console.warn('[Alarms] Failed to persist cleared alarm event:', (err as Error).message);
+        });
       }
     }
 
@@ -202,6 +209,10 @@ class AlarmEngine {
     event.acknowledgedAt = new Date().toISOString();
     event.acknowledgedBy = actor;
 
+    scadaDb.recordAlarmEvent({ ...event }).catch((err) => {
+      console.warn('[Alarms] Failed to persist acknowledged alarm event:', (err as Error).message);
+    });
+
     const safeNote = typeof note === 'string' ? note.slice(0, 500) : undefined;
     auditService
       .log(actor, 'ALARM_ACKNOWLEDGE', {
@@ -228,6 +239,9 @@ class AlarmEngine {
         event.acknowledgedAt = now;
         event.acknowledgedBy = actor;
         count++;
+        scadaDb.recordAlarmEvent({ ...event }).catch((err) => {
+          console.warn('[Alarms] Failed to persist bulk-acknowledged alarm event:', (err as Error).message);
+        });
       }
     }
 
@@ -306,6 +320,26 @@ class AlarmEngine {
     }
 
     return list.slice(0, filter?.limit ?? 50);
+  }
+
+  async hydrateFromDb(limit = 500): Promise<number> {
+    const persisted = await scadaDb.loadRecentAlarmEvents(limit);
+    if (persisted.length === 0) return 0;
+
+    const existingIds = new Set(this.events.map((e) => e.id));
+    let added = 0;
+    for (const evt of persisted) {
+      if (existingIds.has(evt.id)) continue;
+      this.events.push(evt);
+      existingIds.add(evt.id);
+      added++;
+    }
+
+    if (added > 0) {
+      this.events.sort((a, b) => Date.parse(b.raisedAt) - Date.parse(a.raisedAt));
+      this.pruneEvents();
+    }
+    return added;
   }
 }
 

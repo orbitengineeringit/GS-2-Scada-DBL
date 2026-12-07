@@ -5,11 +5,16 @@ import {
   OhtIdSchema,
   getOhtCoordinates,
   ohtHasFlowMeter,
+  type AlarmEvent,
+  type AlarmPriority,
+  type AlarmState,
   type HistoryResolution,
   type OhtId,
   type OhtMetadata,
 } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
+import type { AuditRecord } from '../auth/audit.js';
+import { DiskSpool, type SpoolReplayResult } from './diskSpool.js';
 
 const TIME_OF_DAY_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -133,6 +138,28 @@ function sanitizeMinuteRecordForOht(record: MinuteRecord): MinuteRecord {
   return record;
 }
 
+function mapPgMinuteRow(r: any): MinuteRecord {
+  const toNum = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+  return sanitizeMinuteRecordForOht({
+    oht_id: String(r.oht_id),
+    bucket_at: new Date(r.bucket_at).toISOString(),
+    level_pct_avg: toNum(r.level_pct_avg),
+    level_pct_min: toNum(r.level_pct_min),
+    level_pct_max: toNum(r.level_pct_max),
+    chlorine_mg_l_avg: toNum(r.chlorine_mg_l_avg),
+    chlorine_mg_l_min: toNum(r.chlorine_mg_l_min),
+    chlorine_mg_l_max: toNum(r.chlorine_mg_l_max),
+    flow_m3h_avg: toNum(r.flow_m3h_avg),
+    flow_m3h_min: toNum(r.flow_m3h_min),
+    flow_m3h_max: toNum(r.flow_m3h_max),
+    last_totalizer_m3: toNum(r.last_totalizer_m3),
+    temperature_c_avg: toNum(r.temperature_c_avg),
+    sample_count: Number(r.sample_count),
+    quality_coverage: String(r.quality_coverage ?? 'missing'),
+    created_at: r.created_at ? new Date(r.created_at).toISOString() : new Date(r.bucket_at).toISOString(),
+  });
+}
+
 function getResolutionStepSeconds(resolution?: HistoryResolution): number | null {
   if (resolution === '15m') return 15 * 60;
   if (resolution === '1h') return 60 * 60;
@@ -254,13 +281,74 @@ class ScadaDatabase {
   public hourRecords: HourRecord[] = [];
   public isHealthy: boolean = true;
   private maxMinuteRecords = 50000;
+  private minuteRecordIdxByKey = new Map<string, number>();
+  private hourRecordIdxByKey = new Map<string, number>();
   private pool: Pool | null = null;
   private sessionTableReady: Promise<boolean> | null = null;
   private minuteWriteQueues = new Map<string, Promise<void>>();
+  private spool: DiskSpool | null = null;
+  private spoolReplayTimer: NodeJS.Timeout | null = null;
+  private maintenancePaused = false;
 
   constructor() {
     this.seedOhts();
+    this.initSpool();
     this.initPostgresPool();
+  }
+
+  private initSpool(): void {
+    if (env.STORAGE_MODE === 'postgres' || env.SPOOL_DIR) {
+      this.spool = new DiskSpool({
+        dir: env.SPOOL_DIR || '/var/lib/dbl-scada/spool',
+        maxBytes: env.SPOOL_MAX_BYTES,
+      });
+    }
+  }
+
+  /**
+   * Override or disable the DiskSpool instance (primarily for isolated tests).
+   */
+  public configureSpool(
+    dir: string | null,
+    options?: { maxBytes?: number; chunkRotateBytes?: number; minFreeBytes?: number }
+  ): void {
+    if (!dir) {
+      this.spool = null;
+      return;
+    }
+    this.spool = new DiskSpool({
+      dir,
+      maxBytes: options?.maxBytes ?? env.SPOOL_MAX_BYTES,
+      chunkRotateBytes: options?.chunkRotateBytes,
+      minFreeBytes: options?.minFreeBytes,
+    });
+  }
+
+  public getSpool(): DiskSpool | null {
+    return this.spool;
+  }
+
+  public getSpoolPendingCount(): number {
+    return this.spool ? this.spool.getPendingCount() : 0;
+  }
+
+  public setMaintenancePause(paused: boolean): void {
+    this.maintenancePaused = paused;
+  }
+
+  public isMaintenancePaused(): boolean {
+    if (this.maintenancePaused) {
+      return true;
+    }
+    const pauseFile = env.DB_MAINTENANCE_PAUSE_FILE?.trim();
+    if (!pauseFile) {
+      return false;
+    }
+    try {
+      return fs.existsSync(pauseFile);
+    } catch {
+      return false;
+    }
   }
 
   private initPostgresPool(): void {
@@ -353,69 +441,519 @@ class ScadaDatabase {
     }
   }
 
+  private rebuildMinuteIndexMap(): void {
+    this.minuteRecordIdxByKey.clear();
+    for (let i = 0; i < this.minuteRecords.length; i++) {
+      const r = this.minuteRecords[i];
+      this.minuteRecordIdxByKey.set(`${r.oht_id}|${r.bucket_at}`, i);
+    }
+  }
+
+  private upsertMinuteInMemory(record: MinuteRecord): void {
+    const key = `${record.oht_id}|${record.bucket_at}`;
+    const existingIdx = this.minuteRecordIdxByKey.get(key);
+    if (
+      existingIdx !== undefined &&
+      existingIdx >= 0 &&
+      existingIdx < this.minuteRecords.length &&
+      this.minuteRecords[existingIdx].oht_id === record.oht_id &&
+      this.minuteRecords[existingIdx].bucket_at === record.bucket_at
+    ) {
+      this.minuteRecords[existingIdx] = record;
+      return;
+    }
+
+    // Defensive recovery if external test code mutated minuteRecords directly
+    if (existingIdx !== undefined) {
+      this.rebuildMinuteIndexMap();
+      const rebuiltIdx = this.minuteRecordIdxByKey.get(key);
+      if (rebuiltIdx !== undefined) {
+        this.minuteRecords[rebuiltIdx] = record;
+        return;
+      }
+    }
+
+    this.minuteRecords.push(record);
+    this.minuteRecordIdxByKey.set(key, this.minuteRecords.length - 1);
+    if (this.minuteRecords.length > this.maxMinuteRecords) {
+      this.minuteRecords.shift();
+      this.rebuildMinuteIndexMap();
+    }
+  }
+
+  private upsertHourInMemory(record: HourRecord): void {
+    const key = `${record.oht_id}|${record.bucket_at}`;
+    const existingIdx = this.hourRecordIdxByKey.get(key);
+    if (
+      existingIdx !== undefined &&
+      existingIdx >= 0 &&
+      existingIdx < this.hourRecords.length &&
+      this.hourRecords[existingIdx].oht_id === record.oht_id &&
+      this.hourRecords[existingIdx].bucket_at === record.bucket_at
+    ) {
+      this.hourRecords[existingIdx] = record;
+      return;
+    }
+    this.hourRecords.push(record);
+    this.hourRecordIdxByKey.set(key, this.hourRecords.length - 1);
+    if (this.hourRecords.length > this.maxMinuteRecords) {
+      this.hourRecords.shift();
+      this.hourRecordIdxByKey.clear();
+      for (let i = 0; i < this.hourRecords.length; i++) {
+        const r = this.hourRecords[i];
+        this.hourRecordIdxByKey.set(`${r.oht_id}|${r.bucket_at}`, i);
+      }
+    }
+  }
+
+  private async upsertMinuteRecordToPg(record: MinuteRecord): Promise<void> {
+    if (!this.pool) return;
+    await this.pool.query(
+      `INSERT INTO telemetry_minute (
+        oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
+        chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
+        flow_m3h_avg, flow_m3h_min, flow_m3h_max,
+        last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+      ON CONFLICT (oht_id, bucket_at) DO UPDATE SET
+        level_pct_avg = EXCLUDED.level_pct_avg,
+        level_pct_min = EXCLUDED.level_pct_min,
+        level_pct_max = EXCLUDED.level_pct_max,
+        chlorine_mg_l_avg = EXCLUDED.chlorine_mg_l_avg,
+        chlorine_mg_l_min = EXCLUDED.chlorine_mg_l_min,
+        chlorine_mg_l_max = EXCLUDED.chlorine_mg_l_max,
+        flow_m3h_avg = EXCLUDED.flow_m3h_avg,
+        flow_m3h_min = EXCLUDED.flow_m3h_min,
+        flow_m3h_max = EXCLUDED.flow_m3h_max,
+        last_totalizer_m3 = EXCLUDED.last_totalizer_m3,
+        temperature_c_avg = EXCLUDED.temperature_c_avg,
+        sample_count = EXCLUDED.sample_count,
+        quality_coverage = EXCLUDED.quality_coverage`,
+      [
+        record.oht_id,
+        record.bucket_at,
+        record.level_pct_avg,
+        record.level_pct_min,
+        record.level_pct_max,
+        record.chlorine_mg_l_avg,
+        record.chlorine_mg_l_min,
+        record.chlorine_mg_l_max,
+        record.flow_m3h_avg,
+        record.flow_m3h_min,
+        record.flow_m3h_max,
+        record.last_totalizer_m3,
+        record.temperature_c_avg ?? null,
+        record.sample_count,
+        record.quality_coverage,
+      ]
+    );
+  }
+
+  private async upsertHourRecordToPg(record: HourRecord): Promise<void> {
+    if (!this.pool) return;
+    await this.pool.query(
+      `INSERT INTO telemetry_hour (
+        oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
+        chlorine_mg_l_avg, flow_m3h_avg, last_totalizer_m3, total_flow_m3, sample_count
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+      ON CONFLICT (oht_id, bucket_at) DO UPDATE SET
+        level_pct_avg = EXCLUDED.level_pct_avg,
+        level_pct_min = EXCLUDED.level_pct_min,
+        level_pct_max = EXCLUDED.level_pct_max,
+        chlorine_mg_l_avg = EXCLUDED.chlorine_mg_l_avg,
+        flow_m3h_avg = EXCLUDED.flow_m3h_avg,
+        last_totalizer_m3 = EXCLUDED.last_totalizer_m3,
+        total_flow_m3 = EXCLUDED.total_flow_m3,
+        sample_count = EXCLUDED.sample_count`,
+      [
+        record.oht_id,
+        record.bucket_at,
+        record.level_pct_avg,
+        record.level_pct_min,
+        record.level_pct_max,
+        record.chlorine_mg_l_avg,
+        record.flow_m3h_avg,
+        record.last_totalizer_m3,
+        record.total_flow_m3,
+        record.sample_count,
+      ]
+    );
+  }
+
+  private async upsertAlarmEventToPg(event: AlarmEvent): Promise<void> {
+    if (!this.pool) return;
+    await this.pool.query(
+      `INSERT INTO alarm_events (
+        id, oht_id, rule_id, severity, state, message, metric,
+        measured_value, unit, source, raised_at, cleared_at,
+        acknowledged_at, acknowledged_by
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+      ON CONFLICT (id) DO UPDATE SET
+        state = EXCLUDED.state,
+        cleared_at = EXCLUDED.cleared_at,
+        acknowledged_at = EXCLUDED.acknowledged_at,
+        acknowledged_by = EXCLUDED.acknowledged_by`,
+      [
+        event.id,
+        event.ohtId,
+        event.ruleId,
+        event.severity,
+        event.state,
+        event.message.slice(0, 255),
+        event.metric.slice(0, 32),
+        event.measuredValue,
+        event.unit.slice(0, 16),
+        event.source.slice(0, 64),
+        event.raisedAt,
+        event.clearedAt,
+        event.acknowledgedAt,
+        event.acknowledgedBy ? event.acknowledgedBy.slice(0, 64) : null,
+      ]
+    );
+  }
+
+  private async insertAuditLogToPg(record: AuditRecord): Promise<void> {
+    if (!this.pool) return;
+    await this.pool.query(
+      `INSERT INTO audit_log (id, actor, session_id, action, context_json, created_at)
+       VALUES ($1,$2,$3,$4,$5::jsonb,$6)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        record.id.slice(0, 64),
+        record.actor.slice(0, 64),
+        record.sessionId ? record.sessionId.slice(0, 64) : null,
+        record.action.slice(0, 64),
+        JSON.stringify(record.contextJson ?? {}),
+        record.createdAt,
+      ]
+    );
+  }
+
   private async persistMinuteRecord(rawRecord: MinuteRecord): Promise<void> {
     const record = sanitizeMinuteRecordForOht(rawRecord);
+    this.upsertMinuteInMemory(record);
+
+    if (this.isMaintenancePaused()) {
+      this.spool?.append('minute', record);
+      return;
+    }
+
+    if (!this.pool) {
+      return;
+    }
+
     try {
-      // Upsert: replace if matching (oht_id, bucket_at)
-      const existingIdx = this.minuteRecords.findIndex(
-        (r) => r.oht_id === record.oht_id && r.bucket_at === record.bucket_at
-      );
-
-      if (existingIdx >= 0) {
-        this.minuteRecords[existingIdx] = record;
-      } else {
-        this.minuteRecords.push(record);
-        if (this.minuteRecords.length > this.maxMinuteRecords) {
-          this.minuteRecords.shift(); // Evict oldest
-        }
-      }
-
-      if (this.pool) {
-        await this.pool.query(
-          `INSERT INTO telemetry_minute (
-            oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
-            chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
-            flow_m3h_avg, flow_m3h_min, flow_m3h_max,
-            last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-          ON CONFLICT (oht_id, bucket_at) DO UPDATE SET
-            level_pct_avg = EXCLUDED.level_pct_avg,
-            level_pct_min = EXCLUDED.level_pct_min,
-            level_pct_max = EXCLUDED.level_pct_max,
-            chlorine_mg_l_avg = EXCLUDED.chlorine_mg_l_avg,
-            chlorine_mg_l_min = EXCLUDED.chlorine_mg_l_min,
-            chlorine_mg_l_max = EXCLUDED.chlorine_mg_l_max,
-            flow_m3h_avg = EXCLUDED.flow_m3h_avg,
-            flow_m3h_min = EXCLUDED.flow_m3h_min,
-            flow_m3h_max = EXCLUDED.flow_m3h_max,
-            last_totalizer_m3 = EXCLUDED.last_totalizer_m3,
-            temperature_c_avg = EXCLUDED.temperature_c_avg,
-            sample_count = EXCLUDED.sample_count,
-            quality_coverage = EXCLUDED.quality_coverage`,
-          [
-            record.oht_id,
-            record.bucket_at,
-            record.level_pct_avg,
-            record.level_pct_min,
-            record.level_pct_max,
-            record.chlorine_mg_l_avg,
-            record.chlorine_mg_l_min,
-            record.chlorine_mg_l_max,
-            record.flow_m3h_avg,
-            record.flow_m3h_min,
-            record.flow_m3h_max,
-            record.last_totalizer_m3,
-            record.temperature_c_avg ?? null,
-            record.sample_count,
-            record.quality_coverage,
-          ]
-        );
-      }
-
+      await this.upsertMinuteRecordToPg(record);
       this.isHealthy = true;
     } catch (err) {
       this.isHealthy = false;
-      throw err;
+      const spooled = this.spool?.append('minute', record) ?? false;
+      if (!spooled) {
+        throw err;
+      }
+      console.warn(
+        '[Supabase/Postgres] Minute write failed, safely spooled to WAL:',
+        (err as Error).message
+      );
+    }
+  }
+
+  async saveHourRecord(record: HourRecord): Promise<void> {
+    this.upsertHourInMemory(record);
+
+    if (this.isMaintenancePaused()) {
+      this.spool?.append('hour', record);
+      return;
+    }
+
+    if (!this.pool) {
+      return;
+    }
+
+    try {
+      await this.upsertHourRecordToPg(record);
+      this.isHealthy = true;
+    } catch (err) {
+      this.isHealthy = false;
+      const spooled = this.spool?.append('hour', record) ?? false;
+      if (!spooled) {
+        throw err;
+      }
+      console.warn(
+        '[Supabase/Postgres] Hour write failed, safely spooled to WAL:',
+        (err as Error).message
+      );
+    }
+  }
+
+  async recordAlarmEvent(event: AlarmEvent): Promise<void> {
+    if (this.isMaintenancePaused()) {
+      this.spool?.append('alarm', event);
+      return;
+    }
+
+    if (!this.pool) {
+      this.spool?.append('alarm', event);
+      return;
+    }
+
+    try {
+      await this.upsertAlarmEventToPg(event);
+      this.isHealthy = true;
+    } catch (err) {
+      this.isHealthy = false;
+      const spooled = this.spool?.append('alarm', event) ?? false;
+      if (!spooled) {
+        console.warn('[Supabase/Postgres] Failed to persist alarm event:', (err as Error).message);
+      }
+    }
+  }
+
+  async loadRecentAlarmEvents(limit = 500): Promise<AlarmEvent[]> {
+    if (!this.pool || this.isMaintenancePaused()) {
+      return [];
+    }
+    const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 2000));
+    try {
+      const res = await this.pool.query(
+        `SELECT id, oht_id, rule_id, severity, state, message, metric,
+                measured_value, unit, source, raised_at, cleared_at,
+                acknowledged_at, acknowledged_by
+         FROM alarm_events
+         ORDER BY raised_at DESC
+         LIMIT $1`,
+        [safeLimit]
+      );
+      return res.rows.map((r) => ({
+        id: String(r.id),
+        ohtId: String(r.oht_id) as OhtId,
+        ruleId: String(r.rule_id),
+        severity: String(r.severity) as AlarmPriority,
+        state: String(r.state) as AlarmState,
+        message: String(r.message),
+        metric: String(r.metric),
+        measuredValue: r.measured_value === null || r.measured_value === undefined ? null : Number(r.measured_value),
+        unit: String(r.unit),
+        source: String(r.source ?? 'RTU-Telemetry'),
+        raisedAt: new Date(r.raised_at).toISOString(),
+        clearedAt: r.cleared_at ? new Date(r.cleared_at).toISOString() : null,
+        acknowledgedAt: r.acknowledged_at ? new Date(r.acknowledged_at).toISOString() : null,
+        acknowledgedBy: r.acknowledged_by ? String(r.acknowledged_by) : null,
+      }));
+    } catch (err) {
+      console.warn('[Supabase/Postgres] loadRecentAlarmEvents warning:', (err as Error).message);
+      return [];
+    }
+  }
+
+  async recordAuditLog(record: AuditRecord): Promise<void> {
+    if (this.isMaintenancePaused()) {
+      this.spool?.append('audit', record);
+      return;
+    }
+
+    if (!this.pool) {
+      // Safe no-op in memory-only tests unless SPOOL_DIR / spool is explicitly configured
+      if (this.spool) {
+        this.spool.append('audit', record);
+      }
+      return;
+    }
+
+    try {
+      await this.insertAuditLogToPg(record);
+      this.isHealthy = true;
+    } catch (err) {
+      this.isHealthy = false;
+      const spooled = this.spool?.append('audit', record) ?? false;
+      if (!spooled) {
+        console.warn('[Supabase/Postgres] Failed to persist audit record:', (err as Error).message);
+      }
+    }
+  }
+
+  async getMinuteBucketForHydration(ohtId: OhtId, bucketAt: string): Promise<MinuteRecord | null> {
+    const parsedOht = OhtIdSchema.safeParse(ohtId);
+    if (!parsedOht.success) return null;
+    const bucketMs = Date.parse(bucketAt);
+    if (!Number.isFinite(bucketMs)) return null;
+    const bucketIso = new Date(bucketMs).toISOString();
+
+    if (this.pool && !this.isMaintenancePaused()) {
+      try {
+        const res = await this.pool.query(
+          `SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
+                  chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
+                  flow_m3h_avg, flow_m3h_min, flow_m3h_max,
+                  last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at
+           FROM telemetry_minute
+           WHERE oht_id = $1 AND bucket_at = $2
+           LIMIT 1`,
+          [parsedOht.data, bucketIso]
+        );
+        if (res.rows.length > 0) {
+          const mapped = mapPgMinuteRow(res.rows[0]);
+          this.upsertMinuteInMemory(mapped);
+          return { ...mapped };
+        }
+        return null;
+      } catch (err) {
+        this.isHealthy = false;
+        console.warn('[Supabase/Postgres] getMinuteBucketForHydration fallback:', (err as Error).message);
+      }
+    }
+
+    const key = `${parsedOht.data}|${bucketIso}`;
+    const idx = this.minuteRecordIdxByKey.get(key);
+    if (
+      idx !== undefined &&
+      idx >= 0 &&
+      idx < this.minuteRecords.length &&
+      this.minuteRecords[idx].oht_id === parsedOht.data &&
+      this.minuteRecords[idx].bucket_at === bucketIso
+    ) {
+      return { ...this.minuteRecords[idx] };
+    }
+    const found = this.minuteRecords.find(
+      (r) => r.oht_id === parsedOht.data && r.bucket_at === bucketIso
+    );
+    return found ? { ...found } : null;
+  }
+
+  async hydrateActiveMinuteBuckets(bucketAtList: string[]): Promise<MinuteRecord[]> {
+    const normalized = Array.from(
+      new Set(
+        bucketAtList
+          .map((b) => Date.parse(b))
+          .filter((ms) => Number.isFinite(ms))
+          .map((ms) => new Date(ms).toISOString())
+      )
+    );
+    if (normalized.length === 0) return [];
+
+    if (this.pool && !this.isMaintenancePaused()) {
+      try {
+        const res = await this.pool.query(
+          `SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
+                  chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
+                  flow_m3h_avg, flow_m3h_min, flow_m3h_max,
+                  last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at
+           FROM telemetry_minute
+           WHERE bucket_at = ANY($1::timestamptz[])`,
+          [normalized]
+        );
+        const mapped = res.rows.map(mapPgMinuteRow);
+        for (const rec of mapped) {
+          this.upsertMinuteInMemory(rec);
+        }
+        return mapped;
+      } catch (err) {
+        this.isHealthy = false;
+        console.warn('[Supabase/Postgres] hydrateActiveMinuteBuckets warning:', (err as Error).message);
+      }
+    }
+
+    const bucketSet = new Set(normalized);
+    return this.minuteRecords
+      .filter((r) => bucketSet.has(r.bucket_at))
+      .map((r) => ({ ...sanitizeMinuteRecordForOht(r) }));
+  }
+
+  async replaySpoolBatch(batchSize = 100): Promise<SpoolReplayResult> {
+    if (!this.spool || !this.pool || this.isMaintenancePaused()) {
+      return { replayed: 0, quarantined: 0, remaining: this.getSpoolPendingCount() };
+    }
+    if (this.spool.getPendingCount() === 0) {
+      return { replayed: 0, quarantined: 0, remaining: 0 };
+    }
+
+    return this.spool.replayBatch(async (entries) => {
+      let committed = 0;
+      for (const entry of entries) {
+        try {
+          if (entry.type === 'minute') {
+            await this.upsertMinuteRecordToPg(
+              sanitizeMinuteRecordForOht(entry.payload as MinuteRecord)
+            );
+          } else if (entry.type === 'hour') {
+            await this.upsertHourRecordToPg(entry.payload as HourRecord);
+          } else if (entry.type === 'alarm') {
+            await this.upsertAlarmEventToPg(entry.payload as AlarmEvent);
+          } else if (entry.type === 'audit') {
+            await this.insertAuditLogToPg(entry.payload as AuditRecord);
+          }
+          committed++;
+        } catch (err) {
+          this.isHealthy = false;
+          console.warn(
+            `[DiskSpool] Replay paused after ${committed}/${entries.length} records:`,
+            (err as Error).message
+          );
+          return committed;
+        }
+      }
+      this.isHealthy = true;
+      return committed;
+    }, batchSize);
+  }
+
+  async drainSpool(maxBatches = 10, batchSize = 100): Promise<SpoolReplayResult> {
+    let totalReplayed = 0;
+    let totalQuarantined = 0;
+    let remaining = this.getSpoolPendingCount();
+
+    for (let i = 0; i < maxBatches; i++) {
+      if (remaining === 0 || !this.pool || this.isMaintenancePaused()) {
+        break;
+      }
+      const res = await this.replaySpoolBatch(batchSize);
+      totalReplayed += res.replayed;
+      totalQuarantined += res.quarantined;
+      remaining = res.remaining;
+      if (res.replayed === 0 && res.quarantined === 0) {
+        break;
+      }
+    }
+
+    return { replayed: totalReplayed, quarantined: totalQuarantined, remaining };
+  }
+
+  startSpoolReplayLoop(intervalMs = 10_000): void {
+    if (this.spoolReplayTimer || !this.spool) {
+      return;
+    }
+    this.spoolReplayTimer = setInterval(() => {
+      this.drainSpool(10, 100).catch((err) => {
+        console.warn('[DiskSpool] Replay loop warning:', (err as Error).message);
+      });
+    }, intervalMs);
+    this.spoolReplayTimer.unref();
+  }
+
+  stopSpoolReplayLoop(): void {
+    if (this.spoolReplayTimer) {
+      clearInterval(this.spoolReplayTimer);
+      this.spoolReplayTimer = null;
+    }
+  }
+
+  async flushAndClose(): Promise<void> {
+    await this.flushPendingMinuteWrites();
+    this.stopSpoolReplayLoop();
+    if (this.pool && this.spool && !this.isMaintenancePaused()) {
+      try {
+        await this.drainSpool(10, 100);
+      } catch {
+        // Best-effort final drain on shutdown
+      }
+    }
+    if (this.pool) {
+      try {
+        await this.pool.end();
+      } catch {
+        // Ignore pool close errors
+      }
+      this.pool = null;
     }
   }
 
@@ -800,27 +1338,7 @@ class ScadaDatabase {
           rows = rowsRes.rows;
         }
 
-        const toNum = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
-        const mapped: MinuteRecord[] = rows.slice(0, safeLimit).map((r) =>
-          sanitizeMinuteRecordForOht({
-            oht_id: r.oht_id,
-            bucket_at: new Date(r.bucket_at).toISOString(),
-            level_pct_avg: toNum(r.level_pct_avg),
-            level_pct_min: toNum(r.level_pct_min),
-            level_pct_max: toNum(r.level_pct_max),
-            chlorine_mg_l_avg: toNum(r.chlorine_mg_l_avg),
-            chlorine_mg_l_min: toNum(r.chlorine_mg_l_min),
-            chlorine_mg_l_max: toNum(r.chlorine_mg_l_max),
-            flow_m3h_avg: toNum(r.flow_m3h_avg),
-            flow_m3h_min: toNum(r.flow_m3h_min),
-            flow_m3h_max: toNum(r.flow_m3h_max),
-            last_totalizer_m3: toNum(r.last_totalizer_m3),
-            temperature_c_avg: toNum(r.temperature_c_avg),
-            sample_count: Number(r.sample_count),
-            quality_coverage: r.quality_coverage,
-            created_at: new Date(r.created_at).toISOString(),
-          })
-        );
+        const mapped: MinuteRecord[] = rows.slice(0, safeLimit).map(mapPgMinuteRow);
 
         this.isHealthy = true;
         const hasMore = rows.length > safeLimit;

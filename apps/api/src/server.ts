@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
@@ -16,6 +18,31 @@ import { exportRoutes } from './routes/exportRoutes.js';
 import { healthRoutes } from './routes/healthRoutes.js';
 import { csrfProtectionPlugin } from './auth/csrf.js';
 
+const STATIC_MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+};
+
+const HASHED_ASSET_REGEX = /^\/assets\/[^/]+-[^/]+\.[^/]+$/;
+
+function resolveStaticDistRoot(): string {
+  return path.resolve(
+    env.WEB_DIST_DIR?.trim() || path.resolve(process.cwd(), '../../apps/web/dist')
+  );
+}
 const DEV_ALLOWED_ORIGINS = [
   'http://localhost:5173',
   'http://127.0.0.1:5173',
@@ -299,11 +326,127 @@ export async function buildServer(): Promise<FastifyInstance> {
   });
 
   server.setNotFoundHandler((request, reply) => {
-    return reply.status(404).send({
-      code: 'NOT_FOUND',
-      message: 'Endpoint not found',
-      requestId: request.id,
-    });
+    const rawUrl = request.raw.url || request.url || '/';
+    const rawPath = rawUrl.split('?')[0];
+
+    if (
+      !env.SERVE_STATIC_WEB ||
+      rawPath === '/api' ||
+      rawPath.startsWith('/api/') ||
+      rawPath === '/health' ||
+      rawPath.startsWith('/health/')
+    ) {
+      return reply.status(404).send({
+        code: 'NOT_FOUND',
+        message: 'Endpoint not found',
+        requestId: request.id,
+      });
+    }
+
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return reply.status(405).send({
+        code: 'METHOD_NOT_ALLOWED',
+        message: 'Method not allowed',
+        requestId: request.id,
+      });
+    }
+
+    let decodedPath: string;
+    try {
+      decodedPath = decodeURIComponent(rawPath);
+    } catch {
+      return reply.status(400).send({
+        code: 'BAD_REQUEST',
+        message: 'Malformed request path',
+        requestId: request.id,
+      });
+    }
+
+    if (decodedPath.includes('\0') || decodedPath.includes('\\')) {
+      return reply.status(403).send({
+        code: 'FORBIDDEN',
+        message: 'Path traversal denied',
+        requestId: request.id,
+      });
+    }
+
+    const segments = decodedPath.split('/').filter(Boolean);
+    if (segments.some((seg) => seg === '.' || seg === '..')) {
+      return reply.status(403).send({
+        code: 'FORBIDDEN',
+        message: 'Path traversal denied',
+        requestId: request.id,
+      });
+    }
+
+    const distRoot = resolveStaticDistRoot();
+    const distPrefix = distRoot.endsWith(path.sep) ? distRoot : `${distRoot}${path.sep}`;
+    let targetPath =
+      segments.length === 0
+        ? path.resolve(distRoot, 'index.html')
+        : path.resolve(distRoot, ...segments);
+
+    if (targetPath !== distRoot && !targetPath.startsWith(distPrefix)) {
+      return reply.status(403).send({
+        code: 'FORBIDDEN',
+        message: 'Path traversal denied',
+        requestId: request.id,
+      });
+    }
+
+    try {
+      const hasFile = fs.existsSync(targetPath) && fs.statSync(targetPath).isFile();
+      if (!hasFile) {
+        if (path.extname(targetPath) !== '') {
+          return reply.status(404).send({
+            code: 'NOT_FOUND',
+            message: 'Static asset not found',
+            requestId: request.id,
+          });
+        }
+        targetPath = path.resolve(distRoot, 'index.html');
+      }
+
+      const realDistRoot = fs.realpathSync(distRoot);
+      const realDistPrefix = realDistRoot.endsWith(path.sep)
+        ? realDistRoot
+        : `${realDistRoot}${path.sep}`;
+      const realTarget = fs.realpathSync(targetPath);
+
+      if (realTarget !== realDistRoot && !realTarget.startsWith(realDistPrefix)) {
+        return reply.status(403).send({
+          code: 'FORBIDDEN',
+          message: 'Path traversal denied',
+          requestId: request.id,
+        });
+      }
+
+      const ext = path.extname(realTarget).toLowerCase();
+      const contentType = STATIC_MIME_TYPES[ext] ?? 'application/octet-stream';
+      const isHtml = ext === '.html';
+      const isHashedAsset = !isHtml && HASHED_ASSET_REGEX.test(decodedPath);
+      const cacheControl = isHtml
+        ? 'no-store'
+        : isHashedAsset
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=3600';
+
+      const data = fs.readFileSync(realTarget);
+      reply.header('Content-Type', contentType);
+      reply.header('Cache-Control', cacheControl);
+      reply.header('Content-Length', String(data.length));
+
+      if (request.method === 'HEAD') {
+        return reply.status(200).send();
+      }
+      return reply.status(200).send(data);
+    } catch {
+      return reply.status(404).send({
+        code: 'NOT_FOUND',
+        message: 'Static resource not found',
+        requestId: request.id,
+      });
+    }
   });
 
   return server;

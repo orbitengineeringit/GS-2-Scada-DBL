@@ -11,9 +11,11 @@ export const healthRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get('/ready', async (_request, reply) => {
     const isReady = scadaDb.isHealthy;
+    const spoolPending = scadaDb.getSpoolPendingCount();
     return reply.status(isReady ? 200 : 503).send({
       ready: isReady,
       status: isReady ? 'ready' : 'degraded',
+      spoolPending,
       timestamp: new Date().toISOString(),
     });
   });
