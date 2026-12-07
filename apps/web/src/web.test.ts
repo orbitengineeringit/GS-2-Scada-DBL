@@ -2066,6 +2066,19 @@ describe('SCADA UI Engineering Verification', () => {
     expect(kpiText).toContain('0.0');
     expect(kpiText).toContain('0.01');
   });
+
+  it('Branded DBL Gandhisagar SCADA /favicon.svg exists and is referenced by index.html', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const webRoot = path.resolve(__dirname, '..');
+    const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
+    const svg = fs.readFileSync(path.join(webRoot, 'public/favicon.svg'), 'utf8');
+
+    expect(html).toContain('href="/favicon.svg"');
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('DBL Gandhisagar SCADA');
+    expect(svg).toContain('</svg>');
+  });
 });
 
 
