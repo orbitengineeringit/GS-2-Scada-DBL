@@ -28,12 +28,24 @@ read_env_var() {
   echo "${default_val}"
 }
 
+if [ "$(id -u)" -ne 0 ]; then
+  if command -v sudo >/dev/null 2>&1; then
+    exec sudo -n /usr/local/bin/deploy-dbl-scada.sh
+  fi
+  echo "[deploy] ERROR: Must run as root or via passwordless sudo /usr/local/bin/deploy-dbl-scada.sh." >&2
+  exit 1
+fi
+
 echo "[deploy] Starting DBL Gandhisagar WebSCADA deployment..."
 cd "${APP_DIR}"
 
 if [ "${SKIP_GIT_SYNC}" != "true" ] && [ -d "${APP_DIR}/.git" ]; then
-  git fetch origin main
-  git reset --hard origin/main
+  if id -u scada >/dev/null 2>&1; then
+    su -s /bin/sh scada -c "cd '${APP_DIR}' && git fetch origin main && git reset --hard origin/main"
+  else
+    git -c "safe.directory=${APP_DIR}" fetch origin main
+    git -c "safe.directory=${APP_DIR}" reset --hard origin/main
+  fi
 fi
 
 # Primary mode: Containerized pod under /srv/scadas/dbl/
@@ -44,6 +56,10 @@ if [ -f "${DBL_POD_DIR}/docker-compose.yml" ]; then
   echo "[deploy] Building hardened container images (${SCADA_APP_IMAGE}, ${SCADA_DB_IMAGE})..."
   docker build -t "${SCADA_APP_IMAGE}" -f "${APP_DIR}/Dockerfile" "${APP_DIR}"
   docker build -t "${SCADA_DB_IMAGE}" -f "${APP_DIR}/infra/postgres/Dockerfile" "${APP_DIR}/infra/postgres"
+
+  if [ -f "${APP_DIR}/infra/scada-template/docker-compose.client.yml" ]; then
+    cp "${APP_DIR}/infra/scada-template/docker-compose.client.yml" "${DBL_POD_DIR}/docker-compose.yml"
+  fi
 
   cd "${DBL_POD_DIR}"
   echo "[deploy] Ensuring PostgreSQL pod container is up and healthy..."
@@ -58,7 +74,7 @@ if [ -f "${DBL_POD_DIR}/docker-compose.yml" ]; then
   docker compose up -d --no-deps --force-recreate app
 
   if command -v nginx >/dev/null 2>&1; then
-    sudo /bin/systemctl reload nginx || true
+    systemctl reload nginx || true
   fi
 
   for i in $(seq 1 30); do
