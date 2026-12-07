@@ -144,6 +144,13 @@ const RawEnvSchema = z.object({
   // Storage
   STORAGE_MODE: z.enum(['postgres', 'memory']).default('memory'),
   DATABASE_URL: z.string().optional(),
+  SPOOL_DIR: z.string().optional(),
+  SPOOL_MAX_BYTES: z.coerce.number().int().positive().default(536870912),
+  DB_MAINTENANCE_PAUSE_FILE: z.string().optional(),
+
+  // Optional built SPA serving
+  SERVE_STATIC_WEB: optionalBooleanEnv(),
+  WEB_DIST_DIR: z.string().optional(),
 
   // Simulator
   ENABLE_DEMO_SIMULATOR: optionalBooleanEnv(),
@@ -202,6 +209,11 @@ export interface Env {
   FRESHNESS_OFFLINE_SECONDS: number;
   STORAGE_MODE: 'postgres' | 'memory';
   DATABASE_URL?: string;
+  SPOOL_DIR?: string;
+  SPOOL_MAX_BYTES: number;
+  DB_MAINTENANCE_PAUSE_FILE?: string;
+  SERVE_STATIC_WEB: boolean;
+  WEB_DIST_DIR?: string;
   ENABLE_DEMO_SIMULATOR: boolean;
   SIMULATOR_PUBLISH_INTERVAL_MS: number;
 }
@@ -347,6 +359,11 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
       MQTT_BROKER_URL: mqttUrlRaw,
       MQTT_ALLOW_INSECURE_PROTOTYPE: false,
       MQTT_CA_FILE: parsed.MQTT_CA_FILE?.trim() || undefined,
+      SPOOL_DIR: parsed.SPOOL_DIR?.trim() || undefined,
+      SPOOL_MAX_BYTES: parsed.SPOOL_MAX_BYTES,
+      DB_MAINTENANCE_PAUSE_FILE: parsed.DB_MAINTENANCE_PAUSE_FILE?.trim() || undefined,
+      SERVE_STATIC_WEB: parsed.SERVE_STATIC_WEB ?? false,
+      WEB_DIST_DIR: parsed.WEB_DIST_DIR?.trim() || undefined,
       ENABLE_DEMO_SIMULATOR: parsed.ENABLE_DEMO_SIMULATOR ?? false,
     };
   }
@@ -373,6 +390,11 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
     MQTT_BROKER_URL: devBrokerUrl,
     MQTT_ALLOW_INSECURE_PROTOTYPE: parsed.MQTT_ALLOW_INSECURE_PROTOTYPE ?? false,
     MQTT_CA_FILE: parsed.MQTT_CA_FILE?.trim() || undefined,
+    SPOOL_DIR: parsed.SPOOL_DIR?.trim() || undefined,
+    SPOOL_MAX_BYTES: parsed.SPOOL_MAX_BYTES,
+    DB_MAINTENANCE_PAUSE_FILE: parsed.DB_MAINTENANCE_PAUSE_FILE?.trim() || undefined,
+    SERVE_STATIC_WEB: parsed.SERVE_STATIC_WEB ?? false,
+    WEB_DIST_DIR: parsed.WEB_DIST_DIR?.trim() || undefined,
     ENABLE_DEMO_SIMULATOR: parsed.ENABLE_DEMO_SIMULATOR ?? false,
   };
 }

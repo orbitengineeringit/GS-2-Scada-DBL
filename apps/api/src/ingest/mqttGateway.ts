@@ -31,6 +31,7 @@ interface MetricAccumulator {
 
 interface MinuteBatch {
   bucketMs: number;
+  hydrated: boolean;
   level: MetricAccumulator | null;
   chlorine: MetricAccumulator | null;
   flow: MetricAccumulator | null;
@@ -55,6 +56,137 @@ function updateAccumulator(acc: MetricAccumulator | null, value: number): Metric
     count: acc.count + 1,
     min: Math.min(acc.min, value),
     max: Math.max(acc.max, value),
+  };
+}
+
+function mergeAccumulatorFromRecord(
+  acc: MetricAccumulator | null,
+  avg: number | null | undefined,
+  min: number | null | undefined,
+  max: number | null | undefined,
+  weight: number
+): MetricAccumulator | null {
+  if (typeof avg !== 'number' || !Number.isFinite(avg) || weight <= 0) {
+    return acc;
+  }
+  const priorSum = avg * weight;
+  const priorMin = typeof min === 'number' && Number.isFinite(min) ? min : avg;
+  const priorMax = typeof max === 'number' && Number.isFinite(max) ? max : avg;
+  if (!acc) {
+    return { sum: priorSum, count: weight, min: priorMin, max: priorMax };
+  }
+  return {
+    sum: acc.sum + priorSum,
+    count: acc.count + weight,
+    min: Math.min(acc.min, priorMin),
+    max: Math.max(acc.max, priorMax),
+  };
+}
+
+function mergeDbRecordIntoBatch(
+  batch: MinuteBatch,
+  existing: MinuteRecord,
+  supportsFlowMeter: boolean
+): void {
+  const priorCount = Number.isFinite(existing.sample_count) ? Math.max(0, existing.sample_count) : 0;
+  if (priorCount <= 0) {
+    return;
+  }
+
+  batch.level = mergeAccumulatorFromRecord(
+    batch.level,
+    existing.level_pct_avg,
+    existing.level_pct_min,
+    existing.level_pct_max,
+    priorCount
+  );
+  batch.chlorine = mergeAccumulatorFromRecord(
+    batch.chlorine,
+    existing.chlorine_mg_l_avg,
+    existing.chlorine_mg_l_min,
+    existing.chlorine_mg_l_max,
+    priorCount
+  );
+  if (supportsFlowMeter) {
+    batch.flow = mergeAccumulatorFromRecord(
+      batch.flow,
+      existing.flow_m3h_avg,
+      existing.flow_m3h_min,
+      existing.flow_m3h_max,
+      priorCount
+    );
+    if (
+      batch.lastTotalizer === null &&
+      typeof existing.last_totalizer_m3 === 'number' &&
+      Number.isFinite(existing.last_totalizer_m3)
+    ) {
+      batch.lastTotalizer = existing.last_totalizer_m3;
+    }
+  }
+  batch.temperature = mergeAccumulatorFromRecord(
+    batch.temperature,
+    existing.temperature_c_avg,
+    existing.temperature_c_avg,
+    existing.temperature_c_avg,
+    priorCount
+  );
+
+  batch.sampleCount += priorCount;
+
+  const q = (existing.quality_coverage || 'missing').toLowerCase();
+  if (q === 'good') {
+    batch.hasValidMetric = true;
+  } else if (q === 'uncertain' || q === 'partial') {
+    batch.hasValidMetric = true;
+    batch.hasBadMetric = true;
+  } else if (q === 'bad') {
+    batch.hasBadMetric = true;
+  }
+}
+
+function buildMinuteRecordFromBatch(
+  ohtId: OhtId,
+  bucketAt: string,
+  batch: MinuteBatch,
+  supportsFlowMeter: boolean
+): MinuteRecord {
+  const levelAvg = batch.level ? parseFloat((batch.level.sum / batch.level.count).toFixed(1)) : null;
+  const chlorineAvg = batch.chlorine
+    ? parseFloat((batch.chlorine.sum / batch.chlorine.count).toFixed(3))
+    : null;
+  const flowAvg =
+    supportsFlowMeter && batch.flow
+      ? parseFloat((batch.flow.sum / batch.flow.count).toFixed(1))
+      : null;
+  const tempAvg = batch.temperature
+    ? parseFloat((batch.temperature.sum / batch.temperature.count).toFixed(2))
+    : null;
+
+  const qualityCoverage = batch.hasValidMetric
+    ? batch.hasBadMetric
+      ? 'uncertain'
+      : 'good'
+    : batch.hasBadMetric
+    ? 'bad'
+    : 'missing';
+
+  return {
+    oht_id: ohtId,
+    bucket_at: bucketAt,
+    level_pct_avg: levelAvg,
+    level_pct_min: batch.level ? batch.level.min : null,
+    level_pct_max: batch.level ? batch.level.max : null,
+    chlorine_mg_l_avg: chlorineAvg,
+    chlorine_mg_l_min: batch.chlorine ? batch.chlorine.min : null,
+    chlorine_mg_l_max: batch.chlorine ? batch.chlorine.max : null,
+    flow_m3h_avg: flowAvg,
+    flow_m3h_min: supportsFlowMeter && batch.flow ? batch.flow.min : null,
+    flow_m3h_max: supportsFlowMeter && batch.flow ? batch.flow.max : null,
+    last_totalizer_m3: supportsFlowMeter ? batch.lastTotalizer : null,
+    temperature_c_avg: tempAvg,
+    sample_count: batch.sampleCount,
+    quality_coverage: qualityCoverage,
+    created_at: new Date().toISOString(),
   };
 }
 
@@ -284,6 +416,7 @@ class MqttGateway {
   private client: MqttClient | null = null;
   private deviceTrackers = new Map<string, DeviceTracker>();
   private minuteBatches = new Map<string, MinuteBatch>();
+  private bucketWriteQueues = new Map<string, Promise<void>>();
 
   start(): void {
     const clientId = `${env.MQTT_CLIENT_ID}-${Math.random().toString(16).slice(2, 8)}`;
@@ -724,15 +857,69 @@ class MqttGateway {
 
   private pruneMinuteBatches(nowMs: number): void {
     for (const [k, batch] of this.minuteBatches.entries()) {
+      if (this.bucketWriteQueues.has(k)) continue;
       if (nowMs - batch.bucketMs > MINUTE_BATCH_TTL_MS) {
         this.minuteBatches.delete(k);
       }
     }
     while (this.minuteBatches.size >= MAX_MINUTE_BATCHES) {
-      const oldestKey = this.minuteBatches.keys().next().value;
-      if (!oldestKey) break;
-      this.minuteBatches.delete(oldestKey);
+      let evicted = false;
+      for (const oldestKey of this.minuteBatches.keys()) {
+        if (!this.bucketWriteQueues.has(oldestKey)) {
+          this.minuteBatches.delete(oldestKey);
+          evicted = true;
+          break;
+        }
+      }
+      if (!evicted) break;
     }
+  }
+
+  public async hydrateActiveBuckets(referenceTimeMs = Date.now()): Promise<number> {
+    const fiveMinMs = 5 * 60 * 1000;
+    const currentBucketMs = Math.floor(referenceTimeMs / fiveMinMs) * fiveMinMs;
+    const prevBucketMs = currentBucketMs - fiveMinMs;
+    const bucketAtList = [
+      new Date(prevBucketMs).toISOString(),
+      new Date(currentBucketMs).toISOString(),
+    ];
+
+    const records = await scadaDb.hydrateActiveMinuteBuckets(bucketAtList);
+    let hydratedCount = 0;
+
+    for (const rec of records) {
+      const parsedId = OhtIdSchema.safeParse(rec.oht_id);
+      if (!parsedId.success) continue;
+      const ohtId = parsedId.data;
+      const bucketMs = Date.parse(rec.bucket_at);
+      if (!Number.isFinite(bucketMs)) continue;
+      const bucketAt = new Date(bucketMs).toISOString();
+      const key = `${ohtId}-${bucketAt}`;
+
+      let batch = this.minuteBatches.get(key);
+      if (!batch) {
+        batch = {
+          bucketMs,
+          hydrated: false,
+          level: null,
+          chlorine: null,
+          flow: null,
+          temperature: null,
+          lastTotalizer: null,
+          sampleCount: 0,
+          hasValidMetric: false,
+          hasBadMetric: false,
+        };
+        this.minuteBatches.set(key, batch);
+      }
+      if (!batch.hydrated) {
+        mergeDbRecordIntoBatch(batch, rec, ohtHasFlowMeter(ohtId));
+        batch.hydrated = true;
+        hydratedCount++;
+      }
+    }
+
+    return hydratedCount;
   }
 
   private bufferMinuteSample(
@@ -761,6 +948,7 @@ class MqttGateway {
     if (!batch) {
       batch = {
         bucketMs,
+        hydrated: false,
         level: null,
         chlorine: null,
         flow: null,
@@ -809,60 +997,50 @@ class MqttGateway {
       batch.hasValidMetric = true;
     }
 
-    const levelAvg = batch.level ? parseFloat((batch.level.sum / batch.level.count).toFixed(1)) : null;
-    const chlorineAvg = batch.chlorine
-      ? parseFloat((batch.chlorine.sum / batch.chlorine.count).toFixed(3))
-      : null;
-    const flowAvg =
-      supportsFlowMeter && batch.flow
-        ? parseFloat((batch.flow.sum / batch.flow.count).toFixed(1))
-        : null;
-    const tempAvg = batch.temperature
-      ? parseFloat((batch.temperature.sum / batch.temperature.count).toFixed(2))
-      : null;
+    const targetBatch = batch;
+    const prevTask = this.bucketWriteQueues.get(key) ?? Promise.resolve();
+    const writeTask = prevTask
+      .catch(() => {})
+      .then(async () => {
+        if (!targetBatch.hydrated) {
+          try {
+            const existing = await scadaDb.getMinuteBucketForHydration(ohtId, bucketAt);
+            if (!targetBatch.hydrated && existing) {
+              mergeDbRecordIntoBatch(targetBatch, existing, supportsFlowMeter);
+            }
+          } finally {
+            targetBatch.hydrated = true;
+          }
+        }
+        const record = buildMinuteRecordFromBatch(ohtId, bucketAt, targetBatch, supportsFlowMeter);
+        await scadaDb.saveMinuteRecord(record);
+      });
 
-    const qualityCoverage = batch.hasValidMetric
-      ? batch.hasBadMetric
-        ? 'uncertain'
-        : 'good'
-      : batch.hasBadMetric
-      ? 'bad'
-      : 'missing';
-
-    const record: MinuteRecord = {
-      oht_id: ohtId,
-      bucket_at: bucketAt,
-      level_pct_avg: levelAvg,
-      level_pct_min: batch.level ? batch.level.min : null,
-      level_pct_max: batch.level ? batch.level.max : null,
-      chlorine_mg_l_avg: chlorineAvg,
-      chlorine_mg_l_min: batch.chlorine ? batch.chlorine.min : null,
-      chlorine_mg_l_max: batch.chlorine ? batch.chlorine.max : null,
-      flow_m3h_avg: flowAvg,
-      flow_m3h_min: supportsFlowMeter && batch.flow ? batch.flow.min : null,
-      flow_m3h_max: supportsFlowMeter && batch.flow ? batch.flow.max : null,
-      last_totalizer_m3: supportsFlowMeter ? batch.lastTotalizer : null,
-      temperature_c_avg: tempAvg,
-      sample_count: batch.sampleCount,
-      quality_coverage: qualityCoverage,
-      created_at: new Date().toISOString(),
-    };
-
-    scadaDb.saveMinuteRecord(record).catch((err) => {
+    const tracked = writeTask.catch((err) => {
       console.warn('[Storage] Asynchronous 5-minute persistence warning:', err);
+    });
+    this.bucketWriteQueues.set(key, tracked);
+    tracked.finally(() => {
+      if (this.bucketWriteQueues.get(key) === tracked) {
+        this.bucketWriteQueues.delete(key);
+      }
     });
   }
 
   async flushPendingWrites(): Promise<void> {
+    while (this.bucketWriteQueues.size > 0) {
+      await Promise.allSettled(Array.from(this.bucketWriteQueues.values()));
+    }
     await scadaDb.flushPendingMinuteWrites();
   }
 
-  stop(): void {
-    this.minuteBatches.clear();
+  async stop(): Promise<void> {
     if (this.client) {
       this.client.end(true);
       this.client = null;
     }
+    await this.flushPendingWrites();
+    this.minuteBatches.clear();
   }
 }
 

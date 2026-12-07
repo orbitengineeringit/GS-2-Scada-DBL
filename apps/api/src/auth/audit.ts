@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { scadaDb } from '../storage/db.js';
 
 export interface AuditRecord {
   id: string;
@@ -86,6 +87,10 @@ class AuditService {
     if (this.inMemoryLog.length > this.maxMemoryLogs) {
       this.inMemoryLog.pop();
     }
+
+    await scadaDb.recordAuditLog(record).catch((err) => {
+      console.warn('[Audit] Failed to persist audit record:', (err as Error).message);
+    });
 
     return record;
   }
