@@ -1,0 +1,27 @@
+# =============================================================================
+# DBL Gandhisagar WebSCADA — pgBackRest Configuration Template
+# Single-KVM local repository with zstd compression & bounded retention:
+#   - 1 full backup + up to 7 differential backups
+#   - WAL archive expiration applies ONLY to superseded archive files
+# =============================================================================
+
+[global]
+repo1-path=__REPO1_PATH__
+repo1-retention-full=__RETENTION_FULL__
+repo1-retention-diff=__RETENTION_DIFF__
+repo1-retention-archive-type=diff
+repo1-retention-archive=__RETENTION_DIFF__
+compress-type=zstd
+compress-level=3
+process-max=2
+start-fast=y
+stop-auto=y
+log-level-console=info
+log-level-file=warn
+log-path=/var/log/pgbackrest
+
+[__STANZA__]
+pg1-path=__PGDATA__
+pg1-user=postgres
+pg1-socket-path=/var/run/postgresql
+pg1-port=5432

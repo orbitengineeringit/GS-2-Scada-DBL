@@ -1,0 +1,106 @@
+# =============================================================================
+# Per-Client Isolated WebSCADA Pod (2-container stack: <client>-app + <client>-db)
+# Single-KVM host isolation:
+#   - DB is reachable ONLY on internal: true Docker network (zero host ports, zero egress)
+#   - App listens ONLY on loopback 127.0.0.1:${APP_PORT}:3001 behind host Nginx TLS
+#   - Bounded memory, CPU, PIDs, read-only rootfs, and 10m x 3 container log caps
+# =============================================================================
+
+services:
+  db:
+    image: ${SCADA_DB_IMAGE:-dbl-scada-pg17:latest}
+    container_name: ${CLIENT_SLUG:?CLIENT_SLUG is required}-db
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 128
+    networks:
+      - db_internal
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-scada}
+      POSTGRES_USER: ${POSTGRES_USER:-scada}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      PGBACKREST_STANZA: scada
+      PGBACKREST_REPO1_PATH: /var/lib/pgbackrest
+      PGBACKREST_RETENTION_FULL: 1
+      PGBACKREST_RETENTION_DIFF: 7
+      PG_SHARED_BUFFERS: ${PG_SHARED_BUFFERS:-256MB}
+      PG_EFFECTIVE_CACHE_SIZE: ${PG_EFFECTIVE_CACHE_SIZE:-1GB}
+      PG_WORK_MEM: ${PG_WORK_MEM:-8MB}
+    volumes:
+      - ./data/pgdata:/var/lib/postgresql/data
+      - ./backups/pgbackrest:/var/lib/pgbackrest
+      - ./initdb:/opt/scada-initdb:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h /var/run/postgresql -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  app:
+    image: ${SCADA_APP_IMAGE:-dbl-scada-app:latest}
+    container_name: ${CLIENT_SLUG:?CLIENT_SLUG is required}-app
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 0.75
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - db_internal
+      - app_egress
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${APP_PORT:?APP_PORT is required}:3001"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      SERVE_STATIC_WEB: "true"
+      WEB_DIST_DIR: /app/apps/web/dist
+      PORT: "3001"
+      HOST: "0.0.0.0"
+      NODE_OPTIONS: "--max-old-space-size=320"
+      SPOOL_DIR: /var/lib/dbl-scada/spool
+      EXPORT_TEMP_DIR: /var/lib/dbl-scada/exports
+      DB_MAINTENANCE_PAUSE_FILE: /var/lib/dbl-scada/maintenance/pause
+    volumes:
+      - ./data/spool:/var/lib/dbl-scada/spool
+      - ./data/exports:/var/lib/dbl-scada/exports
+      - ./data/maintenance:/var/lib/dbl-scada/maintenance:ro
+      - ./certs:/etc/scada/certs:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  db_internal:
+    internal: true
+  app_egress:
+    driver: bridge
