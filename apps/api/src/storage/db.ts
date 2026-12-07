@@ -614,19 +614,27 @@ class ScadaDatabase {
 
   private async insertAuditLogToPg(record: AuditRecord): Promise<void> {
     if (!this.pool) return;
-    await this.pool.query(
-      `INSERT INTO audit_log (id, actor, session_id, action, context_json, created_at)
-       VALUES ($1,$2,$3,$4,$5::jsonb,$6)
-       ON CONFLICT (id) DO NOTHING`,
-      [
-        record.id.slice(0, 64),
-        record.actor.slice(0, 64),
-        record.sessionId ? record.sessionId.slice(0, 64) : null,
-        record.action.slice(0, 64),
-        JSON.stringify(record.contextJson ?? {}),
-        record.createdAt,
-      ]
-    );
+    try {
+      await this.pool.query(
+        `INSERT INTO audit_log (id, actor, session_id, action, context_json, created_at)
+         SELECT $1::varchar(64), $2::varchar(64), $3::varchar(64), $4::varchar(64), $5::jsonb, $6::timestamptz
+         WHERE NOT EXISTS (SELECT 1 FROM audit_log WHERE id = $1::varchar(64))`,
+        [
+          record.id.slice(0, 64),
+          record.actor.slice(0, 64),
+          record.sessionId ? record.sessionId.slice(0, 64) : null,
+          record.action.slice(0, 64),
+          JSON.stringify(record.contextJson ?? {}),
+          record.createdAt,
+        ]
+      );
+    } catch (err) {
+      // Idempotent duplicate primary key during concurrent replay is safe to treat as persisted
+      if ((err as { code?: string })?.code === '23505') {
+        return;
+      }
+      throw err;
+    }
   }
 
   private async persistMinuteRecord(rawRecord: MinuteRecord): Promise<void> {
