@@ -1,0 +1,143 @@
+# =============================================================================
+# Standalone Client Handover Docker Compose Stack
+# Includes:
+#   - db    : PostgreSQL 17 + pgBackRest (zstd PITR, internal: true network)
+#   - app   : Hardened non-root WebSCADA Node.js + static SPA container
+#   - caddy : Optional HTTPS reverse proxy profile (`docker compose --profile caddy up -d`)
+# =============================================================================
+
+services:
+  db:
+    image: ${SCADA_DB_IMAGE:-dbl-scada-pg17:latest}
+    container_name: scada-handover-db
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 128
+    networks:
+      - db_internal
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-scada}
+      POSTGRES_USER: ${POSTGRES_USER:-scada}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      PGBACKREST_STANZA: scada
+      PGBACKREST_REPO1_PATH: /var/lib/pgbackrest
+      PGBACKREST_RETENTION_FULL: 1
+      PGBACKREST_RETENTION_DIFF: 7
+      PG_SHARED_BUFFERS: ${PG_SHARED_BUFFERS:-256MB}
+      PG_EFFECTIVE_CACHE_SIZE: ${PG_EFFECTIVE_CACHE_SIZE:-1GB}
+      PG_WORK_MEM: ${PG_WORK_MEM:-8MB}
+    volumes:
+      - scada_pgdata:/var/lib/postgresql/data
+      - scada_pgbackrest:/var/lib/pgbackrest
+      - ./initdb:/opt/scada-initdb:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h /var/run/postgresql -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  app:
+    image: ${SCADA_APP_IMAGE:-dbl-scada-app:latest}
+    container_name: scada-handover-app
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 0.75
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - db_internal
+      - web_proxy
+      - app_egress
+    ports:
+      - "127.0.0.1:${APP_PORT:-3001}:3001"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      SERVE_STATIC_WEB: "true"
+      WEB_DIST_DIR: /app/apps/web/dist
+      PORT: "3001"
+      HOST: "0.0.0.0"
+      NODE_OPTIONS: "--max-old-space-size=320"
+      SPOOL_DIR: /var/lib/dbl-scada/spool
+      EXPORT_TEMP_DIR: /var/lib/dbl-scada/exports
+    volumes:
+      - scada_spool:/var/lib/dbl-scada/spool
+      - scada_exports:/var/lib/dbl-scada/exports
+      - ./certs:/etc/scada/certs:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: scada-handover-caddy
+    profiles:
+      - caddy
+    restart: unless-stopped
+    stop_grace_period: 15s
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 64
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - web_proxy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SCADA_DOMAIN: ${SCADA_DOMAIN:?SCADA_DOMAIN is required when using caddy profile}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  db_internal:
+    internal: true
+  web_proxy:
+    driver: bridge
+  app_egress:
+    driver: bridge
+
+volumes:
+  scada_pgdata:
+  scada_pgbackrest:
+  scada_spool:
+  scada_exports:
+  caddy_data:
+  caddy_config:

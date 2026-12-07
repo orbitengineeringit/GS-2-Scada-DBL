@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PGDATA_PATH="${PGDATA:-/var/lib/postgresql/data/pgdata}"
+STANZA="${PGBACKREST_STANZA:-scada}"
+REPO1_PATH="${PGBACKREST_REPO1_PATH:-/var/lib/pgbackrest}"
+RETENTION_FULL="${PGBACKREST_RETENTION_FULL:-1}"
+RETENTION_DIFF="${PGBACKREST_RETENTION_DIFF:-7}"
+PG_USER="${POSTGRES_USER:-postgres}"
+PG_DB="${POSTGRES_DB:-postgres}"
+
+# Ensure required directories exist with postgres ownership when running as root
+mkdir -p \
+  "${PGDATA_PATH}" \
+  "${REPO1_PATH}" \
+  /var/log/pgbackrest \
+  /var/spool/pgbackrest \
+  /var/run/postgresql \
+  /etc/pgbackrest
+
+if [ "$(id -u)" = "0" ]; then
+  chown -R postgres:postgres \
+    "${REPO1_PATH}" \
+    /var/log/pgbackrest \
+    /var/spool/pgbackrest \
+    /var/run/postgresql
+fi
+
+# Render /etc/pgbackrest/pgbackrest.conf from template
+sed \
+  -e "s|__REPO1_PATH__|${REPO1_PATH}|g" \
+  -e "s|__RETENTION_FULL__|${RETENTION_FULL}|g" \
+  -e "s|__RETENTION_DIFF__|${RETENTION_DIFF}|g" \
+  -e "s|__STANZA__|${STANZA}|g" \
+  -e "s|__PGDATA__|${PGDATA_PATH}|g" \
+  /etc/pgbackrest/pgbackrest.conf.tmpl > /etc/pgbackrest/pgbackrest.conf
+
+if [ "$(id -u)" = "0" ]; then
+  chown postgres:postgres /etc/pgbackrest/pgbackrest.conf
+fi
+chmod 640 /etc/pgbackrest/pgbackrest.conf
+
+run_as_postgres() {
+  if [ "$(id -u)" = "0" ]; then
+    su -s /bin/sh postgres -c "$1"
+  else
+    sh -c "$1"
+  fi
+}
+
+# Background stanza initialization once PostgreSQL is accepting connections
+bootstrap_stanza() {
+  local attempts=0
+  while [ "${attempts}" -lt 60 ]; do
+    if run_as_postgres "pg_isready -h /var/run/postgresql -U '${PG_USER}' -d '${PG_DB}'" >/dev/null 2>&1; then
+      if [ ! -f "${REPO1_PATH}/backup/${STANZA}/backup.info" ]; then
+        echo "[entrypoint-pg] Initializing pgBackRest stanza '${STANZA}'..."
+        run_as_postgres "pgbackrest --stanza='${STANZA}' stanza-create"
+      fi
+      run_as_postgres "pgbackrest --stanza='${STANZA}' check" || \
+        echo "[entrypoint-pg] WARNING: pgbackrest check deferred until WAL archiving warms up."
+      return 0
+    fi
+    attempts=$((attempts + 1))
+    sleep 1
+  done
+  echo "[entrypoint-pg] WARNING: Timed out waiting for PostgreSQL readiness during stanza check." >&2
+}
+
+if [ "${1:-postgres}" = "postgres" ]; then
+  bootstrap_stanza &
+  exec /usr/local/bin/docker-entrypoint.sh "$@" \
+    -c "archive_command=pgbackrest --stanza=${STANZA} archive-push %p" \
+    -c "shared_buffers=${PG_SHARED_BUFFERS:-256MB}" \
+    -c "effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1GB}" \
+    -c "work_mem=${PG_WORK_MEM:-8MB}"
+fi
+
+exec /usr/local/bin/docker-entrypoint.sh "$@"
