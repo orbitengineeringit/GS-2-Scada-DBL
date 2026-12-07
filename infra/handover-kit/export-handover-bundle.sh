@@ -34,9 +34,10 @@ trap 'rm -rf "${STAGE_DIR}"' EXIT
 BUNDLE_ROOT="${STAGE_DIR}/${BUNDLE_NAME}"
 mkdir -p "${BUNDLE_ROOT}/initdb/migrations" "${BUNDLE_ROOT}/initdb/seed" "${BUNDLE_ROOT}/certs"
 
-# Copy clean templates and documentation ONLY (zero live .env, zero keys/certs)
+# Copy clean templates and documentation ONLY (zero live .env/app.env, zero keys/certs)
 cp "${SCRIPT_DIR}/docker-compose.handover.yml" "${BUNDLE_ROOT}/docker-compose.yml"
 cp "${SCRIPT_DIR}/.env.handover.example" "${BUNDLE_ROOT}/.env.example"
+cp "${SCRIPT_DIR}/app.env.handover.example" "${BUNDLE_ROOT}/app.env.example"
 cp "${SCRIPT_DIR}/Caddyfile" "${BUNDLE_ROOT}/Caddyfile"
 cp "${SCRIPT_DIR}/README_HANDOVER.md" "${BUNDLE_ROOT}/README_HANDOVER.md"
 
@@ -62,6 +63,7 @@ LEAKED_FILES="$(find "${BUNDLE_ROOT}" -type f \( \
   -name ".env" -o \
   -name ".env.local" -o \
   -name ".env.production" -o \
+  -name "app.env" -o \
   -name "*.pem" -o \
   -name "*.key" -o \
   -name "*.crt" -o \

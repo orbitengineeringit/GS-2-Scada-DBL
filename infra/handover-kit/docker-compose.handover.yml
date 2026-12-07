@@ -70,7 +70,7 @@ services:
     ports:
       - "127.0.0.1:${APP_PORT:-3001}:3001"
     env_file:
-      - .env
+      - app.env
     environment:
       NODE_ENV: production
       SERVE_STATIC_WEB: "true"

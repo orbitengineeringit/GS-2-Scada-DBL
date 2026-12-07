@@ -12,6 +12,8 @@ Thumbs.db
 # Environment files & secrets (never bake into image layers)
 .env
 .env.*
+app.env
+app.env.*
 apps/*/.env
 apps/*/.env.*
 packages/*/.env

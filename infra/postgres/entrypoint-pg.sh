@@ -11,6 +11,7 @@ PG_DB="${POSTGRES_DB:-postgres}"
 
 # Ensure required directories exist with postgres ownership when running as root
 mkdir -p \
+  /var/lib/postgresql/data \
   "${PGDATA_PATH}" \
   "${REPO1_PATH}" \
   /var/log/pgbackrest \
@@ -20,10 +21,12 @@ mkdir -p \
 
 if [ "$(id -u)" = "0" ]; then
   chown -R postgres:postgres \
+    /var/lib/postgresql/data \
     "${REPO1_PATH}" \
     /var/log/pgbackrest \
     /var/spool/pgbackrest \
     /var/run/postgresql
+  chmod 700 /var/lib/postgresql/data "${PGDATA_PATH}"
 fi
 
 # Render /etc/pgbackrest/pgbackrest.conf from template

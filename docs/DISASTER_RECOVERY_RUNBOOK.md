@@ -71,7 +71,7 @@ sudo /opt/dbl-scada/infra/scripts/scada-ops-status.sh
 ```bash
 sudo /opt/dbl-scada/infra/scripts/provision-client.sh <client-slug> <domain> <app-port> /opt/dbl-scada
 ```
-This creates `/srv/scadas/<client-slug>/` with freshly generated `POSTGRES_PASSWORD` and `SESSION_SECRET`, isolated `db_internal` networking, and an isolated Nginx vhost. Replace `SCADA_USERNAME`, `SCADA_PASSWORD_HASH`, and `MQTT_*` in `/srv/scadas/<client-slug>/.env`, issue TLS via `certbot`, and run `docker compose up -d`.
+This creates `/srv/scadas/<client-slug>/` with freshly generated `POSTGRES_PASSWORD` (`.env`) and `SESSION_SECRET` / `DATABASE_URL` (`app.env`), isolated `db_internal` networking, and an isolated Nginx vhost. Replace `SCADA_USERNAME`, `SCADA_PASSWORD_HASH`, and `MQTT_*` in `/srv/scadas/<client-slug>/app.env`, issue TLS via `certbot`, and run `docker compose up -d`.
 
 ### Export a Standalone Client Handover Bundle
 Build the images and export a secret-free `.tar.gz` bundle (zero DBL `.env` files, certs, or live data):
@@ -89,7 +89,7 @@ Hand the resulting `webscada-handover-bundle-*.tar.gz` (and `.sha256`) to the cl
 ### Scenario A: Restore Latest State (or Point-in-Time) from `pgBackRest`
 
 1. **Provision or prepare the host and pod directory** (`/srv/scadas/<slug>/`):
-   - Install Docker Engine + Compose v2, restore `/srv/scadas/<slug>/docker-compose.yml`, `/srv/scadas/<slug>/.env` (`chmod 600`), and `/srv/scadas/<slug>/backups/pgbackrest/`.
+   - Install Docker Engine + Compose v2, restore `/srv/scadas/<slug>/docker-compose.yml`, `/srv/scadas/<slug>/.env` (`chmod 600`), `/srv/scadas/<slug>/app.env` (`chmod 600`), and `/srv/scadas/<slug>/backups/pgbackrest/`.
 2. **Stop the pod cleanly** (if running):
    ```bash
    cd /srv/scadas/<slug>

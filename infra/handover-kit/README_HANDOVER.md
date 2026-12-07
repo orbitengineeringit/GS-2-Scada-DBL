@@ -27,11 +27,14 @@ docker load -i webscada-images.tar.gz
 
 ---
 
-## 3. Generate Secrets & Configure `.env`
+## 3. Generate Secrets & Configure `.env` and `app.env`
+
+Compose reads `.env` for image/port/PostgreSQL settings (no `$` characters), while the `app` container loads `app.env` via `env_file` so `$argon2id$...` hashes are passed verbatim without Compose variable interpolation.
 
 ```bash
 cp .env.example .env
-chmod 600 .env
+cp app.env.example app.env
+chmod 600 .env app.env
 ```
 
 Generate a fresh `SESSION_SECRET`, `POSTGRES_PASSWORD`, and Argon2id `SCADA_PASSWORD_HASH`:
@@ -56,9 +59,13 @@ docker run --rm --entrypoint node -e PW='YOUR_STRONG_OPERATOR_PASSWORD' dbl-scad
 ```
 
 Edit `.env` and populate:
-- `SCADA_DOMAIN` and `CORS_ORIGIN=https://<your-domain>`
+- `SCADA_DOMAIN` (when using `--profile caddy`)
+- `POSTGRES_PASSWORD`
+
+Edit `app.env` and populate:
+- `CORS_ORIGIN=https://<your-domain>`
 - `SCADA_USERNAME`, `SCADA_PASSWORD_HASH`, `SESSION_SECRET`
-- `POSTGRES_PASSWORD` and matching `DATABASE_URL`
+- `DATABASE_URL` (matching `POSTGRES_PASSWORD` in `.env`)
 - `MQTT_BROKER_URL=mqtts://...`, `MQTT_USERNAME`, `MQTT_PASSWORD` (and place custom CA PEM in `./certs/mqtt-ca.crt` with `MQTT_CA_FILE=/etc/scada/certs/mqtt-ca.crt` if using a private CA)
 
 ---
