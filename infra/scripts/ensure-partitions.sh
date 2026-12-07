@@ -46,7 +46,7 @@ DECLARE
   start_ts TIMESTAMPTZ;
   end_ts TIMESTAMPTZ;
   part_name TEXT;
-  default_rows BIGINT;
+  default_overlap BIGINT;
 BEGIN
   FOREACH tbl IN ARRAY ARRAY['telemetry_minute', 'telemetry_hour']
   LOOP
@@ -60,19 +60,24 @@ BEGIN
       CONTINUE;
     END IF;
 
-    IF to_regclass('public.' || tbl || '_default') IS NOT NULL THEN
-      EXECUTE format('SELECT COUNT(*) FROM %I', tbl || '_default') INTO default_rows;
-      IF default_rows > 0 THEN
-        RAISE WARNING '[ensure-partitions] %_default contains % rows; inspect before creating overlapping month partitions.', tbl, default_rows;
-      END IF;
-    END IF;
-
     FOR m IN 0..${MONTHS_AHEAD} LOOP
-      start_ts := date_trunc('month', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' + make_interval(months => m);
-      end_ts := start_ts + INTERVAL '1 month';
-      part_name := tbl || '_' || to_char(start_ts AT TIME ZONE 'UTC', 'YYYY_MM');
+      start_ts := ((date_trunc('month', NOW() AT TIME ZONE 'UTC') + make_interval(months => m)) AT TIME ZONE 'UTC');
+      end_ts := ((date_trunc('month', NOW() AT TIME ZONE 'UTC') + make_interval(months => m + 1)) AT TIME ZONE 'UTC');
+      part_name := tbl || '_y' || to_char(start_ts AT TIME ZONE 'UTC', 'YYYY') || 'm' || to_char(start_ts AT TIME ZONE 'UTC', 'MM');
 
       IF to_regclass('public.' || part_name) IS NULL THEN
+        IF to_regclass('public.' || tbl || '_default') IS NOT NULL THEN
+          EXECUTE format(
+            'SELECT COUNT(*) FROM %I WHERE bucket_at >= \$1 AND bucket_at < \$2',
+            tbl || '_default'
+          ) INTO default_overlap USING start_ts, end_ts;
+          IF default_overlap > 0 THEN
+            RAISE WARNING '[ensure-partitions] Skipping %: %_default contains % overlapping rows for [% -> %).',
+              part_name, tbl, default_overlap, start_ts, end_ts;
+            CONTINUE;
+          END IF;
+        END IF;
+
         EXECUTE format(
           'CREATE TABLE IF NOT EXISTS %I PARTITION OF %I FOR VALUES FROM (%L) TO (%L)',
           part_name, tbl, start_ts, end_ts
