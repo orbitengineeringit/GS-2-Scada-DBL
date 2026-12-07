@@ -3,9 +3,12 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
 
-dotenv.config();
-dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
-dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
+const isTestRuntime = process.env.VITEST === 'true' || process.env.NODE_ENV === 'test';
+if (!isTestRuntime || process.env.LOAD_DOTENV_IN_TEST === 'true') {
+  dotenv.config();
+  dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
+  dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
+}
 
 const KNOWN_WEAK_SESSION_SECRETS = new Set([
   'dbl_gandhisagar_secure_session_secret_key_2026_super_strong',
