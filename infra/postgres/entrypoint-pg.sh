@@ -36,6 +36,7 @@ sed \
   -e "s|__RETENTION_DIFF__|${RETENTION_DIFF}|g" \
   -e "s|__STANZA__|${STANZA}|g" \
   -e "s|__PGDATA__|${PGDATA_PATH}|g" \
+  -e "s|__PG_USER__|${PG_USER}|g" \
   /etc/pgbackrest/pgbackrest.conf.tmpl > /etc/pgbackrest/pgbackrest.conf
 
 if [ "$(id -u)" = "0" ]; then
