@@ -1,0 +1,40 @@
+.intake-water-position {
+  transition: transform 0.45s ease-out;
+}
+.intake-water-moving .intake-water-ripples,
+.intake-pier-reflections {
+  animation: intake-ripples 4.8s ease-in-out infinite alternate;
+}
+.intake-water-moving .intake-surface-glints,
+.intake-pump-wake {
+  animation: intake-reflections 3.1s ease-in-out var(--glint-delay, 0s) infinite
+    alternate;
+}
+@keyframes intake-ripples {
+  from {
+    transform: translateX(-7px);
+  }
+  to {
+    transform: translateX(13px);
+  }
+}
+@keyframes intake-reflections {
+  from {
+    transform: translate(-2px, -0.3px);
+    opacity: 0.69;
+  }
+  to {
+    transform: translate(3px, 0.8px);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intake-water-moving :is(.intake-water-ripples, .intake-surface-glints),
+  .intake-pier-reflections,
+  .intake-pump-wake {
+    animation: none;
+  }
+  .intake-water-position {
+    transition: none;
+  }
+}

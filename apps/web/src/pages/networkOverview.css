@@ -1,0 +1,289 @@
+.network-home {
+  --paper: white;
+  --muted: #51657e;
+  --edge: #dce7f3;
+  --accent: #0968d5;
+  color: #102849;
+}
+.dark .network-home {
+  --paper: #101e34;
+  --muted: #b1c4db;
+  --edge: #2c405c;
+  --accent: #73c2ff;
+  color: #e6f1ff;
+}
+.network-hero {
+  border-radius: 20px;
+  color: white;
+  padding: clamp(22px, 2.4vw, 36px);
+  background:
+    linear-gradient(
+      90deg,
+      #031e43f7 0%,
+      #062958e8 24%,
+      #06285499 43%,
+      transparent 67%
+    ),
+    url(/assets/network-dam.webp) right 40% / cover no-repeat,
+    #072753;
+  box-shadow: 0 5px 18px #0c3e7917;
+}
+.network-hero div,
+.network-hero nav,
+.network-hero a,
+.network-heading,
+.network-title,
+.network-state,
+.network-card dl div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.network-hero div {
+  font-size: 13px;
+  color: #d7edff;
+  font-weight: 600;
+}
+.network-hero h1 {
+  font-size: clamp(28px, 2.9vw, 43px);
+  line-height: 1.09;
+  letter-spacing: -0.035em;
+  font-weight: 780;
+  margin: 14px 0;
+}
+.network-hero p {
+  font-size: 13px;
+  color: #ecf6ff;
+  max-width: 55%;
+}
+.network-hero b {
+  color: #ffdd99;
+}
+.network-hero nav {
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+.network-hero a {
+  padding: 0 16px;
+  min-height: 44px;
+  border-radius: 11px;
+  border: 1px solid #ffffff5e;
+  font-weight: 650;
+  font-size: 14px;
+  background: #0325517a;
+}
+.network-hero a:first-child {
+  background: white;
+  color: #064caa;
+}
+.network-hero a:hover {
+  box-shadow: 0 0 0 3px #69baff;
+}
+.network-heading {
+  justify-content: space-between;
+  margin: 22px 0 14px;
+  flex-wrap: wrap;
+}
+.network-heading h2 {
+  font-size: 21px;
+  letter-spacing: -0.02em;
+  font-weight: 750;
+}
+.network-heading span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.network-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.network-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  background: var(--paper);
+  border-radius: 17px;
+  border: 1px solid var(--edge);
+  overflow: hidden;
+  box-shadow: 0 3px 9px #15396509;
+}
+.network-card:hover,
+.network-card:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 5px 20px #146bc421;
+}
+/* The four scenes share one download. Inset each quadrant to avoid seams. */
+.network-picture {
+  aspect-ratio: 16/9;
+  background: #d4e9fa url(/assets/network-stations.webp) no-repeat;
+  background-size: auto 202%;
+  background-position: var(--scene-x) var(--scene-y);
+  --scene-x: 0.5%;
+  --scene-y: 0.5%;
+}
+.network-picture:is([data-plant='/wtp'], [data-plant='/oht']) {
+  --scene-x: 99.5%;
+}
+.network-picture:is([data-plant='/ips'], [data-plant='/oht']) {
+  --scene-y: 99.5%;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .network-card {
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease;
+  }
+  .network-card:hover {
+    transform: translateY(-3px);
+  }
+}
+.network-title {
+  margin: 15px 16px 8px;
+  color: var(--accent);
+}
+.network-title svg {
+  flex: none;
+}
+.network-title h3 {
+  color: #102849;
+  font-size: clamp(15px, 1.2vw, 18px);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  margin-right: auto;
+}
+.dark .network-title h3 {
+  color: white;
+}
+.network-state {
+  margin: 0 16px 12px;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  gap: 6px;
+}
+.network-state:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.network-state[data-status='LIVE'] {
+  color: #037957;
+}
+.network-state[data-status='PARTIAL'],
+.network-state[data-status='STALE'] {
+  color: #a25604;
+}
+.network-state[data-status^='DEMO'] {
+  color: #7345c3;
+}
+.dark .network-state {
+  filter: brightness(1.6);
+}
+.network-card dl {
+  margin: auto 16px 14px;
+  padding-top: 7px;
+  border-top: 1px solid var(--edge);
+  font-size: 13px;
+  color: var(--muted);
+}
+.network-card dl div {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 5px;
+}
+.network-card dd {
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1050px) {
+  .network-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .network-hero {
+    background-size: cover, cover;
+  }
+}
+@media (max-width: 650px) {
+  .network-hero {
+    background:
+      linear-gradient(0deg, #061e44, #062558 55%, transparent) top / 100% 100%
+        no-repeat,
+      url(/assets/network-dam.webp) 88% top / auto clamp(166px, 36vw, 230px)
+        no-repeat,
+      #061e44;
+    padding: clamp(124px, 28vw, 184px) 16px 18px;
+  }
+  .network-hero h1 {
+    font-size: clamp(23px, 6.9vw, 30px);
+    margin: 9px 0;
+  }
+  .network-hero p {
+    max-width: none;
+    font-size: 12px;
+  }
+  .network-hero nav {
+    margin-top: 14px;
+    gap: 6px;
+  }
+  .network-hero a {
+    font-size: 12px;
+    padding: 0 8px;
+    gap: 5px;
+    justify-content: center;
+    flex: auto;
+  }
+  .network-heading {
+    margin: 16px 0 10px;
+  }
+  .network-heading h2 {
+    font-size: 18px;
+  }
+  .network-heading span {
+    font-size: 11px;
+  }
+  .network-grid {
+    gap: 10px;
+  }
+  .network-picture {
+    aspect-ratio: 3 / 2;
+    --scene-x: 8%;
+  }
+  .network-picture:is([data-plant='/wtp'], [data-plant='/oht']) {
+    --scene-x: 93%;
+  }
+  .network-title {
+    margin: 10px 10px 6px;
+    gap: 3px;
+    min-height: 36px;
+  }
+  .network-title svg:first-child {
+    display: none;
+  }
+  .network-title svg:last-child {
+    width: 14px;
+  }
+  .network-state {
+    margin: 0 10px 8px;
+    font-size: 10px;
+  }
+  .network-card dl {
+    margin: auto 10px 10px;
+    padding-top: 0;
+    font-size: 12px;
+  }
+  .network-card dl div {
+    display: block;
+  }
+  .network-card dd {
+    font-size: 14px;
+  }
+}

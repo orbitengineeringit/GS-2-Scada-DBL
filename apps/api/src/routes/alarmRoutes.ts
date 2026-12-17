@@ -27,7 +27,9 @@ export const alarmRoutes: FastifyPluginAsync = async (fastify) => {
     const session = requireAuthenticatedSession(request, reply);
     if (!session) return;
 
-    const summary = alarmEngine.getSummary();
+    const filter = AlarmFilterSchema.pick({ohtId: true}).safeParse(request.query);
+    if (!filter.success) return reply.code(400).send({ message: 'Invalid OHT' });
+    const summary = alarmEngine.getSummary(filter.data.ohtId);
     return reply.send(summary);
   });
 

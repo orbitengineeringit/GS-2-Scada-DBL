@@ -979,7 +979,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(loginSrc).not.toMatch(/gandhisagar@1122|GS2@dbl|DBL@Neemuch2026/i);
     expect(loginSrc).not.toMatch(/password\.trim\(\)/);
 
-    const alarmsSrc = fs.readFileSync(path.join(srcRoot, 'pages/AlarmsPage.tsx'), 'utf8');
+    const alarmsSrc = fs.readFileSync(path.join(srcRoot, 'pages/AlarmPanel.tsx'), 'utf8');
     expect(alarmsSrc).toContain("credentials: 'include'");
     expect(alarmsSrc).toContain("'x-csrf-token'");
 
@@ -1047,13 +1047,17 @@ describe('SCADA UI Engineering Verification', () => {
     expect(processSrc).not.toContain('left: 789, top: 12, width: 164');
 
     const detailSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTDetailPage.tsx'), 'utf8');
-    expect(detailSrc).toContain('5-minute rollup');
-    expect(detailSrc).not.toContain('1-minute rollup');
-    expect(detailSrc).toContain("resolution: '5m'");
+    expect(detailSrc).toContain('<OhtHistory embedded');
+    expect(detailSrc).toContain('<AlarmPanel embedded');
 
     const historySrc = fs.readFileSync(path.join(srcRoot, 'pages/HistoryPage.tsx'), 'utf8');
     expect(historySrc).toContain("useState<ResolutionType>('5m')");
-    expect(historySrc).toContain('5-Minute Rollup');
+    const plantReportSrc = fs.readFileSync(path.join(srcRoot, 'features/process/ProcessReport.tsx'), 'utf8');
+    const controls = fs.readFileSync(path.join(srcRoot, 'features/process/ReportControls.tsx'), 'utf8');
+    expect(historySrc).toContain('<ReportControls');
+    expect(plantReportSrc).toContain('<ReportControls');
+    expect(plantReportSrc).toContain("useState<ResolutionType>('5m')");
+    expect(controls).toContain('5-Minute Rollup');
   });
 
   it('Pipe Flow State Machine: Inlet cross-checks totalizer with time+volume threshold, Outlet tracks decreasing LT level, STALE/OFFLINE stops all', async () => {
@@ -1613,8 +1617,8 @@ describe('SCADA UI Engineering Verification', () => {
 
     // 6. Source checks for OHTDetailPage, OHTGridPage, HistoryPage, TrendsPage, TrendsModal, OhtAssetSelector
     const detailSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTDetailPage.tsx'), 'utf8');
-    expect(detailSrc).toContain('isFlowMeterSupported(metadata)');
-    expect(detailSrc).toContain('colSpan={hasFlowMeter ? 7 : 5}');
+    expect(detailSrc).toContain('<OhtHistory embedded');
+    expect(detailSrc).toMatch(/<OhtTrends\s+tank=\{validOhtId\}/);
 
     const gridSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTGridPage.tsx'), 'utf8');
     expect(gridSrc).toContain('{tank.hasFlowMeter && (');

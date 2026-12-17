@@ -1,3 +1,4 @@
+import { ScadaSelect } from '../ScadaSelect.js';
 import React, { useState, useEffect, useRef, useId, useMemo, useCallback } from 'react';
 import * as echarts from 'echarts';
 import { type OhtId } from '@dbl-scada/contracts';
@@ -760,7 +761,7 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <select
+              <ScadaSelect
                 aria-label="Trend time window"
                 value={range}
                 onChange={(e) => setRange(e.target.value)}
@@ -771,7 +772,7 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
                 <option value="6h">Last 6 Hours</option>
                 <option value="24h">Last 24 Hours</option>
                 <option value="7d">Last 7 Days</option>
-              </select>
+              </ScadaSelect>
 
               <button
                 type="button"

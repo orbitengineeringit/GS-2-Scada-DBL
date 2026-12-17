@@ -1,0 +1,209 @@
+select.scada-select {
+  appearance: none;
+  cursor: pointer;
+  max-width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s,
+    background-color 0.16s;
+}
+html body select.scada-select[aria-expanded] {
+  padding-right: 2rem;
+  border-radius: 10px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2356779d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+html.dark body select.scada-select[aria-expanded] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23adcbec' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+}
+html body select.scada-select[aria-expanded]:not(:disabled):hover {
+  border-color: #83b7f6;
+}
+html body select.scada-select[aria-expanded='true'],
+html body select.scada-select[aria-expanded]:focus-visible {
+  outline: 2px solid transparent;
+  border-color: #2885ef;
+  box-shadow: 0 0 0 3px rgb(35 133 253 / 16%);
+}
+html body select.scada-select[aria-expanded='true']:enabled {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%232889f8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 10 4-4 4 4'/%3E%3C/svg%3E");
+}
+.scada-options {
+  --menu-bg: #fff;
+  --menu-line: #d7e4f4;
+  --menu-ink: #182f50;
+  --menu-muted: #567194;
+  --menu-hover: #f0f6ff;
+  --menu-selected: #e0efff;
+  --menu-accent: #075fce;
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--menu-line);
+  border-radius: 15px;
+  background: var(--menu-bg);
+  color: var(--menu-ink);
+  box-shadow:
+    0 14px 40px #112d5426,
+    0 3px 10px #26466c12;
+  font:
+    500 14px/1.35 Inter,
+    system-ui,
+    sans-serif;
+  text-align: left;
+  transform-origin: top;
+  animation: scada-reveal 0.15s ease-out;
+}
+.dark .scada-options {
+  --menu-bg: #122338;
+  --menu-line: #304968;
+  --menu-ink: #ebf4ff;
+  --menu-muted: #a7bede;
+  --menu-hover: #1b344f;
+  --menu-selected: #154474;
+  --menu-accent: #9ad3ff;
+  color-scheme: dark;
+  box-shadow: 0 18px 50px #02091680;
+}
+.scada-options[data-side='top'] {
+  transform-origin: bottom;
+}
+@keyframes scada-reveal {
+  from {
+    opacity: 0;
+    scale: 0.985;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+.scada-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 11px;
+  border: 1px solid var(--menu-line);
+  border-radius: 10px;
+  background: var(--menu-hover);
+  color: var(--menu-muted);
+  margin: 2px 2px 6px;
+  min-height: 42px;
+}
+.scada-search:focus-within {
+  border-color: #579df3;
+}
+.scada-search input[type='search'] {
+  background: transparent;
+  color: var(--menu-ink);
+  border: 0;
+  outline: none;
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  font: inherit;
+  height: 40px;
+}
+.scada-search input::placeholder {
+  color: var(--menu-muted);
+}
+.scada-search span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.scada-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--menu-line) transparent;
+}
+.scada-group,
+.scada-list p {
+  padding: 10px 12px 6px;
+  color: var(--menu-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.scada-list [role='option'] {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 11px;
+  min-height: 40px;
+  margin: 1px 0;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  transition: background-color 0.12s;
+}
+.scada-list svg {
+  flex: none;
+}
+.scada-list [role='option']:hover,
+.scada-list [data-active='true'] {
+  background: var(--menu-hover);
+}
+.scada-list [role='option'][aria-selected='true'] {
+  color: var(--menu-accent);
+  background: var(--menu-selected);
+  font-weight: 700;
+}
+.scada-list [role='option'][data-active='true']:not([aria-selected='true']) {
+  box-shadow: inset 0 0 0 1px var(--menu-line);
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .scada-list [role='option'] {
+    min-height: 46px;
+  }
+  .scada-search input[type='search'] {
+    font-size: 16px;
+  }
+}
+.scada-profile-menu {
+  transform-origin: top right;
+  animation: scada-reveal 0.15s ease-out;
+  box-shadow:
+    0 14px 40px #112d5426,
+    0 3px 10px #26466c12;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scada-options,
+  .scada-profile-menu,
+  select.scada-select,
+  .scada-list [role='option'] {
+    animation: none;
+    transition: none;
+  }
+}
+
+.scada-grid-filter {
+  min-height: 44px;
+  border: 1px solid #dce5f0;
+  background-color: white;
+  color: #334155;
+  padding: 6px 8px 6px 34px;
+  font-size: 12px;
+  font-weight: 600;
+  field-sizing: content;
+  max-width: min(290px, 80vw);
+}
+.dark .scada-grid-filter {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+.scada-grid-filter[data-filtered='true'] {
+  border-color: #60a5fa;
+  color: #1268cc;
+  background-color: #eff6ff;
+}
+.dark .scada-grid-filter[data-filtered='true'] {
+  color: #93c5fd;
+  background-color: #162c51;
+}

@@ -1,0 +1,496 @@
+{
+  "source": "Isolated loopback MQTT fixture and gateway, in-memory storage. Browser emulation.",
+  "browsers": {
+    "chromium": {
+      "version": "159.0.8154.59",
+      "checks": [
+        {
+          "name": "MQTT → gateway → WebSocket → rendered pump, count and isolated pressure",
+          "passed": true
+        },
+        {
+          "name": "VT impeller, wet-well level and signed flow through pump elbow",
+          "passed": true
+        },
+        {
+          "name": "PT face and close-up follow the observation, with stable digits on repeat samples",
+          "passed": true
+        },
+        {
+          "name": "flanged flow meter and side card open the live instrument",
+          "passed": true
+        },
+        {
+          "name": "responsive page widths and screenshot evidence",
+          "passed": true
+        },
+        {
+          "name": "phone instrument detail, rotation, trends, history and export",
+          "passed": true
+        },
+        {
+          "name": "zoom, reset, fullscreen/expanded view, deep links and 12-OHT regression",
+          "passed": true
+        },
+        {
+          "name": "isolated stale tag, conflicting pump signals, disconnect and fresh snapshot",
+          "passed": true
+        },
+        {
+          "name": "PT-02 and water level age independently of P-03",
+          "passed": true
+        },
+        {
+          "name": "normal-motion operator recording",
+          "passed": true
+        },
+        {
+          "name": "Android Chrome emulation",
+          "passed": true
+        }
+      ],
+      "viewports": [
+        [
+          320,
+          568
+        ],
+        [
+          360,
+          800
+        ],
+        [
+          375,
+          812
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          430,
+          932
+        ],
+        [
+          768,
+          1024
+        ],
+        [
+          1024,
+          768
+        ],
+        [
+          1280,
+          720
+        ],
+        [
+          1440,
+          900
+        ],
+        [
+          1672,
+          941
+        ],
+        [
+          1920,
+          1080
+        ],
+        [
+          2560,
+          1440
+        ],
+        [
+          800,
+          360
+        ]
+      ],
+      "referenceFrame": {
+        "width": 1640,
+        "top": 221.125,
+        "bottom": 923.265625
+      },
+      "referenceOffsetsPx": {
+        "intake-ref-motor.webp:1": [
+          1,
+          0
+        ],
+        "intake-ref-motor.webp:2": [
+          1,
+          0
+        ],
+        "intake-ref-motor.webp:3": [
+          2,
+          0
+        ],
+        "intake-ref-motor.webp:4": [
+          2,
+          0
+        ],
+        "intake-flow-meter-housing.webp:1": [
+          -2,
+          6
+        ],
+        "intake-meter-spools.webp:1": [
+          0,
+          0
+        ],
+        "intake-ref-stairs.webp:1": [
+          3,
+          2
+        ],
+        "intake-discharge-tee.webp:1": [
+          0,
+          0
+        ],
+        "intake-discharge-tee-p03.webp:1": [
+          0,
+          0
+        ],
+        "intake-discharge-tee-p04.webp:1": [
+          0,
+          0
+        ],
+        "intake-gallery-return-elbow.webp:1": [
+          0,
+          0
+        ],
+        "p01_run:placard": [
+          0,
+          -1
+        ],
+        "p02_run:placard": [
+          0,
+          -1
+        ],
+        "p03_run:placard": [
+          0,
+          -1
+        ],
+        "p04_run:placard": [
+          0,
+          -1
+        ]
+      }
+    },
+    "firefox": {
+      "version": "153.0",
+      "checks": [
+        {
+          "name": "MQTT → gateway → WebSocket → rendered pump, count and isolated pressure",
+          "passed": true
+        },
+        {
+          "name": "VT impeller, wet-well level and signed flow through pump elbow",
+          "passed": true
+        },
+        {
+          "name": "PT face and close-up follow the observation, with stable digits on repeat samples",
+          "passed": true
+        },
+        {
+          "name": "flanged flow meter and side card open the live instrument",
+          "passed": true
+        },
+        {
+          "name": "responsive page widths and screenshot evidence",
+          "passed": true
+        },
+        {
+          "name": "phone instrument detail, rotation, trends, history and export",
+          "passed": true
+        },
+        {
+          "name": "zoom, reset, fullscreen/expanded view, deep links and 12-OHT regression",
+          "passed": true
+        },
+        {
+          "name": "isolated stale tag, conflicting pump signals, disconnect and fresh snapshot",
+          "passed": true
+        }
+      ],
+      "viewports": [
+        [
+          320,
+          568
+        ],
+        [
+          360,
+          800
+        ],
+        [
+          375,
+          812
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          430,
+          932
+        ],
+        [
+          768,
+          1024
+        ],
+        [
+          1024,
+          768
+        ],
+        [
+          1280,
+          720
+        ],
+        [
+          1440,
+          900
+        ],
+        [
+          1672,
+          941
+        ],
+        [
+          1920,
+          1080
+        ],
+        [
+          2560,
+          1440
+        ],
+        [
+          800,
+          360
+        ]
+      ],
+      "referenceFrame": {
+        "width": 1640,
+        "top": 221.1666717529297,
+        "bottom": 923.3167114257812
+      },
+      "referenceOffsetsPx": {
+        "intake-ref-motor.webp:1": [
+          1,
+          0
+        ],
+        "intake-ref-motor.webp:2": [
+          1,
+          0
+        ],
+        "intake-ref-motor.webp:3": [
+          2,
+          0
+        ],
+        "intake-ref-motor.webp:4": [
+          2,
+          0
+        ],
+        "intake-flow-meter-housing.webp:1": [
+          -2,
+          6
+        ],
+        "intake-meter-spools.webp:1": [
+          0,
+          0
+        ],
+        "intake-ref-stairs.webp:1": [
+          3,
+          2
+        ],
+        "intake-discharge-tee.webp:1": [
+          0,
+          0
+        ],
+        "intake-discharge-tee-p03.webp:1": [
+          0,
+          0
+        ],
+        "intake-discharge-tee-p04.webp:1": [
+          0,
+          0
+        ],
+        "intake-gallery-return-elbow.webp:1": [
+          0,
+          0
+        ],
+        "p01_run:placard": [
+          0,
+          -1
+        ],
+        "p02_run:placard": [
+          0,
+          -1
+        ],
+        "p03_run:placard": [
+          0,
+          -1
+        ],
+        "p04_run:placard": [
+          0,
+          -1
+        ]
+      }
+    },
+    "webkit": {
+      "version": "26.5",
+      "checks": [
+        {
+          "name": "MQTT → gateway → WebSocket → rendered pump, count and isolated pressure",
+          "passed": true
+        },
+        {
+          "name": "VT impeller, wet-well level and signed flow through pump elbow",
+          "passed": true
+        },
+        {
+          "name": "PT face and close-up follow the observation, with stable digits on repeat samples",
+          "passed": true
+        },
+        {
+          "name": "flanged flow meter and side card open the live instrument",
+          "passed": true
+        },
+        {
+          "name": "responsive page widths and screenshot evidence",
+          "passed": true
+        },
+        {
+          "name": "phone instrument detail, rotation, trends, history and export",
+          "passed": true
+        },
+        {
+          "name": "zoom, reset, fullscreen/expanded view, deep links and 12-OHT regression",
+          "passed": true
+        },
+        {
+          "name": "isolated stale tag, conflicting pump signals, disconnect and fresh snapshot",
+          "passed": true
+        },
+        {
+          "name": "iPhone Safari emulation",
+          "passed": true
+        }
+      ],
+      "viewports": [
+        [
+          320,
+          568
+        ],
+        [
+          360,
+          800
+        ],
+        [
+          375,
+          812
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          430,
+          932
+        ],
+        [
+          768,
+          1024
+        ],
+        [
+          1024,
+          768
+        ],
+        [
+          1280,
+          720
+        ],
+        [
+          1440,
+          900
+        ],
+        [
+          1672,
+          941
+        ],
+        [
+          1920,
+          1080
+        ],
+        [
+          2560,
+          1440
+        ],
+        [
+          800,
+          360
+        ]
+      ],
+      "referenceFrame": {
+        "width": 1634,
+        "top": 221.125,
+        "bottom": 920.6875
+      },
+      "referenceOffsetsPx": {
+        "intake-ref-motor.webp:1": [
+          0,
+          -1
+        ],
+        "intake-ref-motor.webp:2": [
+          -2,
+          -1
+        ],
+        "intake-ref-motor.webp:3": [
+          -2,
+          -1
+        ],
+        "intake-ref-motor.webp:4": [
+          -2,
+          -1
+        ],
+        "intake-flow-meter-housing.webp:1": [
+          -7,
+          5
+        ],
+        "intake-meter-spools.webp:1": [
+          -5,
+          -1
+        ],
+        "intake-ref-stairs.webp:1": [
+          2,
+          0
+        ],
+        "intake-discharge-tee.webp:1": [
+          -2,
+          -1
+        ],
+        "intake-discharge-tee-p03.webp:1": [
+          -3,
+          -1
+        ],
+        "intake-discharge-tee-p04.webp:1": [
+          -4,
+          -1
+        ],
+        "intake-gallery-return-elbow.webp:1": [
+          -1,
+          -1
+        ],
+        "p01_run:placard": [
+          -1,
+          -2
+        ],
+        "p02_run:placard": [
+          -2,
+          -2
+        ],
+        "p03_run:placard": [
+          -4,
+          -2
+        ],
+        "p04_run:placard": [
+          -4,
+          -2
+        ]
+      }
+    }
+  },
+  "failures": []
+}

@@ -10,7 +10,7 @@
     "dev": "tsx watch src/index.ts",
     "simulator": "tsx src/simulator/index.ts",
     "test": "vitest run",
-    "lint": "echo 'api lint passed'"
+    "lint": "tsc --noEmit --allowUnreachableCode false --allowUnusedLabels false --noFallthroughCasesInSwitch --noImplicitOverride"
   },
   "dependencies": {
     "@dbl-scada/contracts": "workspace:*",

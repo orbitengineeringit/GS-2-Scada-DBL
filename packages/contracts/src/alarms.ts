@@ -12,13 +12,25 @@ export const AlarmStateSchema = z.enum([
 ]);
 export type AlarmState = z.infer<typeof AlarmStateSchema>;
 
-export const AlarmComparatorSchema = z.enum(['GT', 'LT', 'GTE', 'LTE', 'EQ', 'STALE_TIMEOUT']);
+export const AlarmComparatorSchema = z.enum([
+  'GT',
+  'LT',
+  'GTE',
+  'LTE',
+  'EQ',
+  'STALE_TIMEOUT',
+]);
 export type AlarmComparator = z.infer<typeof AlarmComparatorSchema>;
 
 export const AlarmRuleSchema = z.object({
   id: z.string(),
   ohtId: OhtIdSchema.nullable().optional(), // null means fleet-wide rule
-  metric: z.enum(['level_pct', 'chlorine_mg_l', 'flow_m3h', 'heartbeat_timeout']),
+  metric: z.enum([
+    'level_pct',
+    'chlorine_mg_l',
+    'flow_m3h',
+    'heartbeat_timeout',
+  ]),
   comparator: AlarmComparatorSchema,
   threshold: z.number().nullable(),
   hysteresis: z.number().default(0),
@@ -79,11 +91,31 @@ export type AlarmFilter = z.infer<typeof AlarmFilterSchema>;
 export const AcknowledgeAlarmRequestSchema = z.object({
   note: z.string().max(500).optional(),
 });
-export type AcknowledgeAlarmRequest = z.infer<typeof AcknowledgeAlarmRequestSchema>;
+export type AcknowledgeAlarmRequest = z.infer<
+  typeof AcknowledgeAlarmRequestSchema
+>;
 
 export const BulkAcknowledgeRequestSchema = z.object({
   ohtId: OhtIdSchema.optional(),
   severity: AlarmPrioritySchema.optional(),
   note: z.string().max(500).optional(),
 });
-export type BulkAcknowledgeRequest = z.infer<typeof BulkAcknowledgeRequestSchema>;
+export type BulkAcknowledgeRequest = z.infer<
+  typeof BulkAcknowledgeRequestSchema
+>;
+
+export const TripEventSchema = z.object({
+  id: z.string().uuid(),
+  signal: z.string().endsWith('_trip'),
+  raisedAt: z.string().datetime(),
+  clearedAt: z.string().datetime().nullable(),
+  acknowledgedAt: z.string().datetime().nullable(),
+  acknowledgedBy: z.string().nullable(),
+});
+export type TripEvent = z.infer<typeof TripEventSchema>;
+export const TripFeedSchema = z.object({
+  configured: z.boolean(),
+  isDemo: z.boolean(),
+  events: z.array(TripEventSchema).max(200),
+  summary: AlarmSummarySchema,
+});

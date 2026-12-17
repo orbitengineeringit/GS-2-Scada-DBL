@@ -1,9 +1,12 @@
+import { ScadaSelect } from '../components/ScadaSelect.js';
+import { usePlantScope } from '../features/process/usePlantScope.js';
+import { PlantSources } from '../features/process/TrendSources.js';
 import React, { useState, useEffect, useRef, useId, useMemo, useCallback } from 'react';
 import { type HistoryRecord, type ExportFormat, type OhtId } from '@dbl-scada/contracts';
 import { useAuth } from '../context/AuthContext.js';
 import { apiFetch } from '../lib/apiFetch.js';
 import { Sparkline } from '../components/scada/Sparkline.js';
-import { TankBadgeIcon } from '../components/scada/TankBadgeIcon.js';
+import {ReportHeader,ReportControls,type PresetType,type ResolutionType} from '../features/process/ReportControls.js';
 import { OhtAssetSelector } from '../components/scada/OhtAssetSelector.js';
 import {
   getOhtSecondaryLabel,
@@ -27,20 +30,17 @@ import {
   ShieldCheck,
   X,
   AlertCircle,
-  Filter,
   ArrowUpDown,
 } from 'lucide-react';
 
-type PresetType = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
-type ResolutionType = 'raw' | '1m' | '5m' | '15m' | '1h';
 type HistoryQualityFilter = 'ALL' | 'GOOD' | 'UNCERTAIN' | 'BAD' | 'MISSING';
 type HistorySortField = 'time' | 'ohtId' | 'level_pct' | 'chlorine_mg_l' | 'flow_m3h' | 'totalizer_m3';
 type SortDirection = 'asc' | 'desc';
 
 function toIstBoundaryIso(dateStr: string, endOfDay: boolean): string | undefined {
   if (!dateStr) return undefined;
-  const suffix = endOfDay ? 'T23:59:59.999+05:30' : 'T00:00:00.000+05:30';
-  const parsed = new Date(`${dateStr}${suffix}`);
+  const parsed = new Date(dateStr + 'T00:00:00+05:30');
+  if (endOfDay) parsed.setUTCDate(parsed.getUTCDate() + 1);
   return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
 }
 
@@ -87,13 +87,16 @@ function getQualityChip(quality?: string) {
   };
 }
 
-export const HistoryPage: React.FC = () => {
+export const HistoryPage = () => <PlantSources panel="history"><OhtHistory /></PlantSources>;
+
+export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
   const { isAuthenticated, csrfToken, user } = useAuth();
   const ohtMetadataMap = useOhtMetadataMap();
   const defaultIstDate = useMemo(() => getTodayIstDate(), []);
 
   const [preset, setPreset] = useState<PresetType>('today');
-  const [selectedOht, setSelectedOht] = useState<string>('ALL');
+  const {oht,selectOht:setSelectedOht}=usePlantScope();
+  const selectedOht = oht ?? 'ALL';
   const [interval, setInterval] = useState<ResolutionType>('5m');
   const [qualityFilter, setQualityFilter] = useState<HistoryQualityFilter>('ALL');
   const [sortField, setSortField] = useState<HistorySortField>('time');
@@ -185,6 +188,7 @@ export const HistoryPage: React.FC = () => {
       q.append('preset', preset);
       q.append('resolution', interval);
       q.append('limit', '250');
+      if (qualityFilter !== 'ALL') q.set('quality', qualityFilter.toLowerCase());
 
       if (selectedOht !== 'ALL') {
         q.append('ohtIds', selectedOht);
@@ -206,7 +210,7 @@ export const HistoryPage: React.FC = () => {
       }
       return q;
     },
-    [preset, interval, selectedOht, customFrom, customTo, timeOfDayStart, timeOfDayEnd]
+    [preset, interval, selectedOht, customFrom, customTo, timeOfDayStart, timeOfDayEnd, qualityFilter]
   );
 
   const handleFetchData = useCallback(
@@ -224,6 +228,9 @@ export const HistoryPage: React.FC = () => {
         setLoadingMore(true);
       } else {
         setLoading(true);
+        setRecords([]);
+        setNextCursor(null);
+        setTotalEstimated(0);
       }
       setFetchError(null);
 
@@ -282,7 +289,7 @@ export const HistoryPage: React.FC = () => {
 
   useEffect(() => {
     handleFetchDataRef.current();
-  }, [preset, selectedOht, interval, customFrom, customTo, isAuthenticated]);
+  }, [preset, selectedOht, interval, customFrom, customTo, timeOfDayStart, timeOfDayEnd, qualityFilter, isAuthenticated]);
 
   const handleOpenCustomModal = () => {
     setDraftFrom(customFrom);
@@ -302,6 +309,11 @@ export const HistoryPage: React.FC = () => {
       return;
     }
     setCustomRangeError(null);
+    if (Date.parse(draftTo) - Date.parse(draftFrom) >= 3660 * 86400000) {
+      setCustomRangeError('Maximum range is 3660 days.');
+      return;
+    }
+    if (Date.parse(draftTo) - Date.parse(draftFrom) >= 366 * 86400000) setInterval('1d');
     setCustomFrom(draftFrom);
     setCustomTo(draftTo);
     setPreset('custom');
@@ -310,7 +322,7 @@ export const HistoryPage: React.FC = () => {
 
   const handleResetFilters = () => {
     setPreset('today');
-    setSelectedOht('ALL');
+    if(!embedded)setSelectedOht('ALL');
     setInterval('5m');
     setQualityFilter('ALL');
     setSortField('time');
@@ -365,6 +377,7 @@ export const HistoryPage: React.FC = () => {
         query: {
           preset,
           resolution: interval,
+          quality: qualityFilter === 'ALL' ? undefined : qualityFilter.toLowerCase(),
           ohtIds: selectedOht !== 'ALL' ? [selectedOht] : undefined,
           timeOfDayStart: /^([01]\d|2[0-3]):[0-5]\d$/.test(timeOfDayStart) ? timeOfDayStart : undefined,
           timeOfDayEnd: /^([01]\d|2[0-3]):[0-5]\d$/.test(timeOfDayEnd) ? timeOfDayEnd : undefined,
@@ -556,142 +569,12 @@ export const HistoryPage: React.FC = () => {
 
   return (
     <div className="space-y-5 font-sans min-w-0">
-      {/* Title Header with Tank Badge */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100/80 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/50 flex items-center justify-center shadow-xs shrink-0">
-            <TankBadgeIcon className="w-7 h-7" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight flex flex-wrap items-center gap-2">
-              <span>Historical Records &amp; Audit Logs</span>
-              {selectedOht !== 'ALL' && (
-                <span className="text-blue-600 dark:text-blue-400 font-bold">
-                  : {ohtMetadataMap[selectedOht as OhtId] ? getOhtSelectorLabel(ohtMetadataMap[selectedOht as OhtId]) : selectedOht}
-                </span>
-              )}
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Chronological rollups for Neemuch District water supply network (IST)
-            </p>
-          </div>
-        </div>
-
-        {/* Export Excel Button */}
-        <button
-          type="button"
-          onClick={() => {
-            setExportError(null);
-            setExportModalOpen(true);
-          }}
-          className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm shadow-blue-500/20 transition-all cursor-pointer shrink-0"
-        >
-          <Download className="w-4 h-4" />
-          <span>Full Historical Query &amp; Export</span>
-        </button>
-      </div>
-
+      <ReportHeader label={selectedOht==='ALL'?undefined:ohtMetadataMap[selectedOht as OhtId]?getOhtSelectorLabel(ohtMetadataMap[selectedOht as OhtId]):selectedOht} onExport={()=>{setExportError(null);setExportModalOpen(true)}} />
       {/* Main Filter Panel */}
       <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3.5">
-        {/* Presets & Time Controls */}
-        <div className="flex flex-col xl:flex-row xl:items-center gap-3">
-          {/* Date Presets */}
-          <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
-            {(['today', 'yesterday', '7d', '30d', 'custom'] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => {
-                  if (p === 'custom') {
-                    handleOpenCustomModal();
-                  } else {
-                    setPreset(p);
-                  }
-                }}
-                aria-pressed={preset === p}
-                className={`min-h-[44px] px-3.5 py-2 rounded-lg capitalize transition-all cursor-pointer ${
-                  preset === p
-                    ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700'
-                }`}
-              >
-                {p === '7d' ? '7 Days' : p === '30d' ? '1 Month' : p}
-              </button>
-            ))}
-          </div>
-
-          {preset === 'custom' && (
-            <button
-              type="button"
-              onClick={handleOpenCustomModal}
-              className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 text-xs font-semibold text-blue-700 dark:text-blue-300 cursor-pointer"
-            >
-              <Calendar className="w-4 h-4 shrink-0" />
-              <span>
-                {customFrom} to {customTo} (IST)
-              </span>
-            </button>
-          )}
-
-          {/* Time-of-Day Sub-Filters */}
-          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 xl:border-l xl:border-slate-200 xl:dark:border-slate-700 xl:pl-3">
-            <span className="font-semibold">Hours (IST):</span>
-            <input
-              type="time"
-              aria-label="Time of day start (IST)"
-              value={timeOfDayStart}
-              onChange={(e) => setTimeOfDayStart(e.target.value)}
-              className="min-h-[44px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-            />
-            <span aria-hidden="true">–</span>
-            <input
-              type="time"
-              aria-label="Time of day end (IST)"
-              value={timeOfDayEnd}
-              onChange={(e) => setTimeOfDayEnd(e.target.value)}
-              className="min-h-[44px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-            />
-            <button
-              type="button"
-              onClick={() => handleFetchData()}
-              disabled={loading}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
-            >
-              <Filter className="w-3.5 h-3.5" />
-              <span>Apply</span>
-            </button>
-          </div>
-
-          {/* Interval & Reset */}
-          <div className="flex flex-wrap items-center gap-2 xl:ml-auto text-xs font-semibold text-slate-600 dark:text-slate-300">
-            <label htmlFor="history-interval" className="font-semibold">
-              Interval:
-            </label>
-            <select
-              id="history-interval"
-              value={interval}
-              onChange={(e) => setInterval(e.target.value as ResolutionType)}
-              className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 cursor-pointer"
-            >
-              <option value="raw">Raw Readings</option>
-              <option value="5m">5-Minute Rollup (Default)</option>
-              <option value="1m">1-Minute Legacy</option>
-              <option value="15m">15-Minute Averages</option>
-              <option value="1h">1-Hour Rollups</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold cursor-pointer"
-            >
-              Reset
-            </button>
-          </div>
-        </div>
-
+        <ReportControls {...{preset,setPreset,customFrom,customTo,handleOpenCustomModal,timeOfDayStart,setTimeOfDayStart,timeOfDayEnd,setTimeOfDayEnd,interval,setInterval,handleFetchData,handleResetFilters,loading}} />
         {/* Asset Selection Pills (ID + Name + Status Dot + Quick Search) */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+        {!embedded&&<div className="pt-3 border-t border-slate-100 dark:border-slate-800">
           <OhtAssetSelector
             mode="single"
             selectedId={selectedOht}
@@ -701,7 +584,7 @@ export const HistoryPage: React.FC = () => {
             }}
             title="Filter by Overhead Tank:"
           />
-        </div>
+        </div>}
 
         {/* Active Query Window Info */}
         {queryBoundsIst && (
@@ -818,9 +701,9 @@ export const HistoryPage: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="history-quality-filter" className="sr-only">
-              Filter loaded records by quality
+              Filter report and export by quality
             </label>
-            <select
+            <ScadaSelect
               id="history-quality-filter"
               value={qualityFilter}
               onChange={(e) => {
@@ -834,12 +717,12 @@ export const HistoryPage: React.FC = () => {
               <option value="UNCERTAIN">Quality: UNCERTAIN</option>
               <option value="BAD">Quality: BAD</option>
               <option value="MISSING">Quality: MISSING</option>
-            </select>
+            </ScadaSelect>
 
             <label htmlFor="history-sort-mobile" className="sr-only">
               Sort historical records
             </label>
-            <select
+            <ScadaSelect
               id="history-sort-mobile"
               value={`${sortField}:${sortDir}`}
               onChange={(e) => {
@@ -861,7 +744,7 @@ export const HistoryPage: React.FC = () => {
                   <option value="totalizer_m3:desc">Sort: Totalizer (High-Low)</option>
                 </>
               )}
-            </select>
+            </ScadaSelect>
 
             <button
               type="button"
@@ -907,7 +790,7 @@ export const HistoryPage: React.FC = () => {
               No historical records found for this query
             </p>
             <p className="text-xs text-slate-400 mt-1">
-              Try expanding the IST date preset, adjusting hours, or selecting All Assets.
+              {embedded ? 'Try a wider date range or adjust the hours.' : 'Try expanding the IST date preset, adjusting hours, or selecting All Assets.'}
             </p>
           </div>
         ) : (
@@ -1266,7 +1149,7 @@ export const HistoryPage: React.FC = () => {
           {/* Rows Per Page Selector */}
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
             <label htmlFor="history-page-size">Rows per page</label>
-            <select
+            <ScadaSelect
               id="history-page-size"
               value={pageSize}
               onChange={(e) => {
@@ -1279,7 +1162,7 @@ export const HistoryPage: React.FC = () => {
               <option value={25}>25</option>
               <option value={50}>50</option>
               <option value={100}>100</option>
-            </select>
+            </ScadaSelect>
           </div>
         </div>
       </div>
@@ -1310,7 +1193,7 @@ export const HistoryPage: React.FC = () => {
                     Custom Date Range (IST)
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Bounds apply in Asia/Kolkata (00:00:00 – 23:59:59 IST)
+                    Bounds apply in Asia/Kolkata (00:00 IST to next midnight, exclusive)
                   </p>
                 </div>
               </div>

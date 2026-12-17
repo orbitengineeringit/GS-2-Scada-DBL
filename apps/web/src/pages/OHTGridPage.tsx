@@ -1,3 +1,4 @@
+import { ScadaSelect } from '../components/ScadaSelect.js';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveTelemetryStore, useFleetSummary } from '../features/live/useLiveTelemetry.js';
@@ -22,7 +23,6 @@ import {
   Search,
   Filter,
   Layers,
-  ChevronDown,
   Droplets,
   ArrowUpRight,
   Wifi,
@@ -181,13 +181,6 @@ export const OHTGridPage: React.FC = () => {
   const [zoneFilter, setZoneFilter] = useState<string>('All Zones');
   const [sortBy, setSortBy] = useState<GridSortOption>('default');
 
-  const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
-  const [levelDropdownOpen, setLevelDropdownOpen] = useState(false);
-  const [zoneDropdownOpen, setZoneDropdownOpen] = useState(false);
-  const statusDropdownRef = useRef<HTMLDivElement>(null);
-  const levelDropdownRef = useRef<HTMLDivElement>(null);
-  const zoneDropdownRef = useRef<HTMLDivElement>(null);
-
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const filterDrawerButtonRef = useRef<HTMLButtonElement>(null);
   const closeFilterDrawerRef = useRef<HTMLButtonElement>(null);
@@ -203,32 +196,16 @@ export const OHTGridPage: React.FC = () => {
   }, [zoneFilter, dynamicZones]);
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (statusDropdownRef.current && !statusDropdownRef.current.contains(event.target as Node)) {
-        setStatusDropdownOpen(false);
-      }
-      if (levelDropdownRef.current && !levelDropdownRef.current.contains(event.target as Node)) {
-        setLevelDropdownOpen(false);
-      }
-      if (zoneDropdownRef.current && !zoneDropdownRef.current.contains(event.target as Node)) {
-        setZoneDropdownOpen(false);
-      }
-    };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setStatusDropdownOpen(false);
-        setLevelDropdownOpen(false);
-        setZoneDropdownOpen(false);
         if (filterDrawerOpen) {
           setFilterDrawerOpen(false);
           filterDrawerButtonRef.current?.focus();
         }
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [filterDrawerOpen]);
@@ -582,141 +559,24 @@ export const OHTGridPage: React.FC = () => {
 
           {/* Desktop Inline Filter & Sort Controls (>= 1024px) */}
           <div className="hidden lg:flex flex-wrap items-center gap-2">
-            {/* Status Dropdown */}
-            <div className="relative" ref={statusDropdownRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setStatusDropdownOpen(!statusDropdownOpen);
-                  setLevelDropdownOpen(false);
-                  setZoneDropdownOpen(false);
-                }}
-                aria-expanded={statusDropdownOpen}
-                className={`min-h-[44px] flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
-                  statusFilter !== 'All'
-                    ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                    : 'border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Filter className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                <span>Status: {statusFilter}</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-60" />
-              </button>
-
-              {statusDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-100 dark:border-slate-700 py-1.5 z-30">
-                  {GRID_STATUS_OPTIONS.map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => {
-                        setStatusFilter(opt);
-                        setStatusDropdownOpen(false);
-                      }}
-                      className={`w-full min-h-[40px] text-left px-3 py-1.5 text-xs font-medium transition-colors flex items-center justify-between cursor-pointer ${
-                        statusFilter === opt
-                          ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 font-bold'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50'
-                      }`}
-                    >
-                      <span>{opt}</span>
-                      {statusFilter === opt && <Check className="w-3.5 h-3.5 text-blue-600" />}
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div className="relative flex items-center">
+              <Filter aria-hidden size={15} className="absolute left-3 pointer-events-none text-slate-400"/>
+              <ScadaSelect className="scada-grid-filter" aria-label="Status" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as GridStatusFilter)} data-filtered={statusFilter!=='All'}>
+                {GRID_STATUS_OPTIONS.map(value=><option key={value} value={value}>Status · {value}</option>)}
+              </ScadaSelect>
             </div>
-
-            {/* Level Band Dropdown */}
-            <div className="relative" ref={levelDropdownRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setLevelDropdownOpen(!levelDropdownOpen);
-                  setStatusDropdownOpen(false);
-                  setZoneDropdownOpen(false);
-                }}
-                aria-expanded={levelDropdownOpen}
-                className={`min-h-[44px] flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
-                  levelBandFilter !== 'All'
-                    ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                    : 'border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Gauge className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                <span>Level: {levelBandFilter}</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-60" />
-              </button>
-
-              {levelDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-100 dark:border-slate-700 py-1.5 z-30">
-                  {GRID_LEVEL_BAND_OPTIONS.map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => {
-                        setLevelBandFilter(opt);
-                        setLevelDropdownOpen(false);
-                      }}
-                      className={`w-full min-h-[40px] text-left px-3 py-1.5 text-xs font-medium transition-colors flex items-center justify-between cursor-pointer ${
-                        levelBandFilter === opt
-                          ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 font-bold'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50'
-                      }`}
-                    >
-                      <span>{opt}</span>
-                      {levelBandFilter === opt && <Check className="w-3.5 h-3.5 text-blue-600" />}
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div className="relative flex items-center">
+              <Gauge aria-hidden size={15} className="absolute left-3 pointer-events-none text-slate-400"/>
+              <ScadaSelect className="scada-grid-filter" aria-label="Level" value={levelBandFilter} onChange={e=>setLevelBandFilter(e.target.value as GridLevelBandFilter)} data-filtered={levelBandFilter!=='All'}>
+                {GRID_LEVEL_BAND_OPTIONS.map(value=><option key={value} value={value}>Level · {value}</option>)}
+              </ScadaSelect>
             </div>
-
-            {/* Dynamic Zone Dropdown */}
-            <div className="relative" ref={zoneDropdownRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setZoneDropdownOpen(!zoneDropdownOpen);
-                  setStatusDropdownOpen(false);
-                  setLevelDropdownOpen(false);
-                }}
-                aria-expanded={zoneDropdownOpen}
-                className={`min-h-[44px] flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
-                  zoneFilter !== 'All Zones'
-                    ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                    : 'border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                <span className="max-w-[140px] truncate">{zoneFilter}</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-60" />
-              </button>
-
-              {zoneDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-56 max-h-72 overflow-y-auto bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-100 dark:border-slate-700 py-1.5 z-30">
-                  {zoneOptions.map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => {
-                        setZoneFilter(opt);
-                        setZoneDropdownOpen(false);
-                      }}
-                      className={`w-full min-h-[40px] text-left px-3 py-1.5 text-xs font-medium transition-colors flex items-center justify-between gap-2 cursor-pointer ${
-                        zoneFilter === opt
-                          ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 font-bold'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50'
-                      }`}
-                    >
-                      <span className="truncate">{opt}</span>
-                      {zoneFilter === opt && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div className="relative flex items-center">
+              <Layers aria-hidden size={15} className="absolute left-3 pointer-events-none text-slate-400"/>
+              <ScadaSelect className="scada-grid-filter" aria-label="Zone" value={zoneFilter} onChange={e=>setZoneFilter(e.target.value)} data-filtered={zoneFilter!=='All Zones'}>
+                {zoneOptions.map(value=><option key={value} value={value}>{value}</option>)}
+              </ScadaSelect>
             </div>
-
             {/* Sort Selector */}
             <div className="relative flex items-center">
               <label htmlFor="oht-sort-select" className="sr-only">
@@ -726,7 +586,7 @@ export const OHTGridPage: React.FC = () => {
                 className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"
                 aria-hidden="true"
               />
-              <select
+              <ScadaSelect
                 id="oht-sort-select"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as GridSortOption)}
@@ -737,7 +597,7 @@ export const OHTGridPage: React.FC = () => {
                     Sort: {opt.label}
                   </option>
                 ))}
-              </select>
+              </ScadaSelect>
             </div>
           </div>
         </div>
@@ -904,7 +764,7 @@ export const OHTGridPage: React.FC = () => {
                 >
                   Zone
                 </label>
-                <select
+                <ScadaSelect
                   id="mobile-oht-zone-select"
                   value={zoneFilter}
                   onChange={(e) => setZoneFilter(e.target.value)}
@@ -915,7 +775,7 @@ export const OHTGridPage: React.FC = () => {
                       {opt}
                     </option>
                   ))}
-                </select>
+                </ScadaSelect>
               </div>
 
               {/* Sort Order */}

@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { IpsRecordSchema, type IpsRecord, WtpRecordSchema, type WtpRecord, IntakeRecordSchema, type IntakeRecord } from '@dbl-scada/contracts';
 import { Pool } from 'pg';
 import {
   CONFIGURED_OHTS,
@@ -19,11 +20,9 @@ import { DiskSpool, type SpoolReplayResult } from './diskSpool.js';
 const TIME_OF_DAY_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function resolvePostgresSslConfig(databaseUrl: string): false | { rejectUnauthorized: boolean; ca?: string } {
-  const lower = databaseUrl.toLowerCase();
+  const host = new URL(databaseUrl).hostname;
   if (
-    lower.includes('localhost') ||
-    lower.includes('127.0.0.1') ||
-    lower.includes('sslmode=disable')
+    host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
   ) {
     return false;
   }
@@ -161,6 +160,8 @@ function mapPgMinuteRow(r: any): MinuteRecord {
 }
 
 function getResolutionStepSeconds(resolution?: HistoryResolution): number | null {
+  if (resolution === '5m') return 300;
+  if (resolution === '1d') return 86400;
   if (resolution === '15m') return 15 * 60;
   if (resolution === '1h') return 60 * 60;
   return null;
@@ -212,7 +213,7 @@ function aggregateMinuteRecordsByStep(records: MinuteRecord[], stepSeconds: numb
   for (const r of records) {
     const ms = Date.parse(r.bucket_at);
     if (!Number.isFinite(ms)) continue;
-    const alignedIso = new Date(Math.floor(ms / stepMs) * stepMs).toISOString();
+    const alignedIso = new Date(Math.floor((ms + 19800000) / stepMs) * stepMs - 19800000).toISOString();
     const key = `${r.oht_id}|${alignedIso}`;
     const list = groups.get(key);
     if (list) {
@@ -408,6 +409,28 @@ class ScadaDatabase {
     return Array.from(this.ohts.values())
       .map((oht) => this.enrichOhtMetadata(oht))
       .sort((a, b) => a.displayOrder - b.displayOrder);
+  }
+
+  getIntakePool(): Pool {
+    if (!this.pool || this.isMaintenancePaused()) throw new Error('Intake history storage unavailable');
+    return this.pool;
+  }
+
+  private async insertProcessBatch(process: 'intake' | 'wtp' | 'ips01' | 'ips03' | 'ips06' | 'ips08' | 'ips04' | 'ips071' | 'ips12' | 'ips17' | 'ips18' | 'ips20', records: (IntakeRecord | WtpRecord | IpsRecord)[]) {
+    await this.getIntakePool().query(
+      `INSERT INTO ${process}_observations(sampled_at,signal,value,quality)
+       SELECT "sampledAt", signal, value, quality FROM jsonb_to_recordset($1::jsonb)
+       AS r("sampledAt" timestamptz, signal text, value jsonb, quality text)
+       ON CONFLICT DO NOTHING`, [JSON.stringify(records)]);
+  }
+
+  async saveProcessBatch(process: 'intake' | 'wtp' | 'ips01' | 'ips03' | 'ips06' | 'ips08' | 'ips04' | 'ips071' | 'ips12' | 'ips17' | 'ips18' | 'ips20', records: (IntakeRecord | WtpRecord | IpsRecord)[]) {
+    try {
+      await this.insertProcessBatch(process, records);
+    } catch {
+      this.isHealthy = false;
+      if (!this.spool?.append(process,records)) console.error(process + ' unable to preserve observation batch');
+    }
   }
 
   getOhtById(id: string): OhtMetadata | null {
@@ -879,7 +902,10 @@ class ScadaDatabase {
       let committed = 0;
       for (const entry of entries) {
         try {
-          if (entry.type === 'minute') {
+          if (entry.type === 'intake' || entry.type === 'wtp' || entry.type === 'ips01' || entry.type === 'ips03' || entry.type === 'ips06' || entry.type === 'ips08' || entry.type === 'ips04' || entry.type === 'ips071' || entry.type === 'ips12' || entry.type === 'ips17' || entry.type === 'ips18' || entry.type === 'ips20') {
+            const schema = entry.type === 'intake' ? IntakeRecordSchema : entry.type === 'wtp' ? WtpRecordSchema : IpsRecordSchema;
+            await this.insertProcessBatch(entry.type, schema.array().parse(entry.payload));
+          } else if (entry.type === 'minute') {
             await this.upsertMinuteRecordToPg(
               sanitizeMinuteRecordForOht(entry.payload as MinuteRecord)
             );
@@ -1150,6 +1176,7 @@ class ScadaDatabase {
     timeOfDayStart?: string; // HH:mm
     timeOfDayEnd?: string;   // HH:mm
     resolution?: HistoryResolution;
+    quality?: 'good' | 'uncertain' | 'bad' | 'missing';
     limit: number;
     cursor?: string;
   }): Promise<{ records: MinuteRecord[]; nextCursor: string | null; total: number }> {
@@ -1219,6 +1246,14 @@ class ScadaDatabase {
           }
         }
 
+        let qualityClause = '';
+        if (params.quality) {
+          const qualities = params.quality === 'uncertain' ? ['uncertain', 'partial'] : [params.quality];
+          values.push(qualities);
+          const predicate = 'quality_coverage = ANY($' + idx++ + '::text[])';
+          if (stepSeconds === null) conditions.push(predicate);
+          else qualityClause = ' WHERE ' + predicate;
+        }
         const whereSql = conditions.join(' AND ');
         let total = 0;
         let rows: any[] = [];
@@ -1231,7 +1266,7 @@ class ScadaDatabase {
           const groupedCte = `
             WITH base AS (
               SELECT oht_id,
-                     to_timestamp(floor(extract(epoch from bucket_at) / $${stepIdx}) * $${stepIdx}) AS agg_bucket_at,
+                     date_bin(make_interval(secs => $${stepIdx}::double precision), bucket_at, timestamptz '2000-01-01 00:00:00+05:30') AS agg_bucket_at,
                      bucket_at,
                      level_pct_avg, level_pct_min, level_pct_max,
                      chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
@@ -1240,7 +1275,7 @@ class ScadaDatabase {
               FROM telemetry_minute
               WHERE ${whereSql}
             ),
-            grouped AS (
+            rollup AS (
               SELECT oht_id,
                      agg_bucket_at AS bucket_at,
                      CASE WHEN SUM(CASE WHEN level_pct_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
@@ -1273,7 +1308,7 @@ class ScadaDatabase {
                      MAX(created_at) AS created_at
               FROM base
               GROUP BY oht_id, agg_bucket_at
-            )
+            ), grouped AS (SELECT * FROM rollup${qualityClause})
           `;
 
           const countRes = await this.pool.query(
@@ -1355,10 +1390,11 @@ class ScadaDatabase {
         return { records: mapped, nextCursor, total };
       } catch (err) {
         this.isHealthy = false;
-        console.warn('[Supabase/Postgres] queryHistory fallback to memory:', (err as Error).message);
+        throw err;
       }
     }
 
+    if (env.STORAGE_MODE === 'postgres') throw new Error('PostgreSQL history unavailable');
     const filtered = this.minuteRecords.filter((r) => {
       const t = new Date(r.bucket_at).getTime();
       if (t < fromTime || t >= toTime) return false;
@@ -1401,7 +1437,9 @@ class ScadaDatabase {
       return true;
     });
 
-    const resultRows = stepSeconds !== null ? aggregateMinuteRecordsByStep(filtered, stepSeconds) : filtered;
+    const aggregated = stepSeconds !== null ? aggregateMinuteRecordsByStep(filtered, stepSeconds) : filtered;
+    const resultRows = aggregated.filter(r => !params.quality || r.quality_coverage === params.quality ||
+      (params.quality === 'uncertain' && r.quality_coverage === 'partial'));
 
     // Sort descending by bucket_at, ascending by oht_id for deterministic composite cursor
     resultRows.sort((a, b) => {

@@ -5,6 +5,11 @@ import { freshnessWatchdog } from './telemetry/freshnessWatchdog.js';
 import { telemetrySimulator } from './simulator/telemetrySimulator.js';
 import { alarmEngine } from './alarms/alarmEngine.js';
 import { scadaDb } from './storage/db.js';
+import { intakeStore, createIntakeDemoPacket } from './telemetry/intakeStore.js';
+import { ipsStations, createIpsDemoPacket } from './telemetry/ipsStore.js';
+import { intakeHistory, wtpHistory, ipsHistory } from './history/intakeHistory.js';
+import { wtpStore, createWtpDemoPacket } from './telemetry/wtpStore.js';
+import { wsManager } from './live/wsServer.js';
 
 async function main(): Promise<void> {
   // Hydrate persisted alarms & active 5-minute telemetry buckets before accepting traffic
@@ -13,6 +18,30 @@ async function main(): Promise<void> {
   scadaDb.startSpoolReplayLoop();
 
   const server = await buildServer();
+  let demoTick = 0;
+  let nextDemoAt = 0;
+  const intakeTimer = setInterval(() => {
+    const now = Date.now();
+    for (const {store} of Object.values(ipsStations)) {
+      if (store.state.isDemo && now >= nextDemoAt) {
+        const id = store.state.stationId;
+        const records = store.ingest(createIpsDemoPacket(id, demoTick + 1, now), false, now);
+        wsManager.broadcastIps(store.state);
+        ipsHistory[id].append(records, true);
+      } else if (store.refresh(now)) wsManager.broadcastIps(store.state);
+    }
+    if (wtpStore.state.isDemo && now >= nextDemoAt) {
+      const records = wtpStore.ingest(createWtpDemoPacket(demoTick + 1, now), false, now);
+      wsManager.broadcastWtp();
+      wtpHistory.append(records, true);
+    } else if (wtpStore.refresh(now)) wsManager.broadcastWtp();
+    if (intakeStore.state.isDemo && now >= nextDemoAt) {
+      const records = intakeStore.ingest(createIntakeDemoPacket(++demoTick,now),false,now);
+      nextDemoAt = now + env.SIMULATOR_PUBLISH_INTERVAL_MS;
+      wsManager.broadcastIntake();
+      intakeHistory.append(records,true);
+    } else if (intakeStore.refresh(now)) wsManager.broadcastIntake();
+  },1000).unref();
   let isShuttingDown = false;
 
   const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
@@ -28,8 +57,12 @@ async function main(): Promise<void> {
 
     try {
       telemetrySimulator.stop();
+      clearInterval(intakeTimer);
       freshnessWatchdog.stop();
       await mqttGateway.stop();
+      await intakeHistory.drain();
+      await wtpHistory.drain();
+      await Promise.all(Object.values(ipsHistory).map(history => history.drain()));
       await server.close();
       await scadaDb.flushAndClose();
       clearTimeout(forceExitTimer);
@@ -55,7 +88,7 @@ async function main(): Promise<void> {
 
     // Start MQTT gateway subscriber
     mqttGateway.start();
-    console.log(`[MQTT] Gateway connected to broker: ${env.MQTT_BROKER_URL}`);
+    console.log(`[MQTT] Gateway starting for ${new URL(env.MQTT_BROKER_URL).hostname}`);
 
     // Start freshness watchdog (1-second evaluation)
     freshnessWatchdog.start();

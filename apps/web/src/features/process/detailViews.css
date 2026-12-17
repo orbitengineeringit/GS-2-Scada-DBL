@@ -1,0 +1,154 @@
+/* Adapt the same four actions to the room left by each plant's instruments. */
+#main-content nav.detail-views {
+  display: flex;
+  container: plant-tabs / inline-size;
+  min-width: 0;
+  flex: 1 1 0%;
+  gap: 4px;
+  align-items: stretch;
+  padding: 3px;
+  border: 1px solid #dae5f2;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 3px #123a6510;
+  overflow: visible;
+}
+#main-content nav.detail-views button {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 42px;
+  height: auto;
+  padding: 5px 3px;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  font:
+    600 13px/1.25 Inter,
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+  border-radius: 10px;
+  color: #334966;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+#main-content nav.detail-views button::before,
+#main-content nav.detail-views button::after {
+  content: none;
+}
+#main-content nav.detail-views svg {
+  display: block;
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+#main-content nav.detail-views button:hover {
+  background: #eef6ff;
+  color: #085ab9;
+}
+#main-content nav.detail-views button:focus-visible {
+  outline: 2px solid #da8400;
+  outline-offset: 1px;
+}
+.dark #main-content nav.detail-views {
+  background: #101e32;
+  border-color: #2a415e;
+}
+.dark #main-content nav.detail-views button {
+  color: #d2e1f6;
+}
+.dark #main-content nav.detail-views button:hover {
+  background: #233954;
+}
+#main-content nav.detail-views button[aria-pressed='true'] {
+  background: #096cda;
+  color: white;
+  box-shadow: 0 2px 5px #1264d12b;
+}
+.view-long {
+  display: none;
+}
+@container plant-tabs (min-width:835px) {
+  #main-content nav.detail-views button {
+    flex: auto;
+  }
+  .view-long {
+    display: inline;
+  }
+  .view-short {
+    display: none;
+  }
+}
+@container plant-tabs (max-width:460px) {
+  #main-content nav.detail-views button {
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+    min-height: 46px;
+  }
+}
+@media (max-width: 1050px) {
+  #main-content .wtp-toolbar nav.detail-views {
+    flex: 1 0 100%;
+  }
+}
+@media (max-width: 900px) {
+  #main-content .intake-toolbar nav.detail-views {
+    flex: 1 0 100%;
+  }
+}
+#main-content .detail-content {
+  width: 100%;
+  min-width: 0;
+  margin: 16px auto 0;
+  max-width: 1380px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #main-content nav.detail-views button {
+    transition: none;
+  }
+}
+
+@media (max-width: 900px) {
+  #main-content .oht-station-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+  }
+  #main-content .oht-station-links button {
+    scroll-snap-align: start;
+  }
+  #main-content
+    .oht-process-page
+    [aria-label='Breadcrumb']
+    [aria-current='page'] {
+    display: none;
+  }
+  #main-content
+    .oht-process-page
+    [aria-label='Breadcrumb']
+    > span:nth-child(4) {
+    display: none;
+  }
+}
+#main-content .ips-panel:has(.detail-content) {
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+#main-content .ips-panel:has(.detail-content) > header,
+#main-content .ips-panel:has(.detail-content) > .ips-stations {
+  display: none;
+}
+
+#main-content .intake-page > .detail-content {
+  order: 2;
+}

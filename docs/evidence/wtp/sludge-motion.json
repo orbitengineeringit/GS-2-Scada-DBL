@@ -1,0 +1,32 @@
+[
+  {
+    "id": "sludge_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "sludge_p02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "recirc_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "recirc_p02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "drying_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "drying_p02_run",
+    "active": true,
+    "moved": true
+  }
+]

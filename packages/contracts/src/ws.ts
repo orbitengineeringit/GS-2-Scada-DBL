@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { IntakeLiveStateSchema } from './intake.js';
+import { WtpLiveStateSchema } from './wtp.js';
+import { IPS_STATION_IDS, IpsLiveStateSchema } from './ips.js';
 import { OhtIdSchema, type OhtId } from './oht.js';
 import {
   OhtLiveStateSchema,
@@ -26,6 +29,9 @@ export type WsClientMessage = z.infer<typeof WsClientMessageSchema>;
 
 export const WsSnapshotMessageSchema = z.object({
   type: z.literal('snapshot'),
+  intake: IntakeLiveStateSchema.optional(),
+  wtp: WtpLiveStateSchema.optional(),
+  ips: z.array(IpsLiveStateSchema).max(IPS_STATION_IDS.length).optional(),
   schemaVersion: z.number().int().min(1).max(10).default(1),
   serverSentAt: z.string().max(64),
   ohts: z.record(OhtIdSchema, OhtLiveStateSchema),
@@ -73,6 +79,9 @@ export type WsStatusMessage = z.infer<typeof WsStatusMessageSchema>;
 
 export const WsServerMessageSchema = z.discriminatedUnion('type', [
   WsSnapshotMessageSchema,
+  z.object({ type: z.literal('wtp.delta'), wtp: WtpLiveStateSchema, serverSentAt: z.string().datetime() }),
+  z.object({ type: z.literal('ips.delta'), ips: IpsLiveStateSchema, serverSentAt: z.string().datetime() }),
+  z.object({ type:z.literal('intake.delta'), intake:IntakeLiveStateSchema, serverSentAt:z.string().datetime() }),
   WsDeltaMessageSchema,
   WsAlarmMessageSchema,
   WsHeartbeatMessageSchema,

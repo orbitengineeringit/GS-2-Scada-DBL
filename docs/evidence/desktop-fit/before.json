@@ -1,0 +1,248 @@
+[
+  {
+    "name": "wtp",
+    "width": 1348,
+    "height": 640,
+    "top": 108,
+    "bottom": 784,
+    "over": 145,
+    "fit": false,
+    "screenWidth": 1366
+  },
+  {
+    "name": "wtp",
+    "width": 1902,
+    "height": 910,
+    "top": 109,
+    "bottom": 1063,
+    "over": 154,
+    "fit": false,
+    "screenWidth": 1920
+  },
+  {
+    "name": "intake",
+    "width": 1334,
+    "height": 640,
+    "top": 218,
+    "bottom": 785,
+    "over": 145,
+    "fit": false,
+    "screenWidth": 1366
+  },
+  {
+    "name": "intake",
+    "width": 1888,
+    "height": 910,
+    "top": 221,
+    "bottom": 1029,
+    "over": 120,
+    "fit": false,
+    "screenWidth": 1920
+  },
+  {
+    "name": "IPS-01",
+    "width": 1366,
+    "height": 640,
+    "top": 288,
+    "bottom": 705,
+    "over": 65,
+    "fit": false,
+    "stations": 815,
+    "screenWidth": 1366
+  },
+  {
+    "name": "IPS-01",
+    "width": 1920,
+    "height": 910,
+    "top": 288,
+    "bottom": 874,
+    "over": -36,
+    "fit": true,
+    "stations": 984,
+    "screenWidth": 1920
+  },
+  {
+    "name": "IPS-04",
+    "width": 1292,
+    "height": 640,
+    "top": 288,
+    "bottom": 682,
+    "over": 43,
+    "fit": false,
+    "stations": 792,
+    "screenWidth": 1366
+  },
+  {
+    "name": "IPS-04",
+    "width": 1816,
+    "height": 910,
+    "top": 288,
+    "bottom": 842,
+    "over": -67,
+    "fit": true,
+    "stations": 952,
+    "screenWidth": 1920
+  },
+  {
+    "name": "IPS-07.1",
+    "width": 1366,
+    "height": 640,
+    "top": 288,
+    "bottom": 705,
+    "over": 65,
+    "fit": false,
+    "stations": 815,
+    "screenWidth": 1366
+  },
+  {
+    "name": "IPS-07.1",
+    "width": 1920,
+    "height": 910,
+    "top": 288,
+    "bottom": 874,
+    "over": -36,
+    "fit": true,
+    "stations": 984,
+    "screenWidth": 1920
+  },
+  {
+    "name": "OHT-01",
+    "width": 1324,
+    "height": 640,
+    "top": 356,
+    "bottom": 719,
+    "over": 79,
+    "fit": false,
+    "screenWidth": 1366
+  },
+  {
+    "name": "OHT-01",
+    "width": 1378,
+    "height": 910,
+    "top": 356,
+    "bottom": 733,
+    "over": -177,
+    "fit": true,
+    "screenWidth": 1920
+  },
+  {
+    "name": "clf",
+    "width": 982,
+    "height": 640,
+    "top": 170,
+    "bottom": 601,
+    "over": -39,
+    "fit": true,
+    "screenWidth": 1366
+  },
+  {
+    "name": "clf",
+    "width": 1147,
+    "height": 910,
+    "top": 180,
+    "bottom": 870,
+    "over": -40,
+    "fit": false,
+    "screenWidth": 1920
+  },
+  {
+    "name": "chemical",
+    "width": 982,
+    "height": 640,
+    "top": 170,
+    "bottom": 601,
+    "over": -39,
+    "fit": true,
+    "screenWidth": 1366
+  },
+  {
+    "name": "chemical",
+    "width": 1147,
+    "height": 910,
+    "top": 180,
+    "bottom": 870,
+    "over": -40,
+    "fit": false,
+    "screenWidth": 1920
+  },
+  {
+    "name": "filter",
+    "width": 982,
+    "height": 640,
+    "top": 170,
+    "bottom": 601,
+    "over": -39,
+    "fit": true,
+    "screenWidth": 1366
+  },
+  {
+    "name": "filter",
+    "width": 1147,
+    "height": 910,
+    "top": 180,
+    "bottom": 870,
+    "over": -40,
+    "fit": false,
+    "screenWidth": 1920
+  },
+  {
+    "name": "blower",
+    "width": 982,
+    "height": 640,
+    "top": 170,
+    "bottom": 601,
+    "over": -39,
+    "fit": true,
+    "screenWidth": 1366
+  },
+  {
+    "name": "blower",
+    "width": 1147,
+    "height": 910,
+    "top": 180,
+    "bottom": 870,
+    "over": -40,
+    "fit": false,
+    "screenWidth": 1920
+  },
+  {
+    "name": "cwr",
+    "width": 982,
+    "height": 640,
+    "top": 170,
+    "bottom": 601,
+    "over": -39,
+    "fit": true,
+    "screenWidth": 1366
+  },
+  {
+    "name": "cwr",
+    "width": 1147,
+    "height": 910,
+    "top": 180,
+    "bottom": 870,
+    "over": -40,
+    "fit": false,
+    "screenWidth": 1920
+  },
+  {
+    "name": "sludge",
+    "width": 982,
+    "height": 640,
+    "top": 170,
+    "bottom": 601,
+    "over": -39,
+    "fit": true,
+    "screenWidth": 1366
+  },
+  {
+    "name": "sludge",
+    "width": 1147,
+    "height": 910,
+    "top": 180,
+    "bottom": 870,
+    "over": -40,
+    "fit": false,
+    "screenWidth": 1920
+  }
+]

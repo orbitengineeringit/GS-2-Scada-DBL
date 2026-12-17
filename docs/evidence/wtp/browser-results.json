@@ -1,0 +1,182 @@
+{
+  "source": "Authenticated loopback MQTT gateway, memory storage and browser emulation",
+  "browsers": {
+    "chromium": {
+      "version": "159.0.8154.59",
+      "checks": [
+        "WTP plant selector opens Intake",
+        "Inlet basin foam follows the measured waterline and stops on empty basin or reverse flow",
+        "Dosing feedback updates at the equipment and its detail opens from the scene",
+        "Forward flow activates the weir, bad/zero/reverse flow removes it, measured level shortens the fall",
+        "Recirculation and drying bed pumps switch independently from their own feedback",
+        "CWR shaft motion with zero header flow and a stationary pump with reverse header flow",
+        "Surface motion visible at constant level, independent filter stops on zero flow",
+        "Flash mixer turbulence requires a valid submerged level and RUN feedback",
+        "Wash and backwash water textures stay fixed-scale and clip independently at measured levels",
+        "Fresh independent level, motor and signed flow via MQTT and WebSocket",
+        "True zero, reverse flow, stationary clarifier and independent tank movement",
+        "Bad flow quality stops travel independently of the tank reading",
+        "Reloaded snapshot, filtered history and CSV with measured zero",
+        "Responsive overview and accessible mobile equipment detail",
+        "Browser-only disconnect freezes the last waterline and stops motion until a new authenticated snapshot",
+        "Broker loss stops equipment motion and a fresh packet restores it",
+        "Unmapped WTP shows unknown water levels and stationary pipes and equipment",
+        "Explicit simulator updates the WTP overview and selected equipment with visible demo labels",
+        "Isolated stale pressure age advances while a fresh pump runs, then recovers to measured zero"
+      ],
+      "viewports": [
+        [
+          320,
+          568
+        ],
+        [
+          360,
+          800
+        ],
+        [
+          375,
+          812
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          430,
+          932
+        ],
+        [
+          768,
+          1024
+        ],
+        [
+          1024,
+          768
+        ],
+        [
+          1280,
+          720
+        ],
+        [
+          1440,
+          900
+        ],
+        [
+          1672,
+          941
+        ],
+        [
+          1920,
+          1080
+        ],
+        [
+          2560,
+          1440
+        ],
+        [
+          800,
+          360
+        ],
+        [
+          1399,
+          900
+        ],
+        [
+          1400,
+          900
+        ]
+      ],
+      "referenceOffsetsPx": {
+        "wtp-cwr-frame.webp:1": [
+          1,
+          -1
+        ],
+        "wtp-inlet-frame.webp:1": [
+          0,
+          0
+        ],
+        "flash-mixer:1": [
+          -1,
+          0
+        ],
+        "wtp-mixer-drive.webp:1": [
+          0,
+          -2
+        ],
+        "wtp-weir-frame.webp:1": [
+          0,
+          -2
+        ],
+        "wtp-cabinet.webp:1": [
+          1,
+          -4
+        ],
+        "wtp-post-chlorine.webp:1": [
+          -3,
+          -3
+        ],
+        "wtp-blower-valve.webp:1": [
+          0,
+          -1
+        ],
+        "wtp-blower-valve.webp:2": [
+          0,
+          -2
+        ],
+        "wtp-filter-column.webp:1": [
+          0,
+          0
+        ],
+        "wtp-filter-column.webp:2": [
+          -1,
+          0
+        ],
+        "wtp-filter-column.webp:3": [
+          0,
+          0
+        ],
+        "wtp-filter-column.webp:4": [
+          0,
+          0
+        ],
+        "wtp-filter-column.webp:5": [
+          1,
+          0
+        ],
+        "wtp-filter-column.webp:6": [
+          0,
+          0
+        ],
+        "wtp-filter-column.webp:7": [
+          0,
+          0
+        ],
+        "wtp-filter-column.webp:8": [
+          1,
+          0
+        ],
+        "wtp-clarifier-shell.webp:1": [
+          0,
+          0
+        ],
+        "wtp-clarifier-shell.webp:2": [
+          0,
+          0
+        ],
+        "wtp-clarifier-shell.webp:3": [
+          0,
+          0
+        ],
+        "wtp-blower.webp:1": [
+          0,
+          0
+        ],
+        "wtp-blower.webp:2": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "failures": []
+}

@@ -1,8 +1,11 @@
+import { usePlantScope, useAlarmBadge } from '../../features/process/usePlantScope.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.js';
 import { useTheme } from '../../context/ThemeContext.js';
-import { useFleetSummary, useLiveTelemetryStore } from '../../features/live/useLiveTelemetry.js';
+import { processSections } from './processSections.js';
+import './processHeader.css';
+import { useLiveTelemetryStore } from '../../features/live/useLiveTelemetry.js';
 import {
   Home,
   LineChart,
@@ -46,10 +49,12 @@ const WaterTowerIcon: React.FC<{ className?: string }> = ({ className = 'w-4.5 h
 export const AppHeader: React.FC = () => {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const summary = useFleetSummary();
+  const scope = usePlantScope();
+  const { count, description } = useAlarmBadge();
   const wsConnected = useLiveTelemetryStore((state) => state.wsConnected);
   const navigate = useNavigate();
   const location = useLocation();
+  const route = location.pathname.replace(/\/$/, '');
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
@@ -94,18 +99,27 @@ export const AppHeader: React.FC = () => {
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
+    const wideHeader = window.matchMedia('(min-width: 1280px)');
+    const closeOnWideHeader = () => {
+      if (wideHeader.matches) setMobileMenuOpen(false);
+    };
+    wideHeader.addEventListener('change', closeOnWideHeader);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     closeDrawerButtonRef.current?.focus();
     return () => {
       document.body.style.overflow = prevOverflow;
+      wideHeader.removeEventListener('change', closeOnWideHeader);
     };
   }, [mobileMenuOpen]);
 
-  const unackAlarms = summary.unacknowledgedAlarmsCount;
+  const unackAlarms = count;
 
   const navLinks = [
     { to: '/dashboard', label: 'Home', icon: <Home className="w-4 h-4 sm:w-4.5 sm:h-4.5" /> },
+    ...processSections.filter((item) => item.to !== '/oht').map(({ to, label, icon: Icon }) => ({
+      to, label, icon: <Icon className="w-4 h-4" aria-hidden />, badge: undefined,
+    })),
     { to: '/oht', label: 'OHTs', icon: <WaterTowerIcon className="w-4 h-4 sm:w-4.5 sm:h-4.5" /> },
     { to: '/trends', label: 'Trends', icon: <LineChart className="w-4 h-4 sm:w-4.5 sm:h-4.5" /> },
     { to: '/history', label: 'Reports', icon: <FileText className="w-4 h-4 sm:w-4.5 sm:h-4.5" /> },
@@ -120,16 +134,16 @@ export const AppHeader: React.FC = () => {
   return (
     <>
       <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xs safe-area-top">
-        <div className="w-full max-w-[1440px] mx-auto px-2.5 min-[375px]:px-3 sm:px-6">
-          <div className="flex items-center justify-between gap-1.5 min-[375px]:gap-2 h-14 sm:h-15">
+        <div className="app-header-inner w-full max-w-[1440px] mx-auto px-2.5 min-[375px]:px-3 sm:px-6">
+          <div className="app-header-row flex items-center justify-between gap-1.5 min-[375px]:gap-2 h-14 sm:h-15">
             {/* Brand Masthead: DBL Logo + DBL | Gandhisagar SCADA */}
             <div className="flex items-center min-w-0 shrink-0">
               <NavLink
-                to="/dashboard"
+                to={scope.link("/dashboard")}
                 className="flex items-center gap-1.5 sm:gap-2 min-h-[44px] py-1 pr-1 rounded-xl group"
               >
                 <DblLogoIcon className="w-7 h-7 sm:w-8.5 sm:h-8.5" />
-                <div className="flex items-center min-w-0">
+                <div className="app-wordmark flex items-center min-w-0">
                   <span className="text-sm sm:text-lg font-black tracking-tight text-slate-900 dark:text-white">
                     DBL
                   </span>
@@ -146,19 +160,20 @@ export const AppHeader: React.FC = () => {
               </NavLink>
             </div>
 
-            {/* Desktop Center Navigation Links (>= 1024px) */}
+            {/* Desktop Center Navigation Links (>= 1280px) */}
             <nav
               aria-label="Primary navigation"
-              className="hidden lg:flex items-center gap-1 xl:gap-2"
+              className="app-primary-nav hidden xl:flex items-center gap-1"
             >
               {navLinks.map((link) => {
                 const isMatch =
                   (link.to === '/oht' && location.pathname.startsWith('/oht')) ||
-                  location.pathname === link.to;
+                  (link.to === '/ips' && route.startsWith('/ips/')) ||
+                  route === link.to;
                 return (
                   <NavLink
                     key={link.to}
-                    to={link.to}
+                    to={scope.link(link.to)}
                     className={() =>
                       `flex items-center gap-2 min-h-[44px] px-3 xl:px-4 py-2 text-xs xl:text-[13.5px] transition-all rounded-xl cursor-pointer whitespace-nowrap ${
                         isMatch
@@ -170,7 +185,7 @@ export const AppHeader: React.FC = () => {
                     {link.icon}
                     <span>{link.label}</span>
                     {link.badge !== undefined && (
-                      <span className="w-[18px] h-[18px] min-w-[18px] min-h-[18px] shrink-0 rounded-full bg-[#ef4444] text-white text-[10px] font-black flex items-center justify-center leading-none ml-0.5 shadow-2xs">
+                      <span className="app-nav-alarm-count w-[18px] h-[18px] min-w-[18px] min-h-[18px] shrink-0 rounded-full bg-[#ef4444] text-white text-[10px] font-black flex items-center justify-center leading-none ml-0.5 shadow-2xs">
                         {link.badge > 99 ? '99+' : link.badge}
                       </span>
                     )}
@@ -180,8 +195,8 @@ export const AppHeader: React.FC = () => {
             </nav>
 
             {/* Right Header Controls */}
-            <div className="flex items-center gap-0.5 min-[375px]:gap-1 sm:gap-2 shrink-0">
-              <div className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5" />
+            <div className="app-header-controls flex items-center gap-0.5 min-[375px]:gap-1 sm:gap-2 shrink-0">
+              <div className="app-header-divider hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5" />
 
               {/* Theme Toggle Button (>= 44x44px) */}
               <button
@@ -200,10 +215,10 @@ export const AppHeader: React.FC = () => {
 
               {/* Bell Notification (>= 44x44px; hidden <375px to keep 320px header overflow-free; Alarms also in MobileNav & drawer) */}
               <Link
-                to="/alarms"
-                title="System Alarms"
-                aria-label={`System Alarms (${unackAlarms} unacknowledged)`}
-                className="relative min-w-[44px] min-h-[44px] hidden min-[375px]:flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                to={scope.link("/alarms")}
+                title={description}
+                aria-label={`${description}${unackAlarms ? " ("+unackAlarms+")" : ""}`}
+                className="app-header-bell relative min-w-[44px] min-h-[44px] hidden min-[375px]:flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <Bell className="w-5 h-5" />
                 {unackAlarms > 0 && (
@@ -224,7 +239,7 @@ export const AppHeader: React.FC = () => {
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
                   title="Gandhisagar Package (Control Room)"
                 >
-                  <span className="w-8 h-8 sm:w-8.5 sm:h-8.5 text-xs sm:text-sm rounded-full bg-[#5c54c7] text-white font-extrabold flex items-center justify-center shadow-2xs">
+                  <span className="app-header-avatar w-8 h-8 sm:w-8.5 sm:h-8.5 text-xs sm:text-sm rounded-full bg-[#5c54c7] text-white font-extrabold flex items-center justify-center shadow-2xs">
                     G
                   </span>
                 </button>
@@ -232,7 +247,7 @@ export const AppHeader: React.FC = () => {
                 {profileDropdownOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200/80 dark:border-slate-700 py-1.5 z-50"
+                    className="scada-profile-menu absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200/80 dark:border-slate-700 py-1.5 z-50"
                   >
                     <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-700">
                       <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
@@ -274,7 +289,7 @@ export const AppHeader: React.FC = () => {
                 aria-expanded={mobileMenuOpen}
                 aria-controls="mobile-nav-drawer"
                 aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-                className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="xl:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
@@ -286,10 +301,23 @@ export const AppHeader: React.FC = () => {
       {/* Touch-Friendly Slide-Out Navigation Drawer for Mobile & Tablet (< 1024px) */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 lg:hidden flex"
+          className="fixed inset-0 z-50 xl:hidden flex"
           role="dialog"
           aria-modal="true"
           aria-label="Navigation drawer"
+          onKeyDown={(event) => {
+            if (event.key !== 'Tab') return;
+            const targets = event.currentTarget.querySelectorAll<HTMLElement>('a[href], button');
+            const first = targets[0];
+            const last = targets[targets.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+              event.preventDefault();
+              last?.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first?.focus();
+            }
+          }}
           id="mobile-nav-drawer"
         >
           {/* Backdrop */}
@@ -335,11 +363,12 @@ export const AppHeader: React.FC = () => {
                 {navLinks.map((link) => {
                   const isMatch =
                     (link.to === '/oht' && location.pathname.startsWith('/oht')) ||
+                    (link.to === '/ips' && route.startsWith('/ips/')) ||
                     location.pathname === link.to;
                   return (
                     <NavLink
                       key={link.to}
-                      to={link.to}
+                      to={scope.link(link.to)}
                       onClick={() => setMobileMenuOpen(false)}
                       className={() =>
                         `flex items-center justify-between min-h-[48px] px-3.5 py-2.5 rounded-xl text-sm transition-colors ${

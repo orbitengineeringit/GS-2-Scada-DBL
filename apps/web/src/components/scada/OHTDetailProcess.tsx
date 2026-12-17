@@ -1,3 +1,5 @@
+import { DiagramFocus, useDiagramFocus } from '../../features/process/DiagramFocus.js';
+import { useMimicFit } from '../layout/useMimicFit.js';
 import React, { useId, useRef, useState, useEffect, useCallback } from 'react';
 import { type OhtId, type OhtLiveState, type OhtMetadata, type SensorQuality } from '@dbl-scada/contracts';
 import { formatIstDateTime } from '../../design/tokens.js';
@@ -199,6 +201,9 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
   const storePipeFlow = useOhtPipeFlowState(metadata.id as OhtId);
   const pipeFlow = pipeFlowProp ?? storePipeFlow;
 
+  const mimic = useRef<HTMLDivElement>(null);
+  const diagram = useDiagramFocus();
+  useMimicFit(mimic, !diagram.expanded);
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState<number>(() => {
     if (typeof window !== 'undefined') {
@@ -250,7 +255,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
       ro.disconnect();
       window.removeEventListener('resize', updateWidth);
     };
-  }, [mobileView]);
+  }, [mobileView, diagram.expanded]);
 
   const getViewportHeightFor = useCallback((width: number, targetZoom: number) => {
     const fit = Math.min(1, width / BASE_WIDTH);
@@ -413,7 +418,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
       el.removeEventListener('touchend', handleTouchEnd);
       el.removeEventListener('touchcancel', handleTouchEnd);
     };
-  }, [clampPan, mobileView]);
+  }, [clampPan, mobileView, diagram.expanded]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch' || zoom <= 1) return;
@@ -872,8 +877,10 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
       )}
 
       {/* 3D PROCESS MIMIC CARD (Responsive Viewport with Pan & Pinch-Zoom) */}
+      <DiagramFocus focus={diagram} title={displayTitle + " · " + statusBadgeText} ownZoom>
       <div
-        className={`w-full max-w-[1380px] mx-auto rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden ${
+        ref={mimic}
+        className={`oht-mimic-fit w-full max-w-[1380px] mx-auto rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden ${
           mobileView === 'cards' ? 'hidden lg:block' : 'block'
         }`}
       >
@@ -1739,9 +1746,11 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Reset</span>
             </button>
+            {diagram.trigger}
           </div>
         </div>
       </div>
+      </DiagramFocus>
 
       {/* RESPONSIVE BELOW-MIMIC TAG CARDS GRID FOR PHONES & TABLETS (<1024px) */}
       {mobileView === 'diagram' && (

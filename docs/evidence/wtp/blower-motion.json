@@ -1,0 +1,22 @@
+[
+  {
+    "id": "blower01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "blower02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "wash_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "wash_p02_run",
+    "active": false,
+    "moved": false
+  }
+]

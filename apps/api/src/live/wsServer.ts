@@ -11,6 +11,10 @@ import {
   type AlarmEvent,
 } from '@dbl-scada/contracts';
 import { liveTelemetryStore } from '../telemetry/liveStore.js';
+import { intakeStore } from '../telemetry/intakeStore.js';
+import { ipsStations } from '../telemetry/ipsStore.js';
+import type { IpsLiveState } from '@dbl-scada/contracts';
+import { wtpStore } from '../telemetry/wtpStore.js';
 import { scadaDb } from '../storage/db.js';
 
 const MAX_WS_CLIENTS = 200;
@@ -36,6 +40,7 @@ function rawDataToUtf8(data: RawData): string {
 
 class WebSocketManager {
   private clients = new Set<WebSocket>();
+  private sessions = new WeakMap<WebSocket, () => boolean>();
   private startTime = Date.now();
   public isBrokerConnected = false;
 
@@ -44,6 +49,11 @@ class WebSocketManager {
   }
 
   private safeSend(ws: WebSocket, payload: string, isCritical = false): void {
+    if (!this.sessions.get(ws)?.()) {
+      this.removeClient(ws);
+      ws.close(4401, 'Session expired or revoked');
+      return;
+    }
     if (ws.readyState !== WebSocket.OPEN) {
       if (ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED) {
         this.removeClient(ws);
@@ -73,7 +83,7 @@ class WebSocketManager {
     }
   }
 
-  addClient(ws: WebSocket): void {
+  addClient(ws: WebSocket, sessionActive: () => boolean): void {
     if (this.clients.size >= MAX_WS_CLIENTS) {
       try {
         ws.close(1013, 'WebSocket connection capacity reached');
@@ -84,6 +94,7 @@ class WebSocketManager {
     }
 
     this.clients.add(ws);
+    this.sessions.set(ws, sessionActive);
 
     // Send initial authoritative snapshot
     const snapshot = this.buildSnapshotMessage();
@@ -145,6 +156,9 @@ class WebSocketManager {
       schemaVersion: 1,
       serverSentAt: new Date().toISOString(),
       ohts,
+      intake: intakeStore.state,
+      ips: Object.values(ipsStations).map(({store}) => store.state),
+      wtp: wtpStore.state,
       summary,
       brokerConnected: this.isBrokerConnected,
       storageHealthy: scadaDb.isHealthy,
@@ -167,6 +181,24 @@ class WebSocketManager {
     for (const ws of Array.from(this.clients)) {
       this.safeSend(ws, payload, false);
     }
+  }
+
+  broadcastIntake(): void {
+    if (!this.clients.size) return;
+    const packet = JSON.stringify({type:'intake.delta',serverSentAt:new Date().toISOString(),intake:intakeStore.state});
+    for (const ws of this.clients) this.safeSend(ws,packet);
+  }
+
+  broadcastIps(ips: IpsLiveState): void {
+    if (!this.clients.size) return;
+    const packet = JSON.stringify({ type: 'ips.delta', serverSentAt: new Date().toISOString(), ips });
+    for (const ws of this.clients) this.safeSend(ws, packet);
+  }
+
+  broadcastWtp(): void {
+    if (!this.clients.size) return;
+    const packet = JSON.stringify({ type: 'wtp.delta', serverSentAt: new Date().toISOString(), wtp: wtpStore.state });
+    for (const ws of this.clients) this.safeSend(ws, packet);
   }
 
   broadcastAlarm(event: AlarmEvent): void {

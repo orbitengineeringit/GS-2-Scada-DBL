@@ -1,0 +1,57 @@
+[
+  {
+    "id": "alum01_mixer_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "alum01_pump_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "alum02_mixer_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "alum02_pump_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "lime01_mixer_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "lime01_pump_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "lime02_mixer_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "lime02_pump_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "chlorine_p01_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "chlorine_p02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "chlorine_p03_run",
+    "active": true,
+    "moved": true
+  }
+]

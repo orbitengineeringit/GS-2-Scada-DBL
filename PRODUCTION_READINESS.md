@@ -1,3 +1,5 @@
+> **17 December 2026 · Production hold.** See the [current release check](docs/RELEASE_CHECK_2026-12-17.md) for live storage evidence, one-minute OHT cutover, report limits and outstanding TLS, capacity and recovery checks. This supersedes older readiness claims.
+
 # Production Readiness & Go-Live Blockers Report
 ## Project: Dilip Buildcon Limited (DBL) — Gandhisagar Package, District Neemuch
 **System:** 12-OHT Water Supply Monitoring WebSCADA  
@@ -74,3 +76,24 @@ The **DBL Gandhisagar WebSCADA** monorepo (`@dbl-scada/contracts`, `@dbl-scada/a
    - Configure automated daily database backups, verify restore drills, monitor storage usage against the 500 MB free-tier ceiling, and configure scheduled rollup/retention jobs.
 5. **Operational & Engineering Approvals:**
    - Complete sign-off of open decisions `D01`–`D13` in `docs/DECISIONS.md` and run staging E2E + resilience drills against the production-like TLS broker and PostgreSQL instance before operator handover.
+
+## Intake commissioning
+
+Field commissioning is pending. Confirm the as-built diagram, tag identities, reporting cadence, pressure units, pump feedback polarity, meter orientation, level span and totalizer behavior. Verify a known state transition on the authenticated site gateway, apply migration 005, and size raw Intake history retention against measured sample frequency and available storage. The visual materials are illustrative. Local browser, MQTT and PostgreSQL fixtures verify the software path.
+
+## WTP commissioning
+
+Apply migration 006 and confirm the approved private broker, site topic, tag map and storage retention for WTP observations. Verify equipment inventory, run/trip polarity, tank level calibration and signed meter directions against as-built piping. The supplied artwork defines the display layout. Production readiness requires a witnessed comparison with the field instruments.
+
+## IPS expansion
+Before enabling IPS-04, IPS-07.1, IPS-12, IPS-17, IPS-18 or IPS-20, apply migration 009 after 007 and 008, verify grants and persistence, and commission the station-specific mappings listed in docs/RUNBOOK.md on private authenticated TLS. Browser evidence uses loopback MQTT and in-memory history.
+
+
+## WTP process sections · 2026-12-13
+
+Field acceptance remains pending for the six WTP details. Verify as-built routing, individual mixer and pump feedback, tank scales, CWR sensors, all 16 filter IDs, overview correspondence and flow units against approved telemetry. Simulation and loopback tests do not certify the plant.
+
+
+## CWR instruments · 2026-12-14
+
+CWR electrical feeder identity, 275/500 kW motor order, engineering units, DE/winding/NDE sensor positions and RTU tags await site verification. No hydraulic pump association or alarm thresholds have been assumed.

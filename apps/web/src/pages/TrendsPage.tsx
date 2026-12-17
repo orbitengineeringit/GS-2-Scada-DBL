@@ -1,3 +1,6 @@
+import {TrendControls,useTrendControls,SERIES_COLORS} from '../features/process/TrendControls.js';
+import { usePlantScope } from '../features/process/usePlantScope.js';
+import {PlantSources} from '../features/process/TrendSources.js';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import * as echarts from 'echarts';
 import { type OhtId } from '@dbl-scada/contracts';
@@ -13,21 +16,15 @@ import {
 import { apiFetch } from '../lib/apiFetch.js';
 import { formatIstDateTime } from '../design/tokens.js';
 import {
-  LineChart,
   BarChart2,
   TrendingUp,
   Droplets,
   Waves,
   RotateCw,
-  RefreshCw,
-  Pause,
-  Play,
   AlertCircle,
 } from 'lucide-react';
 
 type MetricKey = 'level_pct' | 'chlorine_mg_l' | 'flow_m3h' | 'totalizer_m3';
-type RangeKey = '15m' | '1h' | '6h' | '24h' | '7d' | 'custom';
-
 interface TrendPointDto {
   timestamp: string;
   timestampIst: string;
@@ -52,7 +49,6 @@ interface TrendsResponseDto {
   resolution: string;
 }
 
-const SERIES_COLORS = ['#0669D4', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899', '#06B6D4'];
 const MAX_POINTS_PER_SERIES = 360;
 
 function formatMetricValue(val: number | null | undefined, metric: MetricKey): string {
@@ -89,8 +85,8 @@ function formatIstAxisLabel(utcIso: string, rawIst: string | undefined, includeD
 
 function toIstBoundaryIso(dateStr: string, endOfDay: boolean): string | null {
   if (!dateStr) return null;
-  const suffix = endOfDay ? 'T23:59:59.999+05:30' : 'T00:00:00.000+05:30';
-  const parsed = new Date(`${dateStr}${suffix}`);
+  const parsed = new Date(dateStr + 'T00:00:00.000+05:30');
+  if (endOfDay) parsed.setUTCDate(parsed.getUTCDate() + 1);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
@@ -157,25 +153,23 @@ function buildSafeCrossOhtTooltip(
   return container;
 }
 
-export const TrendsPage: React.FC = () => {
+export const TrendsPage = () => <PlantSources panel="trends"><OhtTrends /></PlantSources>;
+
+export function OhtTrends({tank,expand}:{tank?:OhtId;expand?:(metric:MetricKey)=>void}) {
+  const connected=useLiveTelemetryStore(s=>s.wsConnected)
+  const [revision,refresh]=React.useReducer(x=>x+1,0)
+
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const liveOhts = useLiveTelemetryStore((s) => s.ohts);
   const ohtMetadataMap = useOhtMetadataMap();
 
   const [metric, setMetric] = useState<MetricKey>('level_pct');
-  const [selectedOhts, setSelectedOhts] = useState<OhtId[]>(['OHT-01', 'OHT-02', 'OHT-06']);
-  const [range, setRange] = useState<RangeKey>('1h');
-  const [mode, setMode] = useState<'live' | 'historical'>('live');
-  const [livePaused, setLivePaused] = useState(false);
-
-  const todayIst = useMemo(() => {
-    const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
-    return ist.toISOString().slice(0, 10);
-  }, []);
-  const [customFrom, setCustomFrom] = useState<string>(todayIst);
-  const [customTo, setCustomTo] = useState<string>(todayIst);
-
+  const {oht}=usePlantScope();
+  const hasFlow=!tank||isFlowMeterSupported(ohtMetadataMap[tank]??tank);
+  const [selectedOhts, setSelectedOhts] = useState<OhtId[]>(oht ? [oht] : ['OHT-01', 'OHT-02', 'OHT-06']);
+  const controls = useTrendControls();
+  const {range,mode,livePaused,customFrom,customTo} = controls;
   const [trendData, setTrendData] = useState<TrendsResponseDto | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -186,20 +180,25 @@ export const TrendsPage: React.FC = () => {
 
   // Auto-drop non-flow stations (e.g. OHT-03 / OHMBR-01 Besala) when viewing Flow or Totalizer metrics
   useEffect(() => {
-    if (!isFlowMetric) return;
+    if(!hasFlow && isFlowMetric){setMetric('level_pct');return}
+    if (!isFlowMetric||tank) return;
     setSelectedOhts((prev) => {
       const filtered = prev.filter((id) => isFlowMeterSupported(ohtMetadataMap[id] ?? id));
       if (filtered.length === prev.length) return prev;
       return filtered.length > 0 ? filtered : ['OHT-01'];
     });
-  }, [isFlowMetric, ohtMetadataMap]);
+  }, [isFlowMetric, ohtMetadataMap, tank, hasFlow]);
 
   const chartHostRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useRef<echarts.ECharts | null>(null);
 
   const fetchTrends = useCallback(
     async (signal?: AbortSignal) => {
-      if (selectedOhts.length === 0) return;
+      if (selectedOhts.length === 0 || (!hasFlow && isFlowMetric)) return;
+      setTrendData(null);
+      if(range==='custom' && (!customFrom||!customTo||customFrom>customTo||Date.parse(customTo)-Date.parse(customFrom)>=31*86400000)){
+        setLoading(false);setErrorMsg('Select a valid IST range of up to 31 days.');return
+      }
       setLoading(true);
       setErrorMsg(null);
       try {
@@ -207,7 +206,7 @@ export const TrendsPage: React.FC = () => {
         q.set('ohtIds', selectedOhts.join(','));
         q.set('metric', metric);
         q.set('range', range);
-        q.set('resolution', '5m');
+        q.set('resolution', range === 'custom' && Date.parse(customTo) - Date.parse(customFrom) >= 5 * 86400000 ? '1h' : range === '7d' ? '15m' : '5m');
 
         if (range === 'custom') {
           const fromIso = toIstBoundaryIso(customFrom, false);
@@ -228,7 +227,7 @@ export const TrendsPage: React.FC = () => {
         }
 
         const data: TrendsResponseDto = await res.json();
-        setTrendData(data);
+        if(!signal?.aborted)setTrendData(data);
       } catch (err: any) {
         if (err?.name === 'AbortError') return;
         setErrorMsg(err?.message || 'Failed to retrieve multi-tank trend data');
@@ -238,7 +237,7 @@ export const TrendsPage: React.FC = () => {
         }
       }
     },
-    [selectedOhts, metric, range, customFrom, customTo]
+    [selectedOhts, metric, range, customFrom, customTo, hasFlow,isFlowMetric,mode,revision]
   );
 
   useEffect(() => {
@@ -249,7 +248,7 @@ export const TrendsPage: React.FC = () => {
 
   // Append incoming WebSocket points when Live mode is active & unpaused (non-custom windows)
   useEffect(() => {
-    if (mode !== 'live' || livePaused || range === 'custom') return;
+    if (!connected || mode !== 'live' || livePaused || range === 'custom') return;
     setTrendData((prev) => {
       if (!prev || prev.metric !== metric) return prev;
       let changed = false;
@@ -297,7 +296,7 @@ export const TrendsPage: React.FC = () => {
 
       return changed ? { ...prev, series: updatedSeries } : prev;
     });
-  }, [liveOhts, mode, livePaused, range, metric]);
+  }, [liveOhts, mode, livePaused, range, metric,connected]);
 
   const toggleOhtSelection = (id: OhtId) => {
     setSelectionHint(null);
@@ -543,156 +542,9 @@ export const TrendsPage: React.FC = () => {
 
   return (
     <div className="space-y-5 min-w-0">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-scada-border-light dark:border-scada-border-dark">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-black text-scada-navy dark:text-white tracking-tight flex items-center gap-2">
-            <LineChart className="w-6 h-6 text-scada-primary shrink-0" />
-            <span className="truncate">Cross-OHT Trends</span>
-          </h1>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
-            Comparative multi-tank time series analysis across Gandhisagar Package (IST)
-          </p>
-        </div>
+      <TrendControls<MetricKey> controls={controls} title={tank?tank+" Trends":"Cross-OHT Trends"} subtitle={tank?"Sensor readings for "+getOhtPrimaryName(ohtMetadataMap[tank])+" (IST)":"Comparative multi-tank time series analysis across Gandhisagar Package (IST)"} metric={metric} setMetric={setMetric} metricDetails={hasFlow?metricDetails:{level_pct:metricDetails.level_pct,chlorine_mg_l:metricDetails.chlorine_mg_l} as typeof metricDetails} loading={loading} refresh={refresh} extra={expand&&<button onClick={()=>expand(metric)} className="px-3 py-2 min-h-[44px] text-xs font-bold border rounded-xl dark:border-slate-700">Expanded view</button>} />
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Live vs Historical Toggle */}
-          <div className="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-            <button
-              type="button"
-              onClick={() => setMode('live')}
-              className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                mode === 'live'
-                  ? 'bg-white dark:bg-scada-panel-dark text-scada-primary dark:text-scada-cyanGlow shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              Live
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('historical')}
-              className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                mode === 'historical'
-                  ? 'bg-white dark:bg-scada-panel-dark text-scada-primary dark:text-scada-cyanGlow shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              Historical
-            </button>
-          </div>
-
-          {mode === 'live' && (
-            <button
-              type="button"
-              onClick={() => setLivePaused((p) => !p)}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
-            >
-              {livePaused ? (
-                <Play className="w-4 h-4 text-emerald-500" />
-              ) : (
-                <Pause className="w-4 h-4 text-amber-500" />
-              )}
-              <span>{livePaused ? 'Resume' : 'Pause'}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => fetchTrends()}
-            disabled={loading}
-            aria-label="Refresh trends"
-            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-scada-primary' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Metric Selector Pills */}
-      <div className="grid grid-cols-1 min-[440px]:grid-cols-2 lg:flex lg:flex-wrap gap-2">
-        {(Object.keys(metricDetails) as MetricKey[]).map((key) => {
-          const info = metricDetails[key];
-          const active = metric === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setMetric(key)}
-              aria-pressed={active}
-              className={`min-h-[44px] flex items-center justify-center lg:justify-start gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                active
-                  ? 'bg-scada-primary text-white shadow-md shadow-scada-primary/20'
-                  : 'bg-white dark:bg-scada-panel-dark text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
-            >
-              {info.icon}
-              <span>{info.title}</span>
-              <span className="text-[10px] opacity-80 font-mono font-normal">({info.unit})</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Time Range Bar */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-scada-panel-dark p-3.5 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Time Range (IST):
-          </span>
-          <div className="flex flex-wrap gap-1.5 w-full sm:w-auto">
-            {(
-              [
-                { id: '15m', label: '15m' },
-                { id: '1h', label: '1h' },
-                { id: '6h', label: '6h' },
-                { id: '24h', label: '24h' },
-                { id: '7d', label: '7d' },
-                { id: 'custom', label: 'Custom' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setRange(opt.id)}
-                aria-pressed={range === opt.id}
-                className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  range === opt.id
-                    ? 'bg-scada-primary text-white shadow-sm'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {range === 'custom' && (
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-            <label className="flex flex-col sm:flex-row sm:items-center gap-1.5 text-slate-600 dark:text-slate-300">
-              <span className="font-semibold">From (IST):</span>
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-              />
-            </label>
-            <label className="flex flex-col sm:flex-row sm:items-center gap-1.5 text-slate-600 dark:text-slate-300">
-              <span className="font-semibold">To (IST):</span>
-              <input
-                type="date"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-                className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-              />
-            </label>
-          </div>
-        )}
-      </div>
-
-      {/* OHT Multi-Tank Selector Bar */}
+      {!tank&&(
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-scada-panel-dark p-4 shadow-sm">
         <OhtAssetSelector
           mode="multi"
@@ -707,7 +559,7 @@ export const TrendsPage: React.FC = () => {
           title="Select Tanks to Compare (1–6):"
           hint={selectionHint}
         />
-      </div>
+      </div>)}
 
       {/* Main Trends Chart Box */}
       <div className="rounded-2xl border border-scada-border-light dark:border-scada-border-dark bg-white dark:bg-scada-panel-dark p-4 sm:p-6 shadow-sm space-y-4">
@@ -723,7 +575,7 @@ export const TrendsPage: React.FC = () => {
             )}
           </div>
           <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
-            Timezone: Asia/Kolkata · {mode === 'live' && !livePaused ? 'Live Stream Active' : mode === 'live' ? 'Live Paused' : 'Historical Query'}
+            Timezone: Asia/Kolkata · {mode==='historical'?'Historical Query':livePaused?'Live Paused':!connected?'Offline':selectedOhts.some(id=>liveOhts[id]?.status==='DEMO')?'DEMO / SIMULATION':selectedOhts.some(id=>liveOhts[id]?.status==='LIVE')?'Live':'Waiting for telemetry'}
           </span>
         </div>
 
@@ -735,7 +587,7 @@ export const TrendsPage: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => fetchTrends()}
+              onClick={refresh}
               className="min-h-[44px] px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold cursor-pointer"
             >
               Retry

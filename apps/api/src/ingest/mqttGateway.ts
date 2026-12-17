@@ -1,3 +1,4 @@
+import { ingestStation } from './stationPacket.js';
 import fs from 'fs';
 import mqtt, { type MqttClient } from 'mqtt';
 import {
@@ -13,6 +14,10 @@ import {
 import { env, type LtMode } from '../config/env.js';
 import { liveTelemetryStore } from '../telemetry/liveStore.js';
 import { wsManager } from '../live/wsServer.js';
+import { intakeStore } from '../telemetry/intakeStore.js';
+import { ipsStations } from '../telemetry/ipsStore.js';
+import { intakeHistory, wtpHistory, ipsHistory } from '../history/intakeHistory.js';
+import { wtpStore } from '../telemetry/wtpStore.js';
 import { alarmEngine } from '../alarms/alarmEngine.js';
 import { scadaDb, type MinuteRecord } from '../storage/db.js';
 
@@ -43,6 +48,8 @@ interface MinuteBatch {
 }
 
 const MAX_MQTT_PAYLOAD_BYTES = 16 * 1024;
+// A full WTP frame now includes 108 additional meter and temperature observations.
+const MAX_WTP_PAYLOAD_BYTES = 192 * 1024;
 const MAX_RDATA_ITEMS = 64;
 const MINUTE_BATCH_TTL_MS = 15 * 60 * 1000;
 const MAX_MINUTE_BATCHES = 240;
@@ -430,28 +437,48 @@ class MqttGateway {
       username: env.MQTT_USERNAME || undefined,
       password: env.MQTT_PASSWORD || undefined,
       ca: env.MQTT_CA_FILE ? fs.readFileSync(env.MQTT_CA_FILE) : undefined,
-      rejectUnauthorized: env.MQTT_BROKER_URL.startsWith('mqtts://') || env.MQTT_BROKER_URL.startsWith('wss://'),
+      rejectUnauthorized: true,
     });
 
     this.client.on('connect', () => {
       wsManager.isBrokerConnected = true;
+      intakeStore.setConnected(true);
+      wtpStore.setConnected(true);
       const rtuTopics = getConfiguredRtuTopics().map((entry) => entry.topic);
       const topics = Array.from(new Set([...rtuTopics, `${env.MQTT_TOPIC_PREFIX}/+/telemetry`]));
+      if (env.MQTT_INTAKE_TOPIC) topics.push(env.MQTT_INTAKE_TOPIC);
+      for (const { topic, store } of Object.values(ipsStations)) {
+        if (!topic) continue;
+        topics.push(topic);
+        store.setConnected(true);
+      }
+      if (env.MQTT_WTP_TOPIC) topics.push(env.MQTT_WTP_TOPIC);
       if (env.ENABLE_DEMO_SIMULATOR) {
         topics.push(`${env.MQTT_TOPIC_PREFIX}/demo/+/telemetry`);
       }
 
-      this.client?.subscribe(topics, { qos: 0 }, (err) => {
+      this.client?.subscribe(topics, { qos: 0 }, (err, grants) => {
         if (err) {
           console.error('[MQTT] Subscription error:', err);
         } else {
-          console.log(`[MQTT] Subscribed to live topics: ${topics.join(', ')}`);
+          const accepted = new Set((grants ?? []).filter(grant => grant.qos <= 2).map(grant => grant.topic));
+          const missing = topics.filter(topic => !accepted.has(topic));
+          if (missing.length) console.warn(`[MQTT] No subscription grant for: ${missing.join(', ')}`);
+          if (accepted.size) console.log(`[MQTT] Subscribed to live topics: ${[...accepted].join(', ')}`);
         }
       });
     });
 
     this.client.on('close', () => {
       wsManager.isBrokerConnected = false;
+      intakeStore.setConnected(false);
+      wsManager.broadcastIntake();
+      for (const { store } of Object.values(ipsStations)) {
+        store.setConnected(false);
+        wsManager.broadcastIps(store.state);
+      }
+      wtpStore.setConnected(false);
+      wsManager.broadcastWtp();
     });
 
     this.client.on('error', (err) => {
@@ -459,8 +486,8 @@ class MqttGateway {
       wsManager.isBrokerConnected = false;
     });
 
-    this.client.on('message', (topic, payload) => {
-      this.handleMessage(topic, payload);
+    this.client.on('message', (topic, payload, packet) => {
+      this.handleMessage(topic, payload, packet.retain);
     });
   }
 
@@ -732,8 +759,36 @@ class MqttGateway {
     };
   }
 
-  handleMessage(topic: string, payload: Buffer): void {
+  handleMessage(topic: string, payload: Buffer, retained = false): void {
     try {
+      const station = Object.values(ipsStations).find(entry => entry.topic && entry.topic === topic);
+      if (station) {
+        if (!Buffer.isBuffer(payload) || !payload.length || payload.length > MAX_MQTT_PAYLOAD_BYTES) return;
+        const records = ingestStation(station.store, station.store.state.stationId, safeJsonParse(payload.toString('utf8')), retained, ()=>wsManager.broadcastIps(station.store.state));
+        if (records.length) {
+          wsManager.broadcastIps(station.store.state);
+          ipsHistory[station.store.state.stationId].append(records, false);
+        }
+        return;
+      }
+      if (topic === env.MQTT_WTP_TOPIC) {
+        if (!Buffer.isBuffer(payload) || !payload.length || payload.length > MAX_WTP_PAYLOAD_BYTES) return;
+        const records = ingestStation(wtpStore, 'WTP-01', safeJsonParse(payload.toString('utf8')), retained, ()=>wsManager.broadcastWtp());
+        if (records.length) {
+          wsManager.broadcastWtp();
+          wtpHistory.append(records, false);
+        }
+        return;
+      }
+      if (topic === env.MQTT_INTAKE_TOPIC) {
+        if (!Buffer.isBuffer(payload) || !payload.length || payload.length > MAX_MQTT_PAYLOAD_BYTES) return;
+        const records = ingestStation(intakeStore, 'INTAKE-01', safeJsonParse(payload.toString('utf8')), retained, ()=>wsManager.broadcastIntake());
+        if (records.length) {
+          wsManager.broadcastIntake();
+          intakeHistory.append(records,false);
+        }
+        return;
+      }
       const topicTarget = this.resolveTopicTarget(topic);
       if (!topicTarget.allowed) {
         return;
@@ -846,7 +901,7 @@ class MqttGateway {
       const fleetSummary = liveTelemetryStore.getFleetSummary(isDemo);
       wsManager.broadcastDelta(updatedState, fleetSummary);
 
-      // 10. Buffer aggregate for 5-minute historical bucket (skip demo writes in production)
+      // 10. Buffer aggregate for one-minute historical bucket (skip demo writes in production)
       if (!isDemo || env.NODE_ENV !== 'production') {
         this.bufferMinuteSample(data.device_id, effectiveMetrics, effectiveQuality, data.ts);
       }
@@ -876,9 +931,9 @@ class MqttGateway {
   }
 
   public async hydrateActiveBuckets(referenceTimeMs = Date.now()): Promise<number> {
-    const fiveMinMs = 5 * 60 * 1000;
-    const currentBucketMs = Math.floor(referenceTimeMs / fiveMinMs) * fiveMinMs;
-    const prevBucketMs = currentBucketMs - fiveMinMs;
+    const minuteMs = 60 * 1000;
+    const currentBucketMs = Math.floor(referenceTimeMs / minuteMs) * minuteMs;
+    const prevBucketMs = currentBucketMs - minuteMs;
     const bucketAtList = [
       new Date(prevBucketMs).toISOString(),
       new Date(currentBucketMs).toISOString(),
@@ -934,10 +989,9 @@ class MqttGateway {
     _quality: Record<string, SensorQuality>,
     ts: string
   ): void {
-    // Round to 5-minute bucket boundary in UTC
+    // Round to one-minute bucket boundary in UTC
     const d = new Date(ts);
-    const alignedMinutes = Math.floor(d.getUTCMinutes() / 5) * 5;
-    d.setUTCMinutes(alignedMinutes, 0, 0);
+    d.setUTCSeconds(0, 0);
     const bucketMs = d.getTime();
     const bucketAt = d.toISOString();
     const key = `${ohtId}-${bucketAt}`;
@@ -1017,7 +1071,7 @@ class MqttGateway {
       });
 
     const tracked = writeTask.catch((err) => {
-      console.warn('[Storage] Asynchronous 5-minute persistence warning:', err);
+      console.warn('[Storage] Asynchronous one-minute persistence warning:', err);
     });
     this.bucketWriteQueues.set(key, tracked);
     tracked.finally(() => {

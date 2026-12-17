@@ -50,7 +50,7 @@ export const historyRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const { preset, from, to } = parseResult.data;
-    const MAX_RANGE_MS = 366 * 24 * 60 * 60 * 1000;
+    const MAX_RANGE_MS = (parseResult.data.resolution === '1d' ? 3660 : 366) * 24 * 60 * 60 * 1000;
     if (preset === 'custom') {
       const fromMs = from ? Date.parse(from) : Number.NaN;
       const toMs = to ? Date.parse(to) : Number.NaN;
@@ -63,7 +63,7 @@ export const historyRoutes: FastifyPluginAsync = async (fastify) => {
       if (toMs - fromMs > MAX_RANGE_MS) {
         return reply.status(400).send({
           code: 'INVALID_HISTORY_QUERY',
-          message: 'Requested custom range exceeds maximum allowed 366-day window',
+          message: 'Use daily resolution above 366 days (maximum 3660 days)',
         });
       }
     } else if (

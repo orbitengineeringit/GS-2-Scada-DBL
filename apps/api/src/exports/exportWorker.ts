@@ -51,7 +51,7 @@ class ExportWorker {
   private readonly maxQueuedJobs = 50;
   private readonly maxTrackedJobs = 100;
   private jobQueue: QueuedExportTask[] = [];
-  public static readonly MAX_EXPORT_RECORDS = 10000; // Bounded envelope ceiling
+  public static readonly MAX_EXPORT_RECORDS = 1000000; // Bounded envelope ceiling
 
   constructor() {
     const configuredDir = process.env.EXPORT_TEMP_DIR?.trim();
@@ -213,38 +213,37 @@ class ExportWorker {
     const requestedLimit = request.query?.limit ? Number(request.query.limit) : ExportWorker.MAX_EXPORT_RECORDS;
     const boundedLimit = Math.min(Math.max(1, requestedLimit), ExportWorker.MAX_EXPORT_RECORDS);
 
-    // Fetch matching data from history service (using bounded cursor pagination up to boundedLimit)
-    const records: HistoryRecord[] = [];
-    let cursor: string | undefined = request.query.cursor;
-    let firstPageMeta: HistoryResponse | null = null;
 
-    while (records.length < boundedLimit) {
-      const remaining = boundedLimit - records.length;
-      const pageRes = await historyService.getHistory({
-        ...request.query,
-        cursor,
-        limit: Math.min(remaining, 2000),
-      });
-      if (!firstPageMeta) {
-        firstPageMeta = pageRes;
-      }
-      records.push(...pageRes.records);
-      if (!pageRes.nextCursor || pageRes.records.length === 0) {
-        break;
-      }
-      cursor = pageRes.nextCursor;
-    }
-
-    const historyRes: HistoryResponse = firstPageMeta
-      ? {
-          ...firstPageMeta,
-          records,
-          filteredCount: records.length,
-        }
-      : await historyService.getHistory({ ...request.query, limit: boundedLimit });
-
-    job.totalRows = records.length;
+    // Pin preset boundaries for the whole export, even across IST midnight.
+    const first = await historyService.getHistory({
+      ...request.query, limit: Math.min(boundedLimit, 10000),
+    });
+    const total = Math.min(first.totalEstimated, boundedLimit);
+    if (!request.query.limit && first.totalEstimated > boundedLimit)
+      throw new Error('Export too large. Use a shorter period or daily intervals.');
+    job.totalRows = total;
     job.progressPercent = 30;
+    async function* pages() {
+      let page = first;
+      let count = 0;
+      for (;;) {
+        yield* page.records;
+        count += page.records.length;
+        job.processedRows = count;
+        job.progressPercent = Math.min(99, 30 + Math.floor(69 * count / Math.max(1,total)));
+        if (!page.nextCursor || count >= boundedLimit) break;
+        if (!page.records.length) throw new Error('History pagination did not advance');
+        page = await historyService.getHistory({
+          ...request.query, preset: 'custom',
+          from: first.queryBoundsUtc.from, to: first.queryBoundsUtc.to,
+          cursor: page.nextCursor, limit: Math.min(10000, boundedLimit - count),
+        });
+      }
+      if (!request.query.cursor && count !== total)
+        throw new Error('History changed during export. Please retry.');
+    }
+    const records = pages();
+    const historyRes = { ...first, filteredCount: total };
 
     const outPath = this.resolveSafeExportPath(job.filename);
     if (!outPath) {
@@ -261,7 +260,7 @@ class ExportWorker {
       await this.generateXlsx(outPath, records, historyRes, includeFlowColumns);
     }
 
-    job.processedRows = records.length;
+    job.totalRows = job.processedRows;
     job.progressPercent = 100;
     job.status = 'COMPLETED';
     job.completedAt = new Date().toISOString();
@@ -269,7 +268,7 @@ class ExportWorker {
 
   private async generateCsv(
     outPath: string,
-    records: HistoryRecord[],
+    records: AsyncIterable<HistoryRecord>,
     includeFlowColumns: boolean
   ): Promise<void> {
     const header = includeFlowColumns
@@ -284,7 +283,7 @@ class ExportWorker {
 
     writeStream.write(header);
 
-    for (const r of records) {
+    for await (const r of records) {
       const row = includeFlowColumns
         ? [
             sanitizeCsvCell(r.bucketAtIst),
@@ -317,11 +316,11 @@ class ExportWorker {
 
   private async generateXlsx(
     outPath: string,
-    records: HistoryRecord[],
+    records: AsyncIterable<HistoryRecord>,
     meta: HistoryResponse,
     includeFlowColumns: boolean
   ): Promise<void> {
-    const workbook = new ExcelJS.Workbook();
+    const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ filename: outPath, useStyles: true });
     workbook.creator = 'DBL Gandhisagar SCADA';
     workbook.created = new Date();
 
@@ -342,7 +341,7 @@ class ExportWorker {
     summarySheet.addRow({ param: 'Query Start (IST)', value: sanitizeSpreadsheetText(meta.queryBoundsIst.from) });
     summarySheet.addRow({ param: 'Query End (IST)', value: sanitizeSpreadsheetText(meta.queryBoundsIst.to) });
     summarySheet.addRow({ param: 'Aggregation Resolution', value: sanitizeSpreadsheetText(meta.resolution) });
-    summarySheet.addRow({ param: 'Total Exported Rows', value: records.length });
+    summarySheet.addRow({ param: 'Total Exported Rows', value: meta.filteredCount });
 
     // Format Summary Header
     summarySheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -353,7 +352,7 @@ class ExportWorker {
     };
 
     // Sheet 2: Data
-    const dataSheet = workbook.addWorksheet('Historical Data');
+    const dataSheet = workbook.addWorksheet('Historical Data', { views: [{ state: 'frozen', xSplit: 0, ySplit: 1 }] });
     dataSheet.columns = includeFlowColumns
       ? [
           { header: 'Date & Time (IST)', key: 'dtIst', width: 22 },
@@ -384,10 +383,10 @@ class ExportWorker {
     };
 
     // Freeze header row and enable auto-filter
-    dataSheet.views = [{ state: 'frozen', xSplit: 0, ySplit: 1 }];
+    summarySheet.commit();
     dataSheet.autoFilter = includeFlowColumns ? 'A1:I1' : 'A1:G1';
 
-    for (const r of records) {
+    for await (const r of records) {
       dataSheet.addRow(
         includeFlowColumns
           ? {
@@ -410,8 +409,9 @@ class ExportWorker {
               samples: r.sampleCount,
               quality: sanitizeSpreadsheetText(r.quality),
             }
-      );
+      ).commit();
     }
+    dataSheet.commit();
 
     // Sheet 3: Definitions and Units
     const defSheet = workbook.addWorksheet('Definitions & Units');
@@ -450,7 +450,7 @@ class ExportWorker {
       });
     }
 
-    await workbook.xlsx.writeFile(outPath);
+    await workbook.commit();
   }
 
   public cleanupExpiredFiles(): void {

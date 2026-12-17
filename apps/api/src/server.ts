@@ -1,3 +1,4 @@
+import {IPS_STATION_IDS} from '@dbl-scada/contracts';
 import fs from 'fs';
 import path from 'path';
 import Fastify, { FastifyInstance } from 'fastify';
@@ -11,6 +12,7 @@ import { wsManager } from './live/wsServer.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { projectRoutes } from './routes/projectRoutes.js';
 import { ohtRoutes } from './routes/ohtRoutes.js';
+import { intakeRoutes, wtpRoutes, processRoutes } from './routes/intakeRoutes.js';
 import { trendsRoutes } from './routes/trendsRoutes.js';
 import { historyRoutes } from './routes/historyRoutes.js';
 import { alarmRoutes } from './routes/alarmRoutes.js';
@@ -264,7 +266,7 @@ export async function buildServer(): Promise<FastifyInstance> {
       return;
     }
 
-    wsManager.addClient(socket);
+    wsManager.addClient(socket, sessionStore.monitorSession(session.sessionId));
   });
 
   // Global CSRF Protection across mutating SCADA operations
@@ -275,6 +277,9 @@ export async function buildServer(): Promise<FastifyInstance> {
   await server.register(authRoutes, { prefix: '/api/v1/auth' });
   await server.register(projectRoutes, { prefix: '/api/v1/project' });
   await server.register(ohtRoutes, { prefix: '/api/v1/ohts' });
+  await server.register(intakeRoutes, { prefix: '/api/v1/intake' });
+  for (const id of IPS_STATION_IDS) await server.register(processRoutes(id), { prefix: '/api/v1/ips/' + id });
+  await server.register(wtpRoutes, { prefix: '/api/v1/wtp' });
   await server.register(trendsRoutes, { prefix: '/api/v1/trends' });
   await server.register(historyRoutes, { prefix: '/api/v1/history' });
   await server.register(alarmRoutes, { prefix: '/api/v1/alarms' });
@@ -397,7 +402,8 @@ export async function buildServer(): Promise<FastifyInstance> {
     try {
       const hasFile = fs.existsSync(targetPath) && fs.statSync(targetPath).isFile();
       if (!hasFile) {
-        if (path.extname(targetPath) !== '') {
+        const stationRoute = IPS_STATION_IDS.some(id => segments.join('/') === 'ips/' + id);
+        if (!stationRoute && path.extname(targetPath) !== '') {
           return reply.status(404).send({
             code: 'NOT_FOUND',
             message: 'Static asset not found',

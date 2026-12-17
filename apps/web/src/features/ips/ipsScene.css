@@ -1,0 +1,51 @@
+.ips-scene-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ips-water-level {
+  transition: transform 0.65s ease-out;
+}
+.ips-inlet-motion,
+.ips-branch-motion {
+  animation: ips-transfer 0.55s linear infinite;
+}
+.ips-scene-svg [data-direction='reverse'] > path {
+  animation-direction: reverse;
+}
+.ips-impeller-motion,
+.ips-shaft-motion {
+  transform-origin: 0 0;
+  animation: ips-spin 1.1s linear infinite;
+}
+.ips-ripple {
+  animation: ips-glint 2s ease-in-out infinite alternate;
+}
+@keyframes ips-transfer {
+  to {
+    stroke-dashoffset: -44;
+  }
+}
+@keyframes ips-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ips-glint {
+  to {
+    transform: translateX(-20px);
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ips-water-level {
+    transition: none;
+  }
+  .ips-inlet-motion,
+  .ips-branch-motion,
+  .ips-impeller-motion,
+  .ips-shaft-motion,
+  .ips-ripple {
+    animation: none;
+  }
+}

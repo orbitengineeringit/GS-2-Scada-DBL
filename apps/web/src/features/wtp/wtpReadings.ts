@@ -1,0 +1,166 @@
+import type {
+  IntakeSignal,
+  WtpLiveState,
+  WtpSignalId,
+} from '@dbl-scada/contracts';
+import { available, driveState } from '../intake/readings.js';
+
+export type WtpZone =
+  | 'inlet'
+  | 'clf'
+  | 'chemical'
+  | 'filter'
+  | 'blower'
+  | 'cwr'
+  | 'sludge';
+
+export function signalZone(id: WtpSignalId): WtpZone {
+  if (/^(clf|clarified|flash)/.test(id)) return 'clf';
+  if (/^(chlorine|alum|lime|prechlorine|postchlorine)/.test(id))
+    return 'chemical';
+  if (/^filter/.test(id)) return 'filter';
+  if (/^(blower|wash|backwash)/.test(id)) return 'blower';
+  if (/^(cwr|booster)/.test(id)) return 'cwr';
+  if (/^(sludge|recirc|drying)/.test(id)) return 'sludge';
+  return 'inlet';
+}
+export { signalUnit };
+import { processSignalUnit as signalUnit } from '@dbl-scada/contracts';
+export const meterLabels: Record<string, string> = {
+  current_r_a: 'Current R',
+  current_y_a: 'Current Y',
+  current_b_a: 'Current B',
+  current_avg_a: 'Average current',
+  voltage_ry_v: 'Voltage R-Y',
+  voltage_yb_v: 'Voltage Y-B',
+  voltage_br_v: 'Voltage B-R',
+  voltage_avg_v: 'Average voltage',
+  voltage_rn_v: 'Voltage R-N',
+  voltage_yn_v: 'Voltage Y-N',
+  voltage_bn_v: 'Voltage B-N',
+  active_kw: 'Active power',
+  reactive_kvar: 'Reactive power',
+  apparent_kva: 'Apparent power',
+  pf: 'Power factor',
+  frequency_hz: 'Frequency',
+};
+export function feederLabel(f: string) {
+  return f.replace('incom', 'Incomer ').replace('pump', 'Pump ');
+}
+export function motorLabel(m: string) {
+  return m.replace(/^(\d+)kw_p(\d)$/, 'Pump $2 / $1 kW');
+}
+export const probeLabels: Record<string, string> = {
+  de: 'Drive end',
+  winding: 'Winding',
+  nde: 'Non-drive end',
+};
+export function signalLabel(id: WtpSignalId) {
+  if (id.startsWith('cwr_mfm_')) {
+    const [, , feed, ...rest] = id.split('_');
+    return 'CWR ' + feederLabel(feed) + ' / ' + meterLabels[rest.join('_')];
+  }
+  if (id.startsWith('cwr_temp_')) {
+    const [, , rating, pump, probe] = id.split('_');
+    return (
+      'CWR ' + motorLabel(rating + '_' + pump) + ' / ' + probeLabels[probe]
+    );
+  }
+  const name = id
+    .replace(/_(bar|pct|m|m3|m3h|m3min|mgl|ntu)$/, '')
+    .replace(/^(alum|lime)(\d+)/, '$1 $2')
+    .replace(/agitator(\d+)/, 'agitator $1')
+    .replace(/^clf(\d+)/, 'Clarifier $1')
+    .replace(/^filter(\d+)/, 'Filter $1')
+    .replace(/^blower(\d+)/, 'Blower $1')
+    .replace(/^cwr/, 'CWR')
+    .replace(/^recirc/, 'Recirculation')
+    .replace(/^drying/, 'Drying bed')
+    .replace(/^prechlorine/, 'Pre-chlorine')
+    .replace(/^postchlorine/, 'Post-chlorine')
+    .replace(/_p(\d+)/, ' pump $1')
+    .replace(/_ph$/, ' pH')
+    .replace(/_run$/, ' run feedback')
+    .replace(/_trip$/, ' trip feedback')
+    .replaceAll('_', ' ');
+  const label = name[0].toUpperCase() + name.slice(1);
+  return /_level_pct$/.test(id) ? label + ' (%)' : label;
+}
+export function readingText(id: WtpSignalId, sample: IntakeSignal | undefined) {
+  if (!sample || !available(sample)) return '—';
+  if (typeof sample.value === 'boolean') {
+    if (id.endsWith('_trip')) return sample.value ? 'TRIP' : 'CLEAR';
+    return sample.value ? 'RUN' : 'OFF';
+  }
+  const unit = signalUnit(id);
+  return (
+    sample.value?.toLocaleString('en-IN', { maximumFractionDigits: 2 }) +
+    (unit ? ' ' + unit : '')
+  );
+}
+const groups: Record<string, string[]> = {
+  alum: ['alum01_pump', 'alum02_pump', 'alum01_mixer', 'alum02_mixer'],
+  lime: ['lime01_pump', 'lime02_pump', 'lime01_mixer', 'lime02_mixer'],
+  prechlorine: ['chlorine_p01', 'chlorine_p02'],
+  postchlorine: ['chlorine_p03', 'chlorine_p02'],
+};
+export function groupMembers(id: string) {
+  return groups[id.replace(/_(run|trip)$/, '')];
+}
+export function notInPlc(id: string) {
+  return /^clf0[123](_agitator0[1-4])?_(run|trip)$|^filter[0-9]+_outlet_level_|^inlet_(level_|p[0-9]+_trip)/.test(
+    id,
+  );
+}
+export function groupReading(id: string, state: WtpLiveState | null) {
+  const samples = groupMembers(id).map(
+    (key) =>
+      state?.signals[
+        (key + (id.endsWith('_trip') ? '_trip' : '_run')) as WtpSignalId
+      ],
+  );
+  if (samples.some((s) => available(s) && s?.value === true)) return true;
+  return samples.every((s) => available(s) && s?.value === false)
+    ? false
+    : null;
+}
+export function equipmentReading(id: WtpSignalId, state: WtpLiveState | null) {
+  const sample = state?.signals[id];
+  if (notInPlc(id) && sample?.status === 'UNMAPPED') return 'N/A';
+  if (groupMembers(id) && sample?.status === 'UNMAPPED') {
+    const trip = groupReading(id.replace(/_run$/, '_trip'), state);
+    if (trip) return 'TRIP';
+    const run = groupReading(id, state);
+    return run === null || trip === null ? 'UNKNOWN' : run ? 'RUN' : 'OFF';
+  }
+  if (!id.endsWith('_run')) return readingText(id, sample);
+  const trip = id.replace(/_run$/, '_trip') as WtpSignalId;
+  return driveState(sample, state?.signals[trip]);
+}
+export function plantStatus(
+  state:
+    | (Pick<WtpLiveState, 'isDemo'> & {
+        signals: Record<string, WtpLiveState['signals'][WtpSignalId]>;
+      })
+    | null,
+  connected: boolean,
+) {
+  if (!connected) return 'OFFLINE';
+  if (!state) return 'WAITING';
+  if (state.isDemo) return 'DEMO / SIMULATION';
+  const mapped = Object.values(state.signals).filter(
+    (s) => s.status !== 'UNMAPPED',
+  );
+  if (!mapped.length) return 'UNMAPPED';
+  if (mapped.every(available)) return 'LIVE';
+  if (mapped.some(available)) return 'PARTIAL';
+  if (mapped.every((s) => s.status === 'OFFLINE')) return 'OFFLINE';
+  if (mapped.some((s) => s.status === 'FAULT')) return 'FAULT';
+  if (mapped.some((s) => s.status === 'STALE')) return 'STALE';
+  return 'UNKNOWN';
+}
+
+// Count stations with any fresh feed while retaining PARTIAL on the detail view.
+export function hasLiveData(status: ReturnType<typeof plantStatus>) {
+  return status === 'LIVE' || status === 'PARTIAL';
+}

@@ -1,0 +1,159 @@
+/* Keep each diagram and its positioned controls on the same coordinate plane. */
+@media (min-width: 901px) {
+  .intake-page:has(> .intake-viewport) > .intake-viewport {
+    --ratio: calc(1600 / 680);
+    width: min(100%, calc((var(--mimic-room, 100dvh) - 12px) * var(--ratio)));
+    margin-inline: auto;
+  }
+  .ips-page:has(.ips-stage) {
+    --ips-bottom: 8px;
+    padding-bottom: var(--ips-bottom);
+  }
+  .ips-page .ips-panel .ips-stage[data-count] {
+    /* Reserve both the station grid and the page's bottom inset. */
+    --station-space: calc(126px + var(--ips-bottom));
+    width: clamp(
+      480px,
+      calc((var(--mimic-room, 100dvh) - var(--station-space)) * 1672 / 510),
+      100%
+    );
+    margin-inline: auto;
+  }
+  .oht-process-page .oht-mimic-fit {
+    max-width: clamp(
+      320px,
+      calc((var(--mimic-room, 100dvh) - 8px) * 1380 / 378),
+      1380px
+    );
+  }
+}
+/* Anchor the equipment to the floor and trim only spare roof above the gauges.
+   Zoomed maps keep their full scrollable canvas. */
+@media (min-width: 1051px) {
+  .intake-page:has(> .intake-viewport) > .intake-viewport {
+    --room: calc(var(--mimic-room, 100dvh) - 12px);
+    width: min(100%, calc(var(--room) * 2.56));
+    max-height: var(--room);
+    position: relative;
+  }
+  .intake-viewport:has(> .intake-map[data-zoomed='false']) {
+    overflow: clip;
+  }
+  .intake-viewport > .intake-map[data-zoomed='false'] {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+  }
+}
+@media (min-width: 1051px) {
+  #main-content:has(.wtp-page > .wtp-overview-fit) {
+    padding-bottom: 0;
+  }
+  .wtp-page .wtp-viewport {
+    width: min(100%, calc((var(--mimic-room, 100dvh) - 12px) * 1656 / 831));
+    margin-inline: auto;
+    container-type: inline-size;
+  }
+  .wtp-page .wtp-zones :is(a, button) {
+    padding-inline: 0.35cqw;
+    gap: 0.22cqw;
+    font-size: 0.72cqw;
+  }
+  .wtp-page .wtp-zones :is(a, button) svg {
+    width: 0.93cqw;
+    height: 0.93cqw;
+  }
+}
+@media (min-width: 901px) and (max-width: 1050px) {
+  .wtp-page .wtp-viewport > .wtp-scene {
+    max-height: calc(var(--mimic-room, 100dvh) - 12px);
+  }
+}
+@media (min-width: 961px) {
+  .wtp-detail.wtp-section[open] {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .wtp-detail.wtp-section .wtp-detail-body {
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .wtp-detail.wtp-section .wtp-zone-readings {
+    max-height: 100%;
+    min-height: 0;
+  }
+  .wtp-detail.wtp-section .wtp-detail-scene,
+  .wtp-detail.wtp-section .wtp-detail-scene > .wtp-scene {
+    height: 100%;
+    min-height: 0;
+  }
+}
+@media (min-width: 901px) and (max-height: 800px),
+  (min-width: 901px) and (max-width: 1150px) {
+  .ips-page .ips-panel .ips-stage[data-count] {
+    --station-space: calc(83px + var(--ips-bottom));
+  }
+  .ips-page .ips-panel .ips-stations {
+    grid-template-columns: 1.2fr repeat(10, minmax(0, 1fr));
+    margin: 3px 1% 5px;
+    padding: 3px;
+    gap: 4px;
+  }
+  .ips-page .ips-stations > * {
+    min-height: 32px;
+    font-size: 12px;
+  }
+  .ips-page .ips-stations > *:first-child {
+    grid-row: span 2;
+    gap: 2px;
+  }
+  .ips-page :is(.ips-tabs, .ips-filter, .ips-assets) {
+    margin-bottom: clamp(8px, 1.5dvh, 12px);
+  }
+  .ips-page .ips-panel > header {
+    padding-block: 3px;
+  }
+  .ips-page .ips-panel h1 {
+    font-size: 20px;
+  }
+  .ips-page .ips-filter > *,
+  .ips-page .ips-assets a,
+  .ips-page .ips-tabs button {
+    min-height: 32px;
+  }
+  .ips-page .ips-assets {
+    min-height: 37px;
+  }
+  .intake-page .intake-toolbar {
+    margin-block: 6px;
+  }
+  .intake-page .intake-kpi {
+    min-height: 54px;
+    padding-block: 4px;
+  }
+  .oht-process-page > nav:first-child {
+    margin-bottom: 2px;
+  }
+  .oht-process-page > nav:first-child a {
+    min-height: 28px;
+  }
+  .oht-process-page .oht-station-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .oht-process-page .oht-station-links > * {
+    flex: none;
+  }
+}
+
+@container (max-width: 1060px) {
+  .intake-map .intake-anchor[data-intake-signal] {
+    min-height: 0;
+    font-size: clamp(8px, 1.3cqw, 13px);
+    padding: 2px 5px;
+  }
+  .intake-map .intake-anchor[data-intake-signal] strong {
+    font-size: inherit;
+  }
+}

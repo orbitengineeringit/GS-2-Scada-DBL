@@ -281,6 +281,16 @@ class SessionStore {
     return deleted;
   }
 
+  /** Check the session behind an open socket without extending its idle timeout. */
+  monitorSession(verifiedSessionId: string): () => boolean {
+    const sessionHash = hashSha256(verifiedSessionId);
+    return () => {
+      const entry = this.sessions.get(sessionHash);
+      const now = Date.now();
+      return !!entry && now < entry.expiresAt && now - entry.lastAccessedAt <= this.idleTimeoutMs;
+    };
+  }
+
   /**
    * Destroy a session only after validating the signed cookie's HMAC signature.
    */

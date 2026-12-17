@@ -1,0 +1,691 @@
+{
+  "source": "Authenticated browser, loopback MQTT, in-memory gateway",
+  "browsers": {
+    "chromium": {
+      "version": "159.0.8154.59",
+      "stations": [
+        {
+          "deviceId": "IPS-04",
+          "checks": [
+            "Unknown before telemetry, IPS-2 unavailable",
+            "Good zero, independent level and stopped pumps",
+            "Station history and CSV stay isolated",
+            "360px pressure close-up responds to a new sample",
+            "Fresh signed inlet flow, one pump running, motion preference",
+            "Reverse flow, zero flow during RUN, empty tank, isolated bad flow, trip",
+            "Station isolation, navigation and authoritative snapshot on refresh",
+            "Responsive viewport sweep",
+            "Broker disconnect, resubscription and fresh telemetry"
+          ],
+          "viewports": [
+            [
+              320,
+              568
+            ],
+            [
+              360,
+              800
+            ],
+            [
+              375,
+              812
+            ],
+            [
+              390,
+              844
+            ],
+            [
+              430,
+              932
+            ],
+            [
+              768,
+              1024
+            ],
+            [
+              1024,
+              768
+            ],
+            [
+              1280,
+              720
+            ],
+            [
+              1440,
+              900
+            ],
+            [
+              1672,
+              941
+            ],
+            [
+              1920,
+              1080
+            ],
+            [
+              2560,
+              1440
+            ],
+            [
+              800,
+              360
+            ]
+          ]
+        },
+        {
+          "deviceId": "IPS-07.1",
+          "checks": [
+            "Unknown before telemetry, IPS-2 unavailable",
+            "Good zero, independent level and stopped pumps",
+            "Station history and CSV stay isolated",
+            "360px pressure close-up responds to a new sample",
+            "Fresh signed inlet flow, one pump running, motion preference",
+            "Reverse flow, zero flow during RUN, empty tank, isolated bad flow, trip",
+            "Station isolation, navigation and authoritative snapshot on refresh",
+            "Responsive viewport sweep",
+            "Broker disconnect, resubscription and fresh telemetry"
+          ],
+          "viewports": [
+            [
+              320,
+              568
+            ],
+            [
+              360,
+              800
+            ],
+            [
+              375,
+              812
+            ],
+            [
+              390,
+              844
+            ],
+            [
+              430,
+              932
+            ],
+            [
+              768,
+              1024
+            ],
+            [
+              1024,
+              768
+            ],
+            [
+              1280,
+              720
+            ],
+            [
+              1440,
+              900
+            ],
+            [
+              1672,
+              941
+            ],
+            [
+              1920,
+              1080
+            ],
+            [
+              2560,
+              1440
+            ],
+            [
+              800,
+              360
+            ]
+          ]
+        },
+        {
+          "deviceId": "IPS-12",
+          "checks": [
+            "Unknown before telemetry, IPS-2 unavailable",
+            "Good zero, independent level and stopped pumps",
+            "Station history and CSV stay isolated",
+            "360px pressure close-up responds to a new sample",
+            "Fresh signed inlet flow, one pump running, motion preference",
+            "Reverse flow, zero flow during RUN, empty tank, isolated bad flow, trip",
+            "Station isolation, navigation and authoritative snapshot on refresh",
+            "Responsive viewport sweep",
+            "Broker disconnect, resubscription and fresh telemetry"
+          ],
+          "viewports": [
+            [
+              320,
+              568
+            ],
+            [
+              360,
+              800
+            ],
+            [
+              375,
+              812
+            ],
+            [
+              390,
+              844
+            ],
+            [
+              430,
+              932
+            ],
+            [
+              768,
+              1024
+            ],
+            [
+              1024,
+              768
+            ],
+            [
+              1280,
+              720
+            ],
+            [
+              1440,
+              900
+            ],
+            [
+              1672,
+              941
+            ],
+            [
+              1920,
+              1080
+            ],
+            [
+              2560,
+              1440
+            ],
+            [
+              800,
+              360
+            ]
+          ]
+        },
+        {
+          "deviceId": "IPS-17",
+          "checks": [
+            "Unknown before telemetry, IPS-2 unavailable",
+            "Good zero, independent level and stopped pumps",
+            "Station history and CSV stay isolated",
+            "360px pressure close-up responds to a new sample",
+            "Fresh signed inlet flow, one pump running, motion preference",
+            "Reverse flow, zero flow during RUN, empty tank, isolated bad flow, trip",
+            "Station isolation, navigation and authoritative snapshot on refresh",
+            "Responsive viewport sweep",
+            "Broker disconnect, resubscription and fresh telemetry"
+          ],
+          "viewports": [
+            [
+              320,
+              568
+            ],
+            [
+              360,
+              800
+            ],
+            [
+              375,
+              812
+            ],
+            [
+              390,
+              844
+            ],
+            [
+              430,
+              932
+            ],
+            [
+              768,
+              1024
+            ],
+            [
+              1024,
+              768
+            ],
+            [
+              1280,
+              720
+            ],
+            [
+              1440,
+              900
+            ],
+            [
+              1672,
+              941
+            ],
+            [
+              1920,
+              1080
+            ],
+            [
+              2560,
+              1440
+            ],
+            [
+              800,
+              360
+            ]
+          ]
+        },
+        {
+          "deviceId": "IPS-18",
+          "checks": [
+            "Unknown before telemetry, IPS-2 unavailable",
+            "Good zero, independent level and stopped pumps",
+            "Station history and CSV stay isolated",
+            "360px pressure close-up responds to a new sample",
+            "Fresh signed inlet flow, one pump running, motion preference",
+            "Reverse flow, zero flow during RUN, empty tank, isolated bad flow, trip",
+            "Station isolation, navigation and authoritative snapshot on refresh",
+            "Responsive viewport sweep",
+            "Broker disconnect, resubscription and fresh telemetry"
+          ],
+          "viewports": [
+            [
+              320,
+              568
+            ],
+            [
+              360,
+              800
+            ],
+            [
+              375,
+              812
+            ],
+            [
+              390,
+              844
+            ],
+            [
+              430,
+              932
+            ],
+            [
+              768,
+              1024
+            ],
+            [
+              1024,
+              768
+            ],
+            [
+              1280,
+              720
+            ],
+            [
+              1440,
+              900
+            ],
+            [
+              1672,
+              941
+            ],
+            [
+              1920,
+              1080
+            ],
+            [
+              2560,
+              1440
+            ],
+            [
+              800,
+              360
+            ]
+          ]
+        },
+        {
+          "deviceId": "IPS-20",
+          "checks": [
+            "Unknown before telemetry, IPS-2 unavailable",
+            "Good zero, independent level and stopped pumps",
+            "Station history and CSV stay isolated",
+            "360px pressure close-up responds to a new sample",
+            "Fresh signed inlet flow, one pump running, motion preference",
+            "Reverse flow, zero flow during RUN, empty tank, isolated bad flow, trip",
+            "Station isolation, navigation and authoritative snapshot on refresh",
+            "Responsive viewport sweep",
+            "Broker disconnect, resubscription and fresh telemetry"
+          ],
+          "viewports": [
+            [
+              320,
+              568
+            ],
+            [
+              360,
+              800
+            ],
+            [
+              375,
+              812
+            ],
+            [
+              390,
+              844
+            ],
+            [
+              430,
+              932
+            ],
+            [
+              768,
+              1024
+            ],
+            [
+              1024,
+              768
+            ],
+            [
+              1280,
+              720
+            ],
+            [
+              1440,
+              900
+            ],
+            [
+              1672,
+              941
+            ],
+            [
+              1920,
+              1080
+            ],
+            [
+              2560,
+              1440
+            ],
+            [
+              800,
+              360
+            ]
+          ]
+        },
+        {
+          "deviceId": "IPS-01",
+          "checks": [
+            "Unknown before telemetry, IPS-2 unavailable",
+            "Good zero, independent level and stopped pumps",
+            "Station history and CSV stay isolated",
+            "360px pressure close-up responds to a new sample",
+            "Fresh signed inlet flow, one pump running, motion preference",
+            "Reverse flow, zero flow during RUN, empty tank, isolated bad flow, trip",
+            "Station isolation, navigation and authoritative snapshot on refresh",
+            "Responsive viewport sweep",
+            "Broker disconnect, resubscription and fresh telemetry"
+          ],
+          "viewports": [
+            [
+              320,
+              568
+            ],
+            [
+              360,
+              800
+            ],
+            [
+              375,
+              812
+            ],
+            [
+              390,
+              844
+            ],
+            [
+              430,
+              932
+            ],
+            [
+              768,
+              1024
+            ],
+            [
+              1024,
+              768
+            ],
+            [
+              1280,
+              720
+            ],
+            [
+              1440,
+              900
+            ],
+            [
+              1672,
+              941
+            ],
+            [
+              1920,
+              1080
+            ],
+            [
+              2560,
+              1440
+            ],
+            [
+              800,
+              360
+            ]
+          ]
+        },
+        {
+          "deviceId": "IPS-03",
+          "checks": [
+            "Unknown before telemetry, IPS-2 unavailable",
+            "Good zero, independent level and stopped pumps",
+            "Station history and CSV stay isolated",
+            "360px pressure close-up responds to a new sample",
+            "Fresh signed inlet flow, one pump running, motion preference",
+            "Reverse flow, zero flow during RUN, empty tank, isolated bad flow, trip",
+            "Station isolation, navigation and authoritative snapshot on refresh",
+            "Responsive viewport sweep",
+            "Broker disconnect, resubscription and fresh telemetry"
+          ],
+          "viewports": [
+            [
+              320,
+              568
+            ],
+            [
+              360,
+              800
+            ],
+            [
+              375,
+              812
+            ],
+            [
+              390,
+              844
+            ],
+            [
+              430,
+              932
+            ],
+            [
+              768,
+              1024
+            ],
+            [
+              1024,
+              768
+            ],
+            [
+              1280,
+              720
+            ],
+            [
+              1440,
+              900
+            ],
+            [
+              1672,
+              941
+            ],
+            [
+              1920,
+              1080
+            ],
+            [
+              2560,
+              1440
+            ],
+            [
+              800,
+              360
+            ]
+          ]
+        },
+        {
+          "deviceId": "IPS-06",
+          "checks": [
+            "Unknown before telemetry, IPS-2 unavailable",
+            "Good zero, independent level and stopped pumps",
+            "Station history and CSV stay isolated",
+            "360px pressure close-up responds to a new sample",
+            "Fresh signed inlet flow, one pump running, motion preference",
+            "Reverse flow, zero flow during RUN, empty tank, isolated bad flow, trip",
+            "Station isolation, navigation and authoritative snapshot on refresh",
+            "Responsive viewport sweep",
+            "Broker disconnect, resubscription and fresh telemetry"
+          ],
+          "viewports": [
+            [
+              320,
+              568
+            ],
+            [
+              360,
+              800
+            ],
+            [
+              375,
+              812
+            ],
+            [
+              390,
+              844
+            ],
+            [
+              430,
+              932
+            ],
+            [
+              768,
+              1024
+            ],
+            [
+              1024,
+              768
+            ],
+            [
+              1280,
+              720
+            ],
+            [
+              1440,
+              900
+            ],
+            [
+              1672,
+              941
+            ],
+            [
+              1920,
+              1080
+            ],
+            [
+              2560,
+              1440
+            ],
+            [
+              800,
+              360
+            ]
+          ]
+        },
+        {
+          "deviceId": "IPS-08",
+          "checks": [
+            "Unknown before telemetry, IPS-2 unavailable",
+            "Good zero, independent level and stopped pumps",
+            "Station history and CSV stay isolated",
+            "360px pressure close-up responds to a new sample",
+            "Fresh signed inlet flow, one pump running, motion preference",
+            "Reverse flow, zero flow during RUN, empty tank, isolated bad flow, trip",
+            "Station isolation, navigation and authoritative snapshot on refresh",
+            "Responsive viewport sweep",
+            "Broker disconnect, resubscription and fresh telemetry"
+          ],
+          "viewports": [
+            [
+              320,
+              568
+            ],
+            [
+              360,
+              800
+            ],
+            [
+              375,
+              812
+            ],
+            [
+              390,
+              844
+            ],
+            [
+              430,
+              932
+            ],
+            [
+              768,
+              1024
+            ],
+            [
+              1024,
+              768
+            ],
+            [
+              1280,
+              720
+            ],
+            [
+              1440,
+              900
+            ],
+            [
+              1672,
+              941
+            ],
+            [
+              1920,
+              1080
+            ],
+            [
+              2560,
+              1440
+            ],
+            [
+              800,
+              360
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "failures": []
+}

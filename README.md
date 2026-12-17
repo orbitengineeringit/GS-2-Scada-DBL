@@ -1,3 +1,5 @@
+> **17 December 2026 · Production hold.** See the [current release check](docs/RELEASE_CHECK_2026-12-17.md) for live storage evidence, one-minute OHT cutover, report limits and outstanding TLS, capacity and recovery checks. This supersedes older readiness claims.
+
 # DBL Gandhisagar WebSCADA — 12-OHT Water Monitoring System
 ### Dilip Buildcon Limited — Gandhisagar Package, District Neemuch (M.P.)
 
@@ -234,3 +236,43 @@ DBL OHT SCADA/
 - **Client:** Dilip Buildcon Limited (DBL)
 - **Project:** Gandhisagar Package, District Neemuch (M.P.)
 - **Authority:** Proprietary industrial monitoring system for municipal water infrastructure. All rights reserved.
+
+## Intake Well
+
+Open **Intake** on the dashboard, or go to `/intake` after signing in. Select a pump or transmitter to inspect its feedback, quality, age and trend. The mobile instrument list provides the same information as the diagram. Open **WTP** or visit `/wtp` for the treatment plant process diagram, equipment inspection, trends and records. The [WTP commissioning runbook](docs/RUNBOOK.md#water-treatment-plant) describes tag mapping and local validation. Open **IPS** at `/ips` to select IPS-1, IPS-3, IPS-4, IPS-6, IPS-7.1, IPS-8, IPS-12, IPS-17, IPS-18 or IPS-20. Each station has its own read-only mimic, signal details, trends and records. See the [IPS configuration](docs/RUNBOOK.md#ips-stations).
+
+The project's default configuration subscribes to the Intake and WTP topics below. For an isolated development demonstration, use a local test broker and memory storage, remove both `MQTT_INTAKE_TOPIC` and `MQTT_WTP_TOPIC` from the active environment files, set both tag maps to `{}`, and enable `ENABLE_DEMO_SIMULATOR=true`. Start the API and web app with `pnpm dev`. The gateway generates the explicitly labelled simulated observations.
+
+See [Intake configuration and verification](docs/RUNBOOK.md#intake-well) for the adapter contract, storage migration and test commands.
+
+### Intake and WTP publisher configuration
+
+| Device ID | Exact MQTT topic | Example signal key |
+| --- | --- | --- |
+| `INTAKE-01` | `dbl/gandhisagar/intake/v1/INTAKE-01/telemetry` | `well_level_pct` |
+| `WTP-01` | `dbl/gandhisagar/wtp/v1/WTP-01/telemetry` | `cwr_level_pct` |
+
+With `INTAKE_TAG_MAP=contract-ids` and `WTP_TAG_MAP=contract-ids`, publishers use signal keys from `packages/contracts/src/intake.ts` and `packages/contracts/src/wtp.ts`. Send the device ID in `device_id`, UTC sample time in `ts`, a boot identifier in `boot_id`, an increasing `seq` and a `signals` object containing each observed key with its `value` and `quality`. A site using different keys can supply an explicit JSON tag map. The gateway subscribes read-only. A first valid observation is required before a reading appears.
+
+
+## WTP process sections · 2026-12-13
+
+Open /wtp and select CLF, Chemical, Filter, Blower, CWR or Sludge pump for a separate read-only mimic. Direct links use /wtp?section=clf with clf, chemical, filter, blower, cwr or sludge. Tap an instrument for quality, age and trend access. See [mobile walkthrough](docs/evidence/wtp/sections-mobile.mp4) recorded in simulation.
+
+
+## CWR instruments · 2026-12-14
+
+Open WTP > CWR > MFM-1 or Pump Temperature. Direct links are /wtp?section=cwr&view=mfm and /wtp?section=cwr&view=temperature. Select a reading for its trend. On mobile, choose one meter feeder at a time.
+
+
+## Plant reports and alarms
+
+Select Intake, WTP, IPS or OHTs in Home, Trends, Reports or Alarms. Navigation retains the selected plant and IPS station. For example, open /history?plant=ips&station=IPS-07.1 or /alarms?plant=wtp. An unqualified /history or /alarms opens the OHT view. Use /history?oht=OHT-06 for an individual tank.
+
+Process reports support a single signal or all signals, rolling windows and IST dates up to 31 days inclusive. A bucket contains the last observation per signal. Refresh updates the history window. CSV uses the same bounds, signal and resolution across pages, with UTC timestamps and a Plant column. The operator screen shows IST.
+
+On Intake, WTP and IPS, the bell counts fresh asserted trip signals. Select a device to see its reported trip samples. The Alarms panel groups repeated trip assertions into one event until good clear feedback arrives. Operators and admins can review and acknowledge events for the selected plant or station. The OHT event engine remains independent. PostgreSQL deployments need migration 010 after the observation tables. See [Process trip events](docs/RUNBOOK.md#process-trip-events). Use scripts/verify_plant_navigation.cjs with the existing local Chrome verification environment and repeat with INTAKE_UNKNOWN=1 for the isolated MQTT fixture.
+
+### Gandhisagar station telemetry
+
+Use the server-side `gandhisagar-v1` preset in INTAKE_TAG_MAP, WTP_TAG_MAP and each enabled IPSxx_TAG_MAP alongside its exact topic in .env.example. The preset resolves to apps/api/src/config/siteTags.ts. Apply database migrations through 010 before starting the gateway. The canonical device packet format and custom JSON maps remain supported. TCP 1883 is for untrusted prototyping only. Use authenticated TLS in production.

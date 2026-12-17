@@ -1,0 +1,14 @@
+@media (min-width: 1280px) {
+  .app-header-row {
+    height: 50px;
+  }
+  .app-primary-nav > a {
+    font-size: clamp(14px, 1vw, 16px);
+    font-weight: 650;
+    padding-inline: clamp(10px, calc(2vw - 16px), 16px);
+  }
+  .app-primary-nav > a > svg {
+    width: 18px;
+    height: 18px;
+  }
+}

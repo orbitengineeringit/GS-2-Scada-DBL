@@ -1,9 +1,30 @@
+import {siteTags} from './siteTags.js';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
+import { IPS_SIGNAL_IDS, IpsSignalIdSchema, type IpsSignalId } from '@dbl-scada/contracts';
+import { INTAKE_SIGNAL_IDS, WTP_SIGNAL_IDS, WtpSignalIdSchema, type WtpSignalId } from '@dbl-scada/contracts';
+import { IntakeDirectionSchema, IntakeSignalIdSchema, safeJsonParse, type IntakeLiveState, type IntakeSignalId } from '@dbl-scada/contracts';
+
+const intakeMappingSchema = z.record(IntakeSignalIdSchema, z.string().trim().min(1).max(128))
+  .refine(mapping => new Set(Object.values(mapping)).size === Object.keys(mapping).length,
+    'Each intake signal must use a distinct tag');
 
 const isTestRuntime = process.env.VITEST === 'true' || process.env.NODE_ENV === 'test';
+function readTagMap(raw: string, ids: readonly string[]) {
+  return raw === 'contract-ids'
+    ? Object.fromEntries(ids.map(id => [id, id]))
+    : safeJsonParse(raw);
+}
+const ipsTopic = z.string().trim().min(1).max(512).regex(/^[^+#\u0000]+$/).optional();
+const ipsMapping = z.record(IpsSignalIdSchema, z.string().trim().min(1).max(128))
+  .refine(mapping => new Set(Object.values(mapping)).size === Object.keys(mapping).length,
+    'Each IPS signal must use a distinct tag');
+const ipsTags = z.string().max(32768).default('{}').transform(raw => ipsMapping.parse(readTagMap(raw, IPS_SIGNAL_IDS)));
+const wtpMappingSchema = z.record(WtpSignalIdSchema, z.string().trim().min(1).max(128))
+  .refine(mapping => new Set(Object.values(mapping)).size === Object.keys(mapping).length,
+    'Each WTP signal must use a distinct tag');
 if (!isTestRuntime || process.env.LOAD_DOTENV_IN_TEST === 'true') {
   dotenv.config();
   dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
@@ -73,6 +94,32 @@ const RawEnvSchema = z.object({
   MQTT_BROKER_URL: z.string().optional(),
   MQTT_ALLOW_INSECURE_PROTOTYPE: optionalBooleanEnv(),
   MQTT_CLIENT_ID: z.string().min(1).default('dbl-gandhisagar-gateway'),
+  MQTT_INTAKE_TOPIC: z.string().trim().min(1).max(512).regex(/^[^+#\u0000]+$/).optional(),
+  MQTT_IPS01_TOPIC: ipsTopic,
+  MQTT_IPS03_TOPIC: ipsTopic,
+  MQTT_IPS06_TOPIC: ipsTopic,
+  MQTT_IPS08_TOPIC: ipsTopic,
+  MQTT_IPS04_TOPIC: ipsTopic,
+  MQTT_IPS071_TOPIC: ipsTopic,
+  MQTT_IPS12_TOPIC: ipsTopic,
+  MQTT_IPS17_TOPIC: ipsTopic,
+  MQTT_IPS18_TOPIC: ipsTopic,
+  MQTT_IPS20_TOPIC: ipsTopic,
+  IPS01_TAG_MAP: ipsTags,
+  IPS03_TAG_MAP: ipsTags,
+  IPS06_TAG_MAP: ipsTags,
+  IPS08_TAG_MAP: ipsTags,
+  IPS04_TAG_MAP: ipsTags,
+  IPS071_TAG_MAP: ipsTags,
+  IPS12_TAG_MAP: ipsTags,
+  IPS17_TAG_MAP: ipsTags,
+  IPS18_TAG_MAP: ipsTags,
+  IPS20_TAG_MAP: ipsTags,
+  MQTT_WTP_TOPIC: z.string().trim().min(1).max(512).regex(/^[^+#\u0000]+$/).optional(),
+  WTP_TAG_MAP: z.string().max(32768).default('{}').transform(raw => wtpMappingSchema.parse(readTagMap(raw, WTP_SIGNAL_IDS))),
+  INTAKE_TAG_MAP: z.string().max(8192).default('{}').transform(raw => intakeMappingSchema.parse(readTagMap(raw, INTAKE_SIGNAL_IDS))),
+  INTAKE_FLOW_DIRECTION: IntakeDirectionSchema.default('unconfirmed'),
+  INTAKE_MANIFOLD_CONFIRMED: optionalBooleanEnv(),
   MQTT_TOPIC_PREFIX: z.string().min(1).default('dbl/gandhisagar/oht/v1'),
   MQTT_OHT01_TOPIC: z.string().min(1).default('dbl/oht/n25/hanspur'),
   MQTT_OHT02_TOPIC: z.string().min(1).default('dbl/oht/n03-01/khimla'),
@@ -175,6 +222,32 @@ export interface Env {
   MQTT_BROKER_URL: string;
   MQTT_ALLOW_INSECURE_PROTOTYPE: boolean;
   MQTT_CLIENT_ID: string;
+  MQTT_INTAKE_TOPIC?: string;
+  MQTT_IPS01_TOPIC?: string;
+  MQTT_IPS03_TOPIC?: string;
+  MQTT_IPS06_TOPIC?: string;
+  MQTT_IPS08_TOPIC?: string;
+  MQTT_IPS04_TOPIC?: string;
+  MQTT_IPS071_TOPIC?: string;
+  MQTT_IPS12_TOPIC?: string;
+  MQTT_IPS17_TOPIC?: string;
+  MQTT_IPS18_TOPIC?: string;
+  MQTT_IPS20_TOPIC?: string;
+  IPS01_TAG_MAP: Partial<Record<IpsSignalId,string>>;
+  IPS03_TAG_MAP: Partial<Record<IpsSignalId,string>>;
+  IPS06_TAG_MAP: Partial<Record<IpsSignalId,string>>;
+  IPS08_TAG_MAP: Partial<Record<IpsSignalId,string>>;
+  IPS04_TAG_MAP: Partial<Record<IpsSignalId,string>>;
+  IPS071_TAG_MAP: Partial<Record<IpsSignalId,string>>;
+  IPS12_TAG_MAP: Partial<Record<IpsSignalId,string>>;
+  IPS17_TAG_MAP: Partial<Record<IpsSignalId,string>>;
+  IPS18_TAG_MAP: Partial<Record<IpsSignalId,string>>;
+  IPS20_TAG_MAP: Partial<Record<IpsSignalId,string>>;
+  MQTT_WTP_TOPIC?: string;
+  WTP_TAG_MAP: Partial<Record<WtpSignalId,string>>;
+  INTAKE_TAG_MAP: Partial<Record<IntakeSignalId,string>>;
+  INTAKE_FLOW_DIRECTION: IntakeLiveState['flowDirection'];
+  INTAKE_MANIFOLD_CONFIRMED?: boolean;
   MQTT_TOPIC_PREFIX: string;
   MQTT_OHT01_TOPIC: string;
   MQTT_OHT02_TOPIC: string;
@@ -253,7 +326,44 @@ function validateCorsOrigins(rawCors: string): string[] {
 }
 
 export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
-  const parsed = RawEnvSchema.parse(rawEnv);
+  const configured = {...rawEnv};
+  for(const [id,tags] of Object.entries(siteTags)){
+    const key=(id.startsWith('IPS')?id.replace(/[-.]/g,''):id.split('-')[0])+'_TAG_MAP';
+    if(configured[key]==='gandhisagar-v1') configured[key]=JSON.stringify(tags);
+  }
+  const parsed = RawEnvSchema.parse(configured);
+  const intakeTopic = parsed.MQTT_INTAKE_TOPIC;
+  const wtpTopic = parsed.MQTT_WTP_TOPIC;
+  const assigned = new Set([intakeTopic, wtpTopic]);
+  for (const code of ['IPS01', 'IPS03', 'IPS06', 'IPS08', 'IPS04','IPS071','IPS12','IPS17','IPS18','IPS20'] as const) {
+    const topic = parsed[`MQTT_${code}_TOPIC`];
+    if (Boolean(topic) !== (Object.keys(parsed[`${code}_TAG_MAP`]).length > 0))
+      throw new Error(`Configure MQTT_${code}_TOPIC and ${code}_TAG_MAP together`);
+    if (!topic) continue;
+    if (assigned.has(topic) || topic.startsWith(parsed.MQTT_TOPIC_PREFIX + '/') ||
+        Object.entries(parsed).some(([key, value]) => /^MQTT_OHT\d+_TOPIC$/.test(key) && value === topic))
+      throw new Error(code + ' must have its own MQTT topic');
+    if (parsed.ENABLE_DEMO_SIMULATOR) throw new Error('Disable the simulator with mapped IPS topics');
+    assigned.add(topic);
+  }
+  if (Boolean(wtpTopic) !== (Object.keys(parsed.WTP_TAG_MAP).length > 0)) {
+    throw new Error('Configure MQTT_WTP_TOPIC and WTP_TAG_MAP together');
+  }
+  if (wtpTopic && (wtpTopic === intakeTopic || wtpTopic.startsWith(parsed.MQTT_TOPIC_PREFIX + '/') ||
+      Object.entries(parsed).some(([key, value]) => /^MQTT_OHT\d+_TOPIC$/.test(key) && value === wtpTopic))) {
+    throw new Error('WTP must have its own MQTT topic');
+  }
+  if (wtpTopic && parsed.ENABLE_DEMO_SIMULATOR) throw new Error('Disable the simulator with a mapped WTP topic');
+  if (intakeTopic && (intakeTopic.startsWith(parsed.MQTT_TOPIC_PREFIX + '/') ||
+      Object.entries(parsed).some(([key, value]) => /^MQTT_OHT\d+_TOPIC$/.test(key) && value === intakeTopic))) {
+    throw new Error('Intake and OHT MQTT namespaces must be distinct');
+  }
+  if (Boolean(intakeTopic) !== (Object.keys(parsed.INTAKE_TAG_MAP).length > 0)) {
+    throw new Error('Configure MQTT_INTAKE_TOPIC and INTAKE_TAG_MAP together');
+  }
+  if (parsed.ENABLE_DEMO_SIMULATOR && parsed.MQTT_INTAKE_TOPIC) {
+    throw new Error('Disable the simulator when using a mapped Intake topic');
+  }
   if (parsed.CHLORINE_RANGE_MIN_PPM >= parsed.CHLORINE_RANGE_MAX_PPM) {
     throw new Error('[CONFIG] CHLORINE_RANGE_MIN_PPM must be strictly less than CHLORINE_RANGE_MAX_PPM');
   }
@@ -261,6 +371,17 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
 
   if (isProduction) {
     const errors: string[] = [];
+    if (parsed.STORAGE_MODE !== 'postgres') errors.push('Require postgres storage');
+    if (!parsed.MQTT_USERNAME?.trim() || !parsed.MQTT_PASSWORD?.trim()) errors.push('Require MQTT_USERNAME and MQTT_PASSWORD');
+    if (rawEnv.DATABASE_SSL_REJECT_UNAUTHORIZED === 'false') errors.push('Require database certificate verification');
+    if (parsed.DATABASE_URL) {
+      try {
+        const db = new URL(parsed.DATABASE_URL);
+        if (!db.hostname || [...db.searchParams.keys()].some(k => /^ssl/i.test(k)))
+          errors.push('Use DATABASE_SSL_CA instead of URL SSL overrides');
+      } catch { errors.push('Invalid DATABASE_URL'); }
+    }
+    if (parsed.ENABLE_DEMO_SIMULATOR) errors.push('Simulation is disabled in production');
 
     const sessionSecret = parsed.SESSION_SECRET?.trim() ?? '';
     if (!sessionSecret) {
@@ -299,6 +420,7 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
     } else {
       try {
         validateCorsOrigins(corsOrigin);
+        if (corsOrigin.split(',').some(o => !o.trim().startsWith('https://'))) errors.push('CORS_ORIGIN requires HTTPS');
       } catch (err) {
         errors.push(err instanceof Error ? err.message : 'CORS_ORIGIN is invalid');
       }

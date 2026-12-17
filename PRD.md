@@ -544,4 +544,8 @@ Not in v1: SCADA control commands, dosing/pump/valve setpoint manipulation, RTU 
 - MQTT.js events and reconnection: https://github.com/mqttjs/MQTT.js
 - Excel workbook worksheet row limit: Microsoft Excel specifications, 1,048,576 rows/worksheet.
 
+### Operator-requested Intake extension · 9 December 2026
+
+The project now includes a separate read-only Intake Well at `/intake`. Its four pump positions, branch pressure instruments, header, flow meter and wet-well illustration follow the operator-supplied design. Live feedback and process movement depend on approved signal mappings. The dashboard also links to the water treatment plant at `/wtp` and the planned IPS module at `/ips`. The twelve-OHT contract and inventory apply to the OHT module. See [Intake commissioning decisions](docs/DECISIONS.md#intake-monitoring-extension).
+
 **End of PRD — Review draft.** Approval of open engineering decisions is required before production deployment, but implementation can proceed with conspicuously labeled development defaults.

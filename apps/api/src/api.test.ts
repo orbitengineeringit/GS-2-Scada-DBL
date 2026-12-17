@@ -319,11 +319,37 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     const alarm = newAlarms[0];
     expect(alarm.state).toBe('ACTIVE_UNACK');
 
+    const summaryFor = (id: string) => server.inject({
+      method: 'GET',
+      url: '/api/v1/alarms/summary?ohtId=' + id,
+      headers: { cookie: authCookie },
+    });
+    expect((await summaryFor('OHT-02')).json().unacknowledgedCount).toBe(1);
+    expect((await summaryFor('OHT-01')).json().unacknowledgedCount).toBe(0);
+    expect((await summaryFor('IPS-01')).statusCode).toBe(400);
+
     // Acknowledge alarm
     const acked = alarmEngine.acknowledgeAlarm(alarm.id, 'operator_test', 'Investigating pump flow');
     expect(acked).not.toBeNull();
     expect(acked?.state).toBe('ACTIVE_ACK'); // Acknowledge does NOT clear condition!
     expect(acked?.acknowledgedBy).toBe('operator_test');
+  });
+
+  it('rejects misplaced report and alarm signals before reading history', async () => {
+    for (const route of [
+      'ips/IPS-07.1/history?signal=p05_trip',
+      'ips/IPS-12/export?signal=header2_pressure_bar',
+      'intake/alarms?signal=flow_m3h',
+      'wtp/alarms/export?signal=inlet_flow_m3h',
+      'wtp/history?signal=well_level_pct',
+    ]) {
+      const response = await server.inject({
+        method: 'GET',
+        url: '/api/v1/' + route,
+        headers: { cookie: authCookie },
+      });
+      expect(response.statusCode, route).toBe(400);
+    }
   });
 
   it('A13/A14: Queries historical records and honors server-side time-of-day filters', async () => {
@@ -1589,7 +1615,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
   });
 
-  it('ROLLUP-5M: Aligns MQTT DB persistence to 5-minute UTC boundaries, handles empty/out-of-range packets, and aggregates 15m/1h queries', async () => {
+  it('ROLLUP-5M: Aggregates one-minute MQTT records into 5-minute UTC boundaries, handles empty/out-of-range packets, and aggregates 15m/1h queries', async () => {
     const oht11Topic = `${env.MQTT_TOPIC_PREFIX}/OHT-11/telemetry`;
     const now = new Date();
     const baseMs = Math.floor(now.getTime() / (15 * 60 * 1000)) * (15 * 60 * 1000);
@@ -1655,6 +1681,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     await mqttGateway.flushPendingWrites();
 
     const bucket0Iso = new Date(bucket0Start).toISOString();
+    const oneMinute = await scadaDb.queryHistory({
+      ohtIds: ['OHT-11'], fromUtc: bucket0Iso, toUtc: new Date(bucket0Start + 300000).toISOString(),
+      resolution: '1m', limit: 20,
+    });
+    expect(oneMinute.records.map(r => r.bucket_at)).toEqual([4, 1].map(m =>
+      new Date(bucket0Start + m * 60000).toISOString()));
     const res5m = await scadaDb.queryHistory({
       ohtIds: ['OHT-11'],
       fromUtc: new Date(bucket0Start - 60 * 1000).toISOString(),

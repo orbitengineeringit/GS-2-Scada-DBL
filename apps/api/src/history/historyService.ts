@@ -19,7 +19,8 @@ export class HistoryService {
   getUtcBoundsForPreset(
     preset: string,
     customFrom?: string,
-    customTo?: string
+    customTo?: string,
+    daily = false
   ): { fromUtc: string; toUtc: string; fromIst: string; toIst: string } {
     const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
     const nowUtc = Date.now();
@@ -30,20 +31,20 @@ export class HistoryService {
 
     if (preset === 'today') {
       startIst.setUTCHours(0, 0, 0, 0);
-      endIst.setUTCHours(23, 59, 59, 999);
+      endIst.setUTCHours(24, 0, 0, 0);
     } else if (preset === 'yesterday') {
       startIst.setUTCDate(startIst.getUTCDate() - 1);
       startIst.setUTCHours(0, 0, 0, 0);
       endIst.setUTCDate(endIst.getUTCDate() - 1);
-      endIst.setUTCHours(23, 59, 59, 999);
+      endIst.setUTCHours(24, 0, 0, 0);
     } else if (preset === '7d') {
-      startIst.setUTCDate(startIst.getUTCDate() - 7);
+      startIst.setUTCDate(startIst.getUTCDate() - 6);
       startIst.setUTCHours(0, 0, 0, 0);
-      endIst.setUTCHours(23, 59, 59, 999);
+      endIst.setUTCHours(24, 0, 0, 0);
     } else if (preset === '30d') {
-      startIst.setUTCDate(startIst.getUTCDate() - 30);
+      startIst.setUTCDate(startIst.getUTCDate() - 29);
       startIst.setUTCHours(0, 0, 0, 0);
-      endIst.setUTCHours(23, 59, 59, 999);
+      endIst.setUTCHours(24, 0, 0, 0);
     } else if (preset === 'custom') {
       if (!customFrom || !customTo) {
         throw new Error('Custom preset requires both from and to timestamps');
@@ -53,8 +54,8 @@ export class HistoryService {
       if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || fromMs > toMs) {
         throw new Error('Invalid custom date range');
       }
-      if (toMs - fromMs > MAX_HISTORY_RANGE_MS) {
-        throw new Error('Requested custom range exceeds maximum allowed 366-day window');
+      if (toMs - fromMs > MAX_HISTORY_RANGE_MS * (daily ? 10 : 1)) {
+        throw new Error('Use daily resolution above 366 days (maximum 3660 days)');
       }
       return {
         fromUtc: new Date(fromMs).toISOString(),
@@ -85,13 +86,14 @@ export class HistoryService {
   }
 
   async getHistory(query: HistoryQuery & { limit?: number }): Promise<HistoryResponse> {
-    const bounds = this.getUtcBoundsForPreset(query.preset, query.from, query.to);
+    const bounds = this.getUtcBoundsForPreset(query.preset, query.from, query.to, query.resolution === '1d');
     const resolution = query.resolution ?? '5m';
 
     const { records, nextCursor, total } = await scadaDb.queryHistory({
       ohtIds: query.ohtIds,
       fromUtc: bounds.fromUtc,
       toUtc: bounds.toUtc,
+      quality: query.quality,
       timeOfDayStart: query.timeOfDayStart,
       timeOfDayEnd: query.timeOfDayEnd,
       resolution,
@@ -148,7 +150,7 @@ export class HistoryService {
     const toUtc = new Date(toMs).toISOString();
     const resolution = query.resolution ?? '5m';
 
-    const { records } = await scadaDb.queryHistory({
+    const { records, nextCursor } = await scadaDb.queryHistory({
       ohtIds: query.ohtIds,
       fromUtc,
       toUtc,
@@ -156,6 +158,7 @@ export class HistoryService {
       limit: 10000,
     });
 
+    if (nextCursor) throw new Error('Too many trend points. Choose a shorter range or coarser interval.');
     const series: TankTrendSeries[] = [];
 
     for (const ohtId of query.ohtIds) {

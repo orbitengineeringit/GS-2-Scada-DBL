@@ -1,0 +1,332 @@
+.cwr-nav,
+.cwr-electric nav {
+  display: flex;
+  gap: 4px;
+  background: #268bff10;
+  padding: 4px;
+  border-radius: 12px;
+}
+.cwr-nav {
+  margin-inline: auto 16px;
+}
+.cwr-nav button,
+.cwr-electric nav button {
+  border-radius: 9px;
+  padding: 8px 14px;
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--ink);
+}
+.cwr-nav button[aria-pressed='true'],
+.cwr-electric nav button[aria-pressed='true'] {
+  color: white;
+  background: #056acb;
+  box-shadow: 0 3px 7px #0058ba29;
+}
+.cwr-electric,
+.cwr-thermal {
+  min-height: 0;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+.cwr-electric {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.cwr-electric nav {
+  display: none;
+}
+.cwr-electric table {
+  width: 100%;
+  height: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: clamp(13px, 1.6dvh, 16px);
+}
+.cwr-electric thead {
+  background: linear-gradient(180deg, #105da6, #083a73);
+  color: white;
+}
+.cwr-electric th:first-child {
+  width: 21%;
+  text-align: left;
+  padding: 0 1.2%;
+}
+.cwr-electric th small {
+  float: right;
+  color: var(--muted);
+  font-weight: 600;
+}
+.cwr-electric th {
+  font-weight: 650;
+}
+.cwr-electric thead th {
+  padding: 6px;
+}
+.cwr-electric tr:nth-child(even) {
+  background: #188bfe0c;
+}
+.cwr-electric tbody tr:hover {
+  background: #188bfe17;
+}
+.cwr-electric td {
+  border-left: 1px solid var(--line);
+}
+.cwr-electric tbody tr:is(:nth-child(5), :nth-child(9), :nth-child(12)) {
+  border-top: 1px solid var(--line);
+}
+.cwr-face {
+  margin: 0 auto 4px;
+  padding: 4px;
+  width: 94px;
+  border-radius: 6px;
+  background: linear-gradient(125deg, #5e7588, #11273e);
+  border: 1px solid #8ca5ba;
+  box-shadow: 0 2px 5px #03234299;
+}
+.cwr-face span {
+  display: block;
+  color: #16343c;
+  font: 700 13px monospace;
+  background: #c3edeb;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 3px #13314169;
+}
+.cwr-face i {
+  display: block;
+  height: 4px;
+  width: 36px;
+  margin: 4px auto 0;
+  background: repeating-linear-gradient(
+    to right,
+    #bfd1df 0 8px,
+    transparent 8px 13px
+  );
+}
+.cwr-value {
+  color: var(--blue);
+  font-weight: 700;
+  width: 100%;
+  height: 100%;
+  min-height: 22px;
+  border-radius: 6px;
+}
+.cwr-value:hover,
+.cwr-value:focus-visible {
+  background: #1280f222;
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.cwr-value small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.cwr-thermal {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  grid-template-rows: repeat(2, minmax(158px, 1fr));
+}
+.cwr-thermal article {
+  container-type: size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px;
+  background: linear-gradient(170deg, #1f90ff0e, transparent);
+  box-shadow: 0 3px 6px #0028550a;
+}
+.cwr-thermal h3 {
+  font-size: clamp(15px, 2dvh, 21px);
+  font-weight: 750;
+}
+.cwr-motor {
+  width: 100%;
+  height: 100%;
+}
+.cwr-thermal article > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  width: 100%;
+  max-width: clamp(300px, calc((100cqh - 76px) * 3.3), 590px);
+  gap: 5px;
+}
+.cwr-thermal article > div > div {
+  border-radius: 9px;
+  background: #1283ff0d;
+  padding: 4px 0;
+}
+.cwr-thermal label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.cwr-thermal button {
+  height: auto;
+  font-size: clamp(16px, 2.6dvh, 25px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cwr-thermal .cwr-value span {
+    animation: cwr-sample 0.6s ease-out;
+  }
+}
+@keyframes cwr-sample {
+  from {
+    background: #13cde530;
+  }
+  to {
+    background: transparent;
+  }
+}
+@media (max-height: 680px) and (min-width: 961px) {
+  .wtp-section:has(.cwr-nav) {
+    padding: 8px;
+  }
+  .wtp-section:has(.cwr-nav) header,
+  .wtp-section:has(.cwr-nav) .wtp-switch {
+    margin: 0 0 5px;
+  }
+  .wtp-section:has(.cwr-nav) .wtp-switch button {
+    min-height: 32px;
+  }
+  .wtp-section:has(.cwr-nav) h2 {
+    font-size: 18px;
+  }
+  .cwr-face i {
+    display: none;
+  }
+  .cwr-face {
+    padding: 2px;
+    margin-bottom: 2px;
+  }
+  .cwr-electric thead th {
+    padding: 3px;
+  }
+}
+@media (max-width: 960px) {
+  .wtp-section header:has(.cwr-nav) {
+    flex-wrap: wrap;
+  }
+  .cwr-nav {
+    order: 3;
+    margin: 5px 0 0;
+    width: 100%;
+  }
+  .cwr-nav button,
+  .cwr-electric nav button {
+    flex: auto;
+    font-size: 13px;
+    min-height: 42px;
+    padding: 5px;
+  }
+  .cwr-electric nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .cwr-electric [data-active='false'] {
+    display: none;
+  }
+  .cwr-electric th:first-child {
+    width: 56%;
+    padding-inline: 6px;
+  }
+  .cwr-electric td {
+    height: 38px;
+  }
+  .cwr-electric table {
+    height: auto;
+    font-size: 14px;
+  }
+  .cwr-thermal {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-rows: clamp(210px, 55vw, 300px);
+  }
+  .cwr-thermal article {
+    padding: 6px;
+  }
+  .cwr-thermal label {
+    font-size: 12px;
+  }
+  .cwr-thermal button {
+    font-size: 16px;
+  }
+  .cwr-thermal .cwr-value small {
+    font-size: 10px;
+  }
+}
+
+@media (min-width: 961px) and (max-height: 600px) {
+  .cwr-electric .cwr-value {
+    min-height: 18px;
+    line-height: 1.1;
+  }
+  .cwr-electric table {
+    line-height: 1.1;
+  }
+  .cwr-thermal article {
+    padding: 5px;
+  }
+  .cwr-thermal article > div {
+    max-width: 100%;
+  }
+}
+
+.cwr-thermal h3 small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cwr-motor {
+  --sensor: #0788f1;
+}
+.cwr-motor [data-tone='unknown'] {
+  --sensor: #7c8896;
+}
+.cwr-value {
+  position: relative;
+  overflow: hidden;
+}
+.cwr-value i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.48;
+  transform-origin: left;
+}
+.cwr-motor [data-tone='warning'],
+.cwr-value[data-tone='warning'],
+.cwr-face[data-tone='warning'] span {
+  --sensor: #ff9900;
+  color: #804000;
+  background: #ffedbf;
+}
+.cwr-motor [data-tone='critical'],
+.cwr-value[data-tone='critical'],
+.cwr-face[data-tone='critical'] span {
+  --sensor: #ff3434;
+  color: #a00d21;
+  background: #ffdde2;
+}
+.cwr-motor :is([data-tone='warning'], [data-tone='critical']) ellipse {
+  filter: drop-shadow(0 0 6px var(--sensor));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cwr-value i {
+    transition: transform 0.45s;
+  }
+  .cwr-motor ellipse {
+    transition:
+      opacity 0.45s,
+      fill 0.45s;
+  }
+}
+@media (max-width: 380px) {
+  .cwr-thermal button {
+    font-size: 14px;
+  }
+}

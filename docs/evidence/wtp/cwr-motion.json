@@ -1,0 +1,42 @@
+[
+  {
+    "id": "cwr_flow_m3h",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "booster_flow_m3h",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "cwr_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "cwr_p02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "cwr_p03_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "cwr_p04_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "booster_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "booster_p02_run",
+    "active": true,
+    "moved": true
+  }
+]

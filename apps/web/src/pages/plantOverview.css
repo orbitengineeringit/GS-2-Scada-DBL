@@ -1,0 +1,243 @@
+.plant-picker,
+.plant-overview header,
+.plant-chart footer,
+.plant-overview a,
+.plant-picker button,
+.plant-values > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.plant-picker,
+.plant-summary,
+.plant-chart {
+  background: #fff;
+  border: 1px solid #e3ebf6;
+  border-radius: 16px;
+  box-shadow: 0 2px 8px #14234007;
+}
+.plant-picker {
+  padding: 5px;
+  gap: 4px;
+}
+.plant-picker button {
+  flex: 1;
+  justify-content: center;
+  min-height: 42px;
+  border-radius: 11px;
+  color: #496079;
+  font-weight: 650;
+  font-size: 14px;
+}
+.plant-picker button:hover {
+  background: #eff6ff;
+}
+.plant-picker button[aria-pressed='true'] {
+  background: #0768ec;
+  color: white;
+  box-shadow: 0 3px 6px #046aff29;
+}
+.plant-summary,
+.plant-chart {
+  padding: 16px;
+  min-width: 0;
+}
+.plant-overview header {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.plant-summary h2 {
+  font-size: 18px;
+  font-weight: 750;
+}
+.plant-summary .network-state {
+  margin: 0;
+}
+.plant-summary a {
+  margin-left: auto;
+  color: #2563eb;
+  font-weight: 650;
+  font-size: 14px;
+  gap: 4px;
+}
+.plant-values,
+.plant-plots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.plant-values > div {
+  border: 1px solid #e4ebf5;
+  padding: 12px;
+  border-radius: 12px;
+  box-shadow: 0 1px 4px #1229490a;
+}
+.plant-values svg {
+  flex: none;
+}
+.plant-values strong {
+  display: block;
+  font-size: clamp(15px, 1.2vw, 19px);
+  overflow-wrap: anywhere;
+}
+.plant-overview {
+  font-variant-numeric: tabular-nums;
+}
+.plant-overview small,
+.plant-chart footer,
+.plant-empty {
+  color: #566e8b;
+  font-size: 12px;
+}
+.plant-plots {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.plant-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.plant-chart header,
+.plant-chart footer {
+  justify-content: space-between;
+}
+.plant-chart h3 {
+  font-size: 14px;
+  font-weight: 700;
+}
+.plant-chart svg {
+  width: 100%;
+  flex: 1;
+  min-height: 100px;
+}
+.plant-overview select {
+  background: transparent;
+  border: 1px solid #d7e2f1;
+  padding: 6px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.plant-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border: 1px dashed #d7e2f1;
+  border-radius: 10px;
+  min-height: 110px;
+}
+.plant-bars {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+}
+.plant-bars > div {
+  display: grid;
+  grid-template-columns: auto minmax(12px, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.plant-bars > div > div {
+  background: #edf2f8;
+  border-radius: 4px;
+  height: 7px;
+}
+.plant-bars i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.plant-bars[data-dense='true'] {
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14px;
+}
+.plant-bars[data-dense='true'] > div {
+  font-size: 11px;
+  gap: 4px;
+}
+.dark
+  :is(
+    .plant-summary,
+    .plant-chart,
+    .plant-picker,
+    .plant-values > div,
+    .plant-overview select
+  ) {
+  background: #0f172a;
+  border-color: #334155;
+}
+.dark
+  :is(
+    .plant-overview small,
+    .plant-chart footer,
+    .plant-empty,
+    .plant-picker button:not([aria-pressed='true'])
+  ) {
+  color: #bacce1;
+}
+.dark .plant-summary a {
+  color: #93c5fd;
+}
+.dark
+  :is(
+    .plant-bars > div > div,
+    .plant-picker button:hover:not([aria-pressed='true'])
+  ) {
+  background: #24374e;
+}
+@media (max-width: 1200px) {
+  .plant-plots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .plant-values {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .plant-plots {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plant-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .plant-values > div {
+    padding: 9px;
+    gap: 6px;
+  }
+  .plant-values > div:last-child {
+    grid-column: 1/-1;
+  }
+  .plant-picker button {
+    flex-direction: column;
+    font-size: 12px;
+    gap: 2px;
+    min-height: 48px;
+  }
+  .plant-summary,
+  .plant-chart {
+    padding: 11px;
+  }
+  .plant-values svg {
+    width: 15px;
+  }
+  .plant-overview select {
+    min-height: 40px;
+  }
+  .plant-summary a {
+    margin-left: 0;
+  }
+}
+
+.plant-bars [data-signed='true'] {
+  position: relative;
+}
+.plant-bars [data-signed='true']::after {
+  content: '';
+  position: absolute;
+  inset: -2px auto -2px 50%;
+  width: 1px;
+  background: #8494a9;
+}

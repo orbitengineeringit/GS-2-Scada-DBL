@@ -4,7 +4,7 @@ import { OhtIdSchema, type OhtId } from './oht.js';
 export const HistoryPresetSchema = z.enum(['today', 'yesterday', '7d', '30d', 'custom']);
 export type HistoryPreset = z.infer<typeof HistoryPresetSchema>;
 
-export const HistoryResolutionSchema = z.enum(['raw', '1m', '5m', '15m', '1h']);
+export const HistoryResolutionSchema = z.enum(['raw', '1m', '5m', '15m', '1h', '1d']);
 export type HistoryResolution = z.infer<typeof HistoryResolutionSchema>;
 
 const ValidIsoDateString = z
@@ -32,6 +32,7 @@ export const HistoryQuerySchema = z.object({
   timeOfDayStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), // e.g. "09:00"
   timeOfDayEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), // e.g. "17:00"
   cursor: ValidHistoryCursor.optional(),
+  quality: z.enum(['good', 'uncertain', 'bad', 'missing']).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(100),
 });
 export type HistoryQuery = z.infer<typeof HistoryQuerySchema>;

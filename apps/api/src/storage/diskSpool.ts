@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-export type SpoolRecordType = 'minute' | 'hour' | 'alarm' | 'audit';
+export type SpoolRecordType = 'minute' | 'hour' | 'alarm' | 'audit' | 'intake' | 'wtp' | 'ips01' | 'ips03' | 'ips06' | 'ips08' | 'ips04' | 'ips071' | 'ips12' | 'ips17' | 'ips18' | 'ips20';
 
 export interface SpoolEntry<T = unknown> {
   type: SpoolRecordType;
@@ -28,7 +28,7 @@ const DEFAULT_MAX_BYTES = 536_870_912; // 512 MiB
 const DEFAULT_CHUNK_ROTATE_BYTES = 10 * 1024 * 1024; // 10 MiB
 const DEFAULT_MIN_FREE_BYTES = 256 * 1024 * 1024; // 256 MiB
 const CHUNK_FILE_REGEX = /^pending\.(\d+)\.ndjson$/;
-const VALID_SPOOL_TYPES = new Set<SpoolRecordType>(['minute', 'hour', 'alarm', 'audit']);
+const VALID_SPOOL_TYPES = new Set<SpoolRecordType>(['minute', 'hour', 'alarm', 'audit','intake','wtp','ips01','ips03','ips06','ips08','ips04','ips071','ips12','ips17','ips18','ips20']);
 
 function formatChunkFilename(seq: number): string {
   return `pending.${String(seq).padStart(6, '0')}.ndjson`;

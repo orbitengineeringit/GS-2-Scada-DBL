@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
 import cookie from '@fastify/cookie';
@@ -353,9 +353,16 @@ describe('Security & Access Control Verification', () => {
         COOKIE_SECURE: 'true',
         MQTT_BROKER_URL: 'mqtts://broker.dbl-gandhisagar.in:8883',
         MQTT_ALLOW_INSECURE_PROTOTYPE: 'false',
-        STORAGE_MODE: 'memory',
+        MQTT_USERNAME: 'reader', MQTT_PASSWORD: 'unit-test-only',
+        STORAGE_MODE: 'postgres', DATABASE_URL: 'postgres://localhost/db',
       };
 
+      for (const overrides of [
+        { STORAGE_MODE: 'memory' }, { MQTT_PASSWORD: '' }, { MQTT_USERNAME: '' },
+        { DATABASE_SSL_REJECT_UNAUTHORIZED: 'false' },
+        { DATABASE_URL: 'postgres://db.internal/db?sslmode=disable' },
+        { CORS_ORIGIN: 'http://scada.dbl-gandhisagar.in' },
+      ]) expect(() => parseEnv({ ...validProdBase, ...overrides })).toThrow();
       const parsed = parseEnv(validProdBase);
       expect(parsed.COOKIE_SECURE).toBe(true);
       expect(parsed.MQTT_ALLOW_INSECURE_PROTOTYPE).toBe(false);
@@ -408,6 +415,26 @@ describe('Security & Access Control Verification', () => {
   });
 
   describe('6. WebSocket 4401 Auth Close Code', () => {
+    it('stops authorizing a socket after logout or idle expiry despite recurring gateway checks', () => {
+      vi.useFakeTimers();
+      try {
+        const issue = () => sessionStore.createSession('qa', 'viewer', 'QA', '127.0.0.1', 'test');
+        const a = issue();
+        const active = sessionStore.monitorSession(a.sessionId);
+        expect(active()).toBe(true);
+        sessionStore.destroySessionById(a.sessionId);
+        expect(active()).toBe(false);
+        const b = issue();
+        const idle = sessionStore.monitorSession(b.sessionId);
+        vi.setSystemTime(Date.now() + 60 * 60_000);
+        expect(idle()).toBe(true);
+        vi.setSystemTime(Date.now() + 60 * 60_000 + 1);
+        expect(idle()).toBe(false);
+        sessionStore.destroySessionById(b.sessionId);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
     it('closes unauthenticated /api/v1/live WS upgrade with 4401 while keeping plain HTTP GET as 401', async () => {
       const httpRes = await server.inject({
         method: 'GET',

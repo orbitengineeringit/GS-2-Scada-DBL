@@ -6,6 +6,14 @@ import { AppLayout } from './components/layout/AppLayout.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
 import { OHTGridPage } from './pages/OHTGridPage.js';
+const IpsPage = lazy(() => import('./features/ips/IpsPage.js'));
+
+const IntakePage = lazy(() =>
+  import('./features/intake/IntakePage.js').then((m) => ({ default: m.IntakePage }))
+);
+const WtpPage = lazy(() =>
+  import('./features/wtp/WtpPage.js').then((module) => ({ default: module.WtpPage }))
+);
 
 const OHTDetailPage = lazy(() =>
   import('./pages/OHTDetailPage.js').then((m) => ({ default: m.OHTDetailPage }))
@@ -85,6 +93,22 @@ export const App: React.FC = () => {
             >
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="dashboard" element={<DashboardPage />} />
+              <Route path="intake" element={
+                <Suspense fallback={<RouteLoadingFallback message="Loading intake process..." />}>
+                  <IntakePage />
+                </Suspense>
+              } />
+              <Route path="wtp" element={
+                <Suspense fallback={<RouteLoadingFallback message="Loading water treatment plant..." />}>
+                  <WtpPage />
+                </Suspense>
+              } />
+              <Route path="ips" element={<Navigate to="/ips/IPS-01" replace />} />
+              <Route path="ips/:station" element={
+                <Suspense fallback={<RouteLoadingFallback message="Loading IPS..." />}>
+                  <IpsPage />
+                </Suspense>
+              } />
               <Route path="oht" element={<OHTGridPage />} />
               <Route
                 path="oht/:ohtId"

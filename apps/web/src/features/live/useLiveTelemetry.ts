@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import {
   type OhtId,
+  type IntakeLiveState,
+  type WtpLiveState,
+  type IpsLiveState,
+  type IpsStationId,
   type OhtLiveState,
   type FleetSummary,
   CONFIGURED_OHTS,
@@ -210,6 +214,9 @@ export function computePipeAnimationState(
 }
 
 interface LiveTelemetryStore {
+  ips: Partial<Record<IpsStationId, IpsLiveState>>;
+  wtp: WtpLiveState | null;
+  intake: IntakeLiveState | null;
   ohts: Record<OhtId, OhtLiveState>;
   pipeFlow: Record<OhtId, OhtPipeFlowState>;
   summary: FleetSummary;
@@ -219,13 +226,16 @@ interface LiveTelemetryStore {
   lastMessageTime: string | null;
 
   setSnapshot: (snapshot: {
+    ips?: IpsLiveState[];
+    wtp?: WtpLiveState;
+    intake?: IntakeLiveState;
     ohts: Record<OhtId, OhtLiveState>;
     summary: FleetSummary;
     brokerConnected: boolean;
     storageHealthy: boolean;
   }) => void;
   applyDelta: (ohtId: OhtId, delta: OhtLiveState, summary: FleetSummary) => void;
-  setWsConnected: (connected: boolean) => void;
+  setWsConnected: (connected: boolean, retainWtp?: boolean) => void;
   setHeartbeat: (brokerConnected: boolean, storageHealthy: boolean) => void;
 }
 
@@ -283,6 +293,9 @@ const initialSummary: FleetSummary = {
 };
 
 export const useLiveTelemetryStore = create<LiveTelemetryStore>((set) => ({
+  ips: {},
+  wtp: null,
+  intake: null,
   ohts: initialOhts,
   pipeFlow: initialPipeFlow,
   summary: initialSummary,
@@ -299,6 +312,9 @@ export const useLiveTelemetryStore = create<LiveTelemetryStore>((set) => ({
       }
       return {
         ohts: snapshot.ohts,
+        intake: snapshot.intake ?? null,
+        ips: Object.fromEntries((snapshot.ips ?? []).map(station => [station.stationId, station])),
+        wtp: snapshot.wtp ?? null,
         pipeFlow: nextPipeFlow,
         summary: snapshot.summary,
         brokerConnected: snapshot.brokerConnected,
@@ -321,7 +337,18 @@ export const useLiveTelemetryStore = create<LiveTelemetryStore>((set) => ({
       lastMessageTime: new Date().toISOString(),
     })),
 
-  setWsConnected: (connected) => set({ wsConnected: connected }),
+  setWsConnected: (connected, retainWtp = false) => set((state) => {
+    if (connected) return { wsConnected: true };
+    let wtp = retainWtp ? state.wtp : null;
+    if (wtp && state.wsConnected) {
+      const signals = { ...wtp.signals };
+      for (const id of Object.keys(signals) as Array<keyof typeof signals>) {
+        if (signals[id].status !== 'UNMAPPED') signals[id] = { ...signals[id], status: 'OFFLINE' };
+      }
+      wtp = { ...wtp, signals };
+    }
+    return { wsConnected: false, ips: {}, intake: null, wtp };
+  }),
 
   setHeartbeat: (brokerConnected, storageHealthy) =>
     set({ brokerConnected, storageHealthy, lastMessageTime: new Date().toISOString() }),
@@ -333,6 +360,9 @@ export const useLiveTelemetryStore = create<LiveTelemetryStore>((set) => ({
 const MAX_WS_FRAME_CHARS = 512 * 1024;
 const BASE_RECONNECT_MS = 1500;
 const MAX_RECONNECT_MS = 30000;
+// Gateway heartbeats arrive every five seconds. Discard an apparently open
+// stream after three missed heartbeats, including when a sleeping tab wakes.
+const STREAM_TIMEOUT_MS = 16000;
 const NON_RETRYABLE_CLOSE_CODES = new Set([4401, 4403, 1008]);
 
 let globalSocket: WebSocket | null = null;
@@ -343,6 +373,7 @@ export function initLiveWebSocket(): () => void {
   const wsUrl = `${protocol}//${window.location.host}/api/v1/live`;
   let isDisposed = false;
   let reconnectAttempt = 0;
+  let lastFrameMs = Date.now();
 
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
@@ -382,6 +413,7 @@ export function initLiveWebSocket(): () => void {
     try {
       const socket = new WebSocket(wsUrl);
       let socketOpened = false;
+      let snapshotReceived = false;
       globalSocket = socket;
 
       socket.onopen = () => {
@@ -390,7 +422,7 @@ export function initLiveWebSocket(): () => void {
           return;
         }
         socketOpened = true;
-        useLiveTelemetryStore.getState().setWsConnected(true);
+        lastFrameMs = Date.now();
       };
 
       socket.onmessage = (event) => {
@@ -408,6 +440,7 @@ export function initLiveWebSocket(): () => void {
           }
 
           reconnectAttempt = 0;
+          lastFrameMs = Date.now();
           const msg = validated.data;
           const store = useLiveTelemetryStore.getState();
 
@@ -417,11 +450,24 @@ export function initLiveWebSocket(): () => void {
             ) as Record<OhtId, OhtLiveState>;
 
             store.setSnapshot({
+              intake: msg.intake,
+              ips: msg.ips,
+              wtp: msg.wtp,
               ohts: safeOhts,
               summary: msg.summary,
               brokerConnected: msg.brokerConnected,
               storageHealthy: msg.storageHealthy,
             });
+            snapshotReceived = true;
+            store.setWsConnected(true);
+          } else if (!snapshotReceived) {
+            return;
+          } else if (msg.type === 'ips.delta') {
+            useLiveTelemetryStore.setState(state => ({ ips: { ...state.ips, [msg.ips.stationId]: msg.ips } }));
+          } else if (msg.type === 'wtp.delta') {
+            useLiveTelemetryStore.setState({ wtp: msg.wtp });
+          } else if (msg.type === 'intake.delta') {
+            useLiveTelemetryStore.setState({ intake: msg.intake });
           } else if (msg.type === 'telemetry.delta') {
             if (OHT_IDS.includes(msg.ohtId)) {
               store.applyDelta(msg.ohtId, msg.delta, msg.summary);
@@ -437,7 +483,7 @@ export function initLiveWebSocket(): () => void {
       socket.onclose = (event) => {
         if (globalSocket === socket) {
           globalSocket = null;
-          useLiveTelemetryStore.getState().setWsConnected(false);
+          useLiveTelemetryStore.getState().setWsConnected(false, !NON_RETRYABLE_CLOSE_CODES.has(event.code));
         }
         if (isDisposed) return;
         if (NON_RETRYABLE_CLOSE_CODES.has(event.code)) {
@@ -455,7 +501,7 @@ export function initLiveWebSocket(): () => void {
 
       socket.onerror = () => {
         if (globalSocket === socket) {
-          useLiveTelemetryStore.getState().setWsConnected(false);
+          useLiveTelemetryStore.getState().setWsConnected(false, true);
         }
       };
     } catch {
@@ -463,10 +509,24 @@ export function initLiveWebSocket(): () => void {
     }
   }
 
+  function verifyStream() {
+    const socket = globalSocket;
+    if (socket?.readyState === WebSocket.OPEN && Date.now() - lastFrameMs >= STREAM_TIMEOUT_MS) {
+      useLiveTelemetryStore.getState().setWsConnected(false, true);
+      socket.close(4000, 'Gateway heartbeat timed out');
+    }
+  }
+
+  const watchdog = window.setInterval(verifyStream, 5000);
+  document.addEventListener('visibilitychange', verifyStream);
+  window.addEventListener('pageshow', verifyStream);
   connect();
 
   return () => {
     isDisposed = true;
+    window.clearInterval(watchdog);
+    document.removeEventListener('visibilitychange', verifyStream);
+    window.removeEventListener('pageshow', verifyStream);
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;

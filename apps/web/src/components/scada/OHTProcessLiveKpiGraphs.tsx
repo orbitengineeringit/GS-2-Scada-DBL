@@ -1,6 +1,6 @@
+import { ScadaSelect } from '../ScadaSelect.js';
 import React, { useState, useId, useEffect, useRef, useMemo } from 'react';
 import { type OhtLiveState, type OhtMetadata } from '@dbl-scada/contracts';
-import { ChevronDown } from 'lucide-react';
 import { apiFetch } from '../../lib/apiFetch.js';
 import { formatOhtCapacityKl, isFlowMeterSupported } from '../../features/ohts/ohtMetadata.js';
 
@@ -821,7 +821,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
               )}
             </div>
             <div className="relative shrink-0">
-              <select
+              <ScadaSelect
                 aria-label="Tank level trend range"
                 value={levelRange}
                 onChange={(e) => setLevelRange(e.target.value)}
@@ -831,8 +831,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
                 <option value="12h">Last 12 Hours</option>
                 <option value="6h">Last 6 Hours</option>
                 <option value="1h">Last 1 Hour</option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </ScadaSelect>
             </div>
           </div>
 
@@ -992,7 +991,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
                 )}
               </div>
               <div className="relative shrink-0">
-                <select
+                <ScadaSelect
                   aria-label="Inlet flow trend range"
                   value={flowRange}
                   onChange={(e) => setFlowRange(e.target.value)}
@@ -1002,8 +1001,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
                   <option value="12h">Last 12 Hours</option>
                   <option value="6h">Last 6 Hours</option>
                   <option value="1h">Last 1 Hour</option>
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </ScadaSelect>
               </div>
             </div>
 
@@ -1160,7 +1158,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
               )}
             </div>
             <div className="relative shrink-0">
-              <select
+              <ScadaSelect
                 aria-label="Chlorine trend range"
                 value={chlorineRange}
                 onChange={(e) => setChlorineRange(e.target.value)}
@@ -1170,8 +1168,7 @@ export const OHTProcessLiveKpiGraphs: React.FC<OHTProcessLiveKpiGraphsProps> = (
                 <option value="12h">Last 12 Hours</option>
                 <option value="6h">Last 6 Hours</option>
                 <option value="1h">Last 1 Hour</option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </ScadaSelect>
             </div>
           </div>
 

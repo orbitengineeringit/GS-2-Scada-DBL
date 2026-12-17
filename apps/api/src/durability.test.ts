@@ -281,10 +281,10 @@ describe('SCADA Backend Durability, DiskSpool WAL, Hydration & Static SPA Servin
     expect(poolEnded).toBe(true);
   });
 
-  it('HYDRATE-5M: prevents mid-bucket API restart overwrite by hydrating existing open bucket from Postgres', async () => {
+  it('HYDRATE-1M: prevents mid-bucket API restart overwrite by hydrating existing open bucket from Postgres', async () => {
     const nowMs = Date.now();
-    const fiveMinMs = 5 * 60 * 1000;
-    const currentBucketMs = Math.floor(nowMs / fiveMinMs) * fiveMinMs;
+    const minuteMs = 60 * 1000;
+    const currentBucketMs = Math.floor(nowMs / minuteMs) * minuteMs;
     const currentBucketIso = new Date(currentBucketMs).toISOString();
     const postRestartSampleTs = new Date(currentBucketMs + 15000).toISOString();
 
@@ -351,7 +351,7 @@ describe('SCADA Backend Durability, DiskSpool WAL, Hydration & Static SPA Servin
     // Simulate clean restart (no in-memory minuteBatches)
     await mqttGateway.stop();
 
-    // Send 1 post-restart sample in the same open 5-minute bucket
+    // Send 1 post-restart sample in the same open one-minute bucket
     const topic = `${env.MQTT_TOPIC_PREFIX}/OHT-09/telemetry`;
     mqttGateway.handleMessage(
       topic,

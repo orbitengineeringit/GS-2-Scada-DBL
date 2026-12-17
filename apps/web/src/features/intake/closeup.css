@@ -1,0 +1,99 @@
+.intake-detail.intake-closeup {
+  width: min(860px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  box-sizing: border-box;
+  padding: clamp(14px, 2.2vw, 24px);
+  box-shadow: 0 20px 80px #07172555;
+}
+.intake-closeup:modal,
+.intake-closeup::backdrop {
+  overscroll-behavior: contain;
+}
+.intake-closeup::backdrop {
+  overflow: hidden;
+  background: rgb(9 28 47 / 65%);
+}
+.intake-closeup-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.intake-closeup-head h2 {
+  margin: 0.12rem 0 0;
+  font-size: clamp(1.15rem, 3vw, 1.6rem);
+  line-height: 1.18;
+}
+.intake-closeup-head span,
+.intake-closeup-related dt,
+.intake-closeup-source {
+  color: var(--muted);
+}
+.intake-closeup-head span {
+  font-size: 0.85rem;
+}
+.intake-closeup .intake-closeup-dismiss {
+  flex: none;
+  width: 44px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.intake-closeup-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(1rem, 2.5vw, 1.6rem);
+}
+.intake-closeup-scene {
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #abc3cb;
+}
+.intake-closeup .intake-closeup-related {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+}
+.intake-closeup .intake-closeup-related div {
+  display: block;
+  border: none;
+  padding: 0;
+  min-width: 0;
+}
+.intake-closeup .intake-closeup-related dd {
+  margin: 0.2rem 0;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.intake-closeup-related dt {
+  font-size: 0.78rem;
+}
+.intake-closeup .intake-closeup-source {
+  font-size: 0.72rem;
+}
+.intake-closeup-meta .intake-detail-value {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.intake-closeup-meta dd {
+  margin-inline-start: 0;
+}
+@media (max-width: 650px) {
+  .intake-closeup-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .intake-closeup-scene {
+    aspect-ratio: 16 / 10;
+  }
+  .intake-closeup-scene:has([data-pump-focus]) {
+    aspect-ratio: auto;
+    height: clamp(230px, 42dvh, 400px);
+  }
+}

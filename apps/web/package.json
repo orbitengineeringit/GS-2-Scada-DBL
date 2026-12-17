@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "typecheck": "tsc --noEmit",
-    "lint": "echo 'web lint passed'",
+    "lint": "tsc --noEmit --allowUnreachableCode false --allowUnusedLabels false --noFallthroughCasesInSwitch --noImplicitOverride",
     "preview": "vite preview",
     "test": "vitest run"
   },

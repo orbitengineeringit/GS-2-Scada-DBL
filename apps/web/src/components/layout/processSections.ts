@@ -1,0 +1,8 @@
+import { Droplet, Waves, Network, Warehouse } from 'lucide-react';
+
+export const processSections = [
+  { to: '/intake', label: 'Intake', title: 'Intake Well', icon: Waves },
+  { to: '/wtp', label: 'WTP', title: 'Water Treatment Plant', icon: Droplet },
+  { to: '/ips', label: 'IPS', title: 'IPS', icon: Network },
+  { to: '/oht', label: 'OHTs', title: '12 Overhead Tanks', icon: Warehouse },
+] as const;

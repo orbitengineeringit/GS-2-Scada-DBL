@@ -252,7 +252,7 @@ class AlarmEngine {
     return count;
   }
 
-  getSummary(): AlarmSummary {
+  getSummary(ohtId?: OhtId): AlarmSummary {
     const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
     const nowIst = new Date(Date.now() + IST_OFFSET_MS);
     nowIst.setUTCHours(0, 0, 0, 0);
@@ -265,6 +265,7 @@ class AlarmEngine {
     let totalActiveCount = 0;
 
     for (const event of this.events) {
+      if (ohtId && event.ohtId !== ohtId) continue;
       const raisedMs = new Date(event.raisedAt).getTime();
       if (raisedMs >= todayMs) {
         todayCount++;

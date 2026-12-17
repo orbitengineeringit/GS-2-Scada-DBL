@@ -1,0 +1,302 @@
+[
+  {
+    "id": "inlet_flow_m3h",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "inlet_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "inlet_p02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "inlet_p03_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "inlet_p04_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf01_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "clf01_agitator01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf01_agitator02_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "clf01_agitator03_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf01_agitator04_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf02_agitator01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf02_agitator02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf02_agitator03_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "clf02_agitator04_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf03_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf03_agitator01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf03_agitator02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf03_agitator03_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf03_agitator04_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "aeration_flow_m3h",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "flash_mixer_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "blower01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "blower02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "wash_p01_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "wash_p02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "chlorine_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "chlorine_p02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "chlorine_p03_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "cwr_flow_m3h",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "booster_flow_m3h",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "cwr_p01_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "cwr_p02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "cwr_p03_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "cwr_p04_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "booster_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "booster_p02_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "filter01_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter09_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter02_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter10_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter03_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter11_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter04_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter12_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter05_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter13_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter06_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter14_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter07_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter15_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter08_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "filter16_flow_m3min",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clarified_flow_m3h",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "sludge_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "sludge_p02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "recirc_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "recirc_p02_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "drying_p01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "drying_p02_run",
+    "active": true,
+    "moved": true
+  }
+]

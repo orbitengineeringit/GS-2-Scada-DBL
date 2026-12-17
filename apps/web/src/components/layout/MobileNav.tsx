@@ -1,19 +1,36 @@
+import {
+  usePlantScope,
+  useAlarmBadge,
+} from '../../features/process/usePlantScope.js';
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Activity, Layers, LineChart, Bell, Clock } from 'lucide-react';
-import { useFleetSummary } from '../../features/live/useLiveTelemetry.js';
+import { processSections } from './processSections.js';
+import { Activity, LineChart, Bell, Clock } from 'lucide-react';
 
 export const MobileNav: React.FC = () => {
-  const summary = useFleetSummary();
+  const scope = usePlantScope();
+  const { count, description } = useAlarmBadge();
   const location = useLocation();
-  const unack = summary.unacknowledgedAlarmsCount;
+  const unack = count;
 
+  const current = processSections.find(
+    (section) => section.to === scope.plant,
+  )!;
   const links = [
     { to: '/dashboard', label: 'Home', icon: <Activity className="w-5 h-5" /> },
-    { to: '/oht', label: '12 OHTs', icon: <Layers className="w-5 h-5" /> },
+    {
+      to: current.to,
+      label: current.label,
+      icon: <current.icon className="w-5 h-5" />,
+    },
     { to: '/trends', label: 'Trends', icon: <LineChart className="w-5 h-5" /> },
-    { to: '/alarms', label: 'Alarms', icon: <Bell className="w-5 h-5" />, badge: unack },
-    { to: '/history', label: 'History', icon: <Clock className="w-5 h-5" /> },
+    {
+      to: '/alarms',
+      label: 'Alarms',
+      icon: <Bell className="w-5 h-5" />,
+      badge: unack,
+    },
+    { to: '/history', label: 'Reports', icon: <Clock className="w-5 h-5" /> },
   ];
 
   return (
@@ -24,15 +41,15 @@ export const MobileNav: React.FC = () => {
       <div className="flex items-center justify-around gap-0.5 max-w-lg mx-auto">
         {links.map((link) => {
           const isMatch =
-            (link.to === '/oht' && location.pathname.startsWith('/oht')) ||
+            location.pathname.startsWith(link.to + '/') ||
             location.pathname === link.to;
           return (
             <NavLink
               key={link.to}
-              to={link.to}
+              to={scope.link(link.to)}
               aria-label={
                 link.badge !== undefined && link.badge > 0
-                  ? `${link.label} (${link.badge} unacknowledged)`
+                  ? `${link.label} (${link.badge} · ${description})`
                   : link.label
               }
               className={() =>

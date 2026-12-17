@@ -1,0 +1,1143 @@
+import { WELL_ART_FILL } from '../intake/wellVisual.js';
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PropsWithChildren,
+} from 'react';
+import type { WtpLiveState, WtpSignalId } from '@dbl-scada/contracts';
+import { equipmentReading } from './wtpReadings.js';
+import { SampleAge } from './SampleAge.js';
+
+export const SceneData = createContext<{
+  state: WtpLiveState | null;
+  select?: (id: WtpSignalId) => void;
+  prefix: string;
+}>({ state: null, prefix: 'wtp' });
+export const slot = (i: number) => String(i).padStart(2, '0');
+export function useReading(id: string) {
+  const { state } = useContext(SceneData);
+  const r = state?.signals[id as WtpSignalId];
+  const fresh =
+    r?.quality === 'good' && (r.status === 'LIVE' || r.status === 'DEMO');
+  return {
+    r,
+    fresh,
+    number: fresh && typeof r?.value === 'number' ? r.value : null,
+  };
+}
+export function useDrive(id: string) {
+  const { state } = useContext(SceneData);
+  return equipmentReading(id as WtpSignalId, state);
+}
+export function MaterialDefs({ prefix }: { prefix: string }) {
+  const gradients: Record<string, string[]> = {
+    steel: ['#53616a', '#e6edf0', '#fcfcf9', '#949fa6', '#e9e5df', '#626d73'],
+    aluminium: [
+      '#414d55',
+      '#a6b0b8',
+      '#f3f6f7',
+      '#c1c8cb',
+      '#78858d',
+      '#d1d6d8',
+      '#556169',
+    ],
+    aqua: [
+      '#075669',
+      '#0792aa',
+      '#5ef1ff',
+      '#10d8ec',
+      '#00a9c5',
+      '#087d94',
+      '#035666',
+    ],
+    red: ['#541720', '#a91f1c', '#ed5a40', '#c52017', '#a61514', '#76171d'],
+    'red-plate': ['#aa6568', '#883b40', '#561519', '#3b1015'],
+    'engraved-plate': ['#fbfdff', '#f0f6fd', '#dde7f4'],
+    'yellow-plate': ['#fff38b', '#ffdf3d', '#f3c022'],
+    'filter-rack': ['#647681', '#dce3e8', '#9dabb2', '#54636e'],
+    green: ['#0d452e', '#137d3c', '#67dc6b', '#21a94e', '#087a37', '#144634'],
+    grey: ['#313f49', '#637580', '#a1b0b4', '#778893', '#667981', '#374c57'],
+    blue: ['#172e55', '#234d93', '#4485cc', '#194c93', '#133968', '#142c4f'],
+    gold: [
+      '#815b23',
+      '#bf882b',
+      '#f9ce53',
+      '#ffe69a',
+      '#eeb139',
+      '#bd8125',
+      '#7c572b',
+    ],
+    lcd: ['#344459', '#27364b', '#172639', '#0f1c2b'],
+    'filter-reading': ['#f8fdff', '#e9f4fe', '#e1edf8'],
+    basin: ['#9faeb8', '#e4ecf1', '#d3dee4', '#a9bac2'],
+    brick: ['#673f38', '#946961', '#ad7970', '#88554d', '#694843'],
+  };
+  return (
+    <defs>
+      {Object.entries(gradients).map(([id, colors]) => (
+        <linearGradient
+          key={id}
+          id={prefix + id}
+          x2={id === 'aluminium' ? '1' : '0'}
+          y2={id === 'aluminium' ? '0' : '1'}
+        >
+          {colors.map((color, i) => (
+            <stop key={i} offset={i / (colors.length - 1)} stopColor={color} />
+          ))}
+        </linearGradient>
+      ))}
+      {[
+        ['masonry', 'brick', 95, 12],
+        ['sill', 'wet-concrete', 96, 13],
+        ['water-detail', 'water', 156, 72],
+      ].map(([name, file, w, h]) => (
+        <pattern
+          key={name}
+          id={prefix + name}
+          width={w}
+          height={h}
+          patternUnits="userSpaceOnUse"
+        >
+          <image
+            href={'/assets/wtp-' + file + '.webp'}
+            width={w}
+            height={h}
+            preserveAspectRatio="none"
+          />
+        </pattern>
+      ))}
+      <pattern
+        id={prefix + 'concrete'}
+        width="135"
+        height="65"
+        patternUnits="userSpaceOnUse"
+      >
+        <image
+          href="/assets/intake-concrete.webp"
+          width="135"
+          height="65"
+          preserveAspectRatio="none"
+        />
+      </pattern>
+      <pattern
+        id={prefix + 'media'}
+        width="64"
+        height="36"
+        patternUnits="userSpaceOnUse"
+      >
+        <image
+          href="/assets/wtp-filter-media.webp"
+          width="64"
+          height="36"
+          preserveAspectRatio="xMidYMid slice"
+        />
+      </pattern>
+      <pattern
+        id={prefix + 'unknown'}
+        width="8"
+        height="8"
+        patternUnits="userSpaceOnUse"
+      >
+        <rect width="8" height="8" fill="#94a6af" />
+        <path
+          d="m-1 1 3-3m-2 10 8-8m-1 9 3-3"
+          stroke="#b6c6cd"
+          strokeWidth=".8"
+        />
+      </pattern>
+      <pattern
+        id={prefix + 'wavelets'}
+        width="48"
+        height="5"
+        patternUnits="userSpaceOnUse"
+      >
+        <path
+          d="M0 2q6-2 12 0t12 0 12 0 12 0"
+          fill="none"
+          stroke="#e2ffff"
+          strokeWidth="1.1"
+        />
+        <path
+          d="M4 3.2q3-1 6-.5m22 .3q4 1 7 0"
+          fill="none"
+          stroke="#80e2ef"
+          strokeWidth=".9"
+        />
+      </pattern>
+      <linearGradient id={prefix + 'glass'} x2="1" y2=".8">
+        <stop stopColor="#d6faff" stopOpacity=".47" />
+        <stop offset=".3" stopColor="#b7fbff" stopOpacity=".05" />
+        <stop offset=".72" stopColor="#00647f" stopOpacity=".14" />
+        <stop offset="1" stopColor="#063e57" stopOpacity=".43" />
+      </linearGradient>
+      <linearGradient id={prefix + 'water-shade'} x2="0" y2="1">
+        <stop stopColor="#d1faff" stopOpacity=".24" />
+        <stop offset=".26" stopColor="#1bd7ee" stopOpacity=".08" />
+        <stop offset="1" stopColor="#004c67" stopOpacity=".24" />
+      </linearGradient>
+      <linearGradient id={prefix + 'open-water-depth'} x2="0" y2="1">
+        <stop stopColor="#087fa2" />
+        <stop offset=".6" stopColor="#046e93" />
+        <stop offset="1" stopColor="#00526f" />
+      </linearGradient>
+      <linearGradient id={prefix + 'open-water-shade'}>
+        <stop stopColor="#023e56" stopOpacity=".36" />
+        <stop offset=".11" stopColor="#026581" stopOpacity="0" />
+        <stop offset=".86" stopColor="#026581" stopOpacity="0" />
+        <stop offset="1" stopColor="#023e56" stopOpacity=".32" />
+      </linearGradient>
+      <linearGradient id={prefix + 'open-water-texture-fade'} x2="0" y2="1">
+        <stop offset=".78" stopColor="#fff" />
+        <stop offset="1" stopColor="#000" />
+      </linearGradient>
+      <radialGradient id={prefix + 'shadow'}>
+        <stop stopColor="#26384b" stopOpacity=".42" />
+        <stop offset="1" stopColor="#32465a" stopOpacity="0" />
+      </radialGradient>
+      <filter
+        id={prefix + 'cast-shadow'}
+        x="-22%"
+        y="-64%"
+        width="144%"
+        height="228%"
+      >
+        <feGaussianBlur stdDeviation="6" />
+      </filter>
+      <linearGradient id={prefix + 'sill-edge'} x2="0" y2="1">
+        <stop stopColor="#f5f7f4" stopOpacity=".38" />
+        <stop offset=".44" stopColor="#92a3aa" stopOpacity="0" />
+        <stop offset="1" stopColor="#293d48" stopOpacity=".35" />
+      </linearGradient>
+    </defs>
+  );
+}
+export function useMaterial() {
+  const { prefix } = useContext(SceneData);
+  return (name: string) => 'url(#' + prefix + name + ')';
+}
+export function Hit({
+  id,
+  children,
+  label,
+}: PropsWithChildren<{ id: string; label?: string }>) {
+  const { select, state } = useContext(SceneData);
+  const depth = id.replace(/_level_pct$/, '_level_m') as WtpSignalId;
+  if (
+    state?.signals[id as WtpSignalId]?.status === 'UNMAPPED' &&
+    state.signals[depth] &&
+    state.signals[depth].status !== 'UNMAPPED'
+  )
+    id = depth;
+  const title = label ?? id.replaceAll('_', ' ');
+  return (
+    <g
+      data-wtp-signal={id}
+      className={select ? 'wtp-hit' : ''}
+      role={select ? 'button' : undefined}
+      tabIndex={select ? 0 : undefined}
+      aria-label={select ? title : undefined}
+      onClick={
+        select
+          ? (e) => {
+              e.stopPropagation();
+              select(id as WtpSignalId);
+            }
+          : undefined
+      }
+      onKeyDown={
+        select
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                select(id as WtpSignalId);
+              }
+            }
+          : undefined
+      }
+    >
+      <title>{title}</title>
+      {children}
+    </g>
+  );
+}
+export function Strip({
+  x,
+  y,
+  text,
+  w = 78,
+  h = 16,
+  kind = 'plain',
+}: {
+  x: number;
+  y: number;
+  text: string;
+  w?: number;
+  h?: number;
+  kind?: 'plain' | 'blue' | 'red' | 'yellow';
+}) {
+  const m = useMaterial();
+  const finish = {
+    plain: 'engraved-plate',
+    yellow: 'yellow-plate',
+    red: 'red-plate',
+    blue: 'blue',
+  }[kind];
+  const colored = kind === 'red' || kind === 'blue';
+  return (
+    <g transform={'translate(' + x + ' ' + y + ')'}>
+      <rect
+        x={-w / 2}
+        y={-h / 2}
+        width={w}
+        height={h}
+        rx={kind === 'yellow' ? 2.5 : 4}
+        fill={m(finish)}
+        stroke={
+          kind === 'plain'
+            ? '#b6c9df'
+            : kind === 'yellow'
+              ? '#d1a830'
+              : '#c5c9cf'
+        }
+        strokeWidth=".8"
+      />
+      {colored && (
+        <path
+          d={`M${4 - w / 2} ${2 - h / 2}h${w - 8}`}
+          stroke="white"
+          strokeOpacity=".37"
+          strokeWidth=".8"
+          aria-hidden="true"
+          pointerEvents="none"
+        />
+      )}
+      <text
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill={colored ? 'white' : '#102247'}
+        fontSize={Math.min(
+          kind === 'yellow' ? 9.8 : 10.7,
+          (w - 6) / (Math.max(1, text.length) * 0.64),
+        )}
+        fontWeight="800"
+      >
+        {text}
+      </text>
+    </g>
+  );
+}
+export function Readout({
+  id,
+  x,
+  y,
+  w = 66,
+  unit = '',
+  dial = false,
+  label,
+}: {
+  id: string;
+  x: number;
+  y: number;
+  w?: number;
+  unit?: string;
+  dial?: boolean;
+  label?: string;
+}) {
+  const m = useMaterial(),
+    { r, number } = useReading(id);
+  const filterDepth = id.startsWith('filter') && id.endsWith('_level_m');
+  const filterFlow = id.startsWith('filter') && id.endsWith('_flow_m3h');
+  const filterReading = filterDepth || filterFlow;
+  const faceHeight = filterFlow ? 18 : filterDepth ? 19 : 21;
+  const aged =
+    (r?.status === 'STALE' || r?.status === 'OFFLINE') && r.sampledAt;
+  const value =
+    number === null
+      ? r?.status === 'STALE'
+        ? 'STALE'
+        : r?.status === 'OFFLINE'
+          ? 'OFFLINE'
+          : r?.status === 'FAULT'
+            ? 'FAULT'
+            : '—'
+      : number.toLocaleString('en-IN', {
+          minimumFractionDigits: filterReading ? 2 : 0,
+          maximumFractionDigits: 2,
+        }) + (unit ? ' ' + unit : '');
+  const numeric =
+    number !== null && unit ? value.slice(0, -unit.length - 1) : value;
+  const digits = Math.min(
+    dial ? 12 : filterReading ? 16 : 15.5,
+    ((w -
+      5 -
+      (unit && number !== null
+        ? unit.length * (filterFlow ? 4.3 : 5.2) + 3
+        : 0)) /
+      Math.max(1, numeric.length)) *
+      1.72,
+  );
+  return (
+    <Hit id={id} label={label}>
+      <g transform={'translate(' + x + ' ' + y + ')'}>
+        {dial ? (
+          <>
+            <ellipse rx="24" ry="15" fill="#e2e6e7" />
+            <image
+              href="/assets/wtp-gauge.webp"
+              x="-27"
+              y="-21"
+              width="55"
+              height="51"
+            />
+          </>
+        ) : (
+          <>
+            <rect
+              x={-w / 2}
+              y={-faceHeight / 2}
+              width={w}
+              height={faceHeight}
+              rx={filterReading ? 2.8 : 4}
+              fill={m(filterDepth ? 'filter-reading' : 'lcd')}
+              stroke={filterDepth ? '#9ab9cc' : '#e2ebf0'}
+              strokeWidth={filterDepth ? 0.7 : 1.25}
+            />
+            <path
+              d={`M${3 - w / 2} ${2 - faceHeight / 2}h${w - 6}`}
+              stroke="white"
+              strokeOpacity={filterDepth ? 0.9 : 0.36}
+            />
+            <path
+              d={`M${3 - w / 2} ${faceHeight / 2 - 2}h${w - 6}`}
+              stroke={filterDepth ? '#bfd4e1' : '#101b28'}
+            />
+          </>
+        )}
+        <text
+          dominantBaseline="central"
+          textAnchor="middle"
+          fontSize={Math.max(8, digits)}
+          lengthAdjust="spacingAndGlyphs"
+          textLength={digits < 8 && !aged ? w - 5 : undefined}
+          fill={
+            dial || filterDepth
+              ? '#0d2037'
+              : number === null
+                ? '#f3dfac'
+                : '#fff'
+          }
+          fontWeight={filterDepth ? 800 : 700}
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+        >
+          {aged ? (
+            <tspan fontSize={dial || w < 58 ? 7 : 9}>
+              {value} <SampleAge sampledAt={aged} compact />
+            </tspan>
+          ) : number !== null && unit ? (
+            <>
+              {numeric}
+              <tspan fontSize={filterFlow ? 9 : 10.5}>{' ' + unit}</tspan>
+            </>
+          ) : (
+            value
+          )}
+        </text>
+      </g>
+    </Hit>
+  );
+}
+const pipeFinishes = {
+  steel: {
+    rim: '#51585e',
+    underside: '#82868b',
+    body: '#aeb7bc',
+    reflection: '#dbe1e6',
+    glint: '#fbfdff',
+    bounce: '#dee2e2',
+  },
+  aqua: {
+    rim: '#087ba1',
+    underside: '#049ebf',
+    body: '#0ac5e6',
+    reflection: '#60eaf7',
+    glint: '#e2ffff',
+    bounce: '#99f5ff',
+  },
+  gold: {
+    rim: '#8b6224',
+    underside: '#bd8732',
+    body: '#e9b345',
+    reflection: '#f8d16b',
+    glint: '#fff6d5',
+    bounce: '#fff0bd',
+  },
+};
+
+export function Pipe({
+  d,
+  id,
+  size = 9,
+  tone = 'steel',
+  embedded = false,
+}: {
+  d: string;
+  id?: string;
+  size?: number;
+  tone?: 'steel' | 'aqua' | 'gold';
+  embedded?: boolean;
+}) {
+  const { number } = useReading(id ?? '');
+  const dir =
+    number === null
+      ? 'unknown'
+      : number === 0
+        ? 'stopped'
+        : number > 0
+          ? 'forward'
+          : 'reverse';
+  const finish = pipeFinishes[tone];
+  const pathRef = useRef<SVGPathElement>(null);
+  const active = dir === 'forward' || dir === 'reverse';
+  const [arrow, setArrow] = useState('');
+  useLayoutEffect(() => {
+    const line = pathRef.current;
+    if (!line || !active) return;
+    const length = line.getTotalLength();
+    if (!length) return;
+    const midpoint = length / 2;
+    const a = line.getPointAtLength(midpoint),
+      b = line.getPointAtLength(midpoint + 0.5);
+    const angle =
+      (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI +
+      (dir === 'reverse' ? 180 : 0);
+    setArrow('translate(' + a.x + ' ' + a.y + ') rotate(' + angle + ')');
+  }, [active, dir, d]);
+  return (
+    <g
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      data-wtp-flow={id}
+      data-direction={id ? dir : undefined}
+      pointerEvents="none"
+    >
+      {!embedded && (
+        <path
+          d={d}
+          stroke="#3e4b55"
+          strokeOpacity=".19"
+          strokeWidth={size + 3}
+          transform="translate(1.5 3)"
+        />
+      )}
+      <path
+        ref={pathRef}
+        d={d}
+        stroke={embedded ? 'none' : finish.rim}
+        strokeWidth={size}
+      />
+      {!embedded && (
+        <>
+          <path d={d} stroke={finish.underside} strokeWidth={size * 0.87} />
+          <path
+            d={d}
+            stroke={finish.body}
+            strokeWidth={size * 0.68}
+            transform={`translate(${-size * 0.05} ${-size * 0.05})`}
+          />
+          <path
+            d={d}
+            stroke={finish.reflection}
+            strokeWidth={size * 0.4}
+            transform={`translate(${-size * 0.12} ${-size * 0.12})`}
+          />
+          <path
+            d={d}
+            stroke={finish.bounce}
+            strokeOpacity=".46"
+            strokeWidth={size * 0.075}
+            transform={`translate(${size * 0.22} ${size * 0.22})`}
+          />
+          <path
+            d={d}
+            stroke={finish.glint}
+            strokeWidth={size * 0.13}
+            transform={`translate(${-size * 0.22} ${-size * 0.22})`}
+          />
+        </>
+      )}
+      {number !== null && number !== 0 && (
+        <>
+          <path
+            className={'wtp-travel ' + (number < 0 ? 'reverse' : '')}
+            d={d}
+            stroke={tone === 'aqua' ? '#e0ffff' : '#258db7'}
+            strokeWidth={embedded ? 1.4 : Math.min(3, size * 0.48)}
+            strokeOpacity={embedded ? '.78' : undefined}
+            strokeDasharray="5 24"
+          />
+          {arrow && (
+            <path
+              className="wtp-flow-arrow"
+              transform={arrow}
+              d={embedded ? 'm-3-2 3 2-3 2' : 'm-4-3 4 3-4 3'}
+              stroke="#073e67"
+              strokeWidth={embedded ? 1.4 : 2}
+              strokeOpacity={embedded ? '.86' : undefined}
+            />
+          )}
+        </>
+      )}
+    </g>
+  );
+}
+function useWaterActivity(id: string) {
+  const filter = id.match(/^(filter\d+)/)?.[1];
+  const flowTag = filter
+    ? filter + '_flow_m3h'
+    : (
+        {
+          cwr_level_pct: 'cwr_flow_m3h',
+          inlet_level_pct: 'inlet_flow_m3h',
+          aeration_level_pct: 'inlet_flow_m3h',
+        } as Record<string, string>
+      )[id];
+  const flow = useReading(flowTag ?? '').number;
+  const mixer = useDrive('flash_mixer_run');
+  return id === 'flash_level_pct'
+    ? mixer === 'RUN'
+    : flow !== null && flow !== 0;
+}
+
+// Confirmed overview bargraph spans. Keep the original metre readings for reports.
+const tankSpan: Record<string, number> = {
+  cwr_level_pct: 5.25,
+  sludge_level_pct: 7.2,
+  drying_level_pct: 7.2,
+  recirc_level_pct: 4.5,
+};
+
+// Drawing guides match the local HMI proportions only. Never export them as measured percentages.
+export function schematicFill(id: string, metres: number | null) {
+  if (id === 'inlet_level_pct') return WELL_ART_FILL * 100;
+  if (/^clf0[123]_level_pct$/.test(id)) return 100;
+  if (id === 'flash_level_pct') return 84;
+  if (id === 'aeration_level_pct') return 66;
+  const span =
+    tankSpan[id] ??
+    (id === 'backwash_level_pct'
+      ? 4.5
+      : /^filter\d+_inlet_level_pct$/.test(id)
+        ? 3.5
+        : /^(alum|lime)0[12]_level_pct$/.test(id)
+          ? 2.25
+          : null);
+  return metres === null || !span
+    ? null
+    : Math.min(100, Math.max(0, (metres * 100) / span));
+}
+
+export function useLevelPercent(id: string) {
+  const { number, r } = useReading(id);
+  const depth = useReading(id.replace(/_pct$/, '_m'));
+  if (!r || r.status === 'UNMAPPED') return schematicFill(id, depth.number);
+  if (number !== null) return Math.min(100, Math.max(0, number));
+  if (
+    (r?.status === 'STALE' || r?.status === 'OFFLINE') &&
+    r.quality === 'good' &&
+    typeof r.value === 'number'
+  ) {
+    return Math.min(100, Math.max(0, r.value));
+  }
+  return null;
+}
+
+type WaterFinish = {
+  texture: string;
+  depth: number;
+  filter: string;
+  reflectionOpacity?: number;
+  waterlineOpacity?: number;
+};
+
+const openWaterFinish: Readonly<Partial<Record<string, WaterFinish>>> = {
+  wash_level_pct: {
+    texture: '/assets/wtp-wash-water.webp',
+    depth: 31,
+    filter: 'saturate(1.06) contrast(1.14)',
+  },
+  backwash_level_pct: {
+    texture: '/assets/wtp-backwash-water.webp',
+    depth: 28,
+    filter: 'saturate(1.04) contrast(1.09)',
+  },
+  cwr_level_pct: {
+    texture: '/assets/wtp-cwr-water.webp',
+    depth: 47,
+    filter: 'saturate(1.05) brightness(.99)',
+  },
+  sludge_level_pct: {
+    texture: '/assets/wtp-water.webp',
+    depth: 47,
+    filter: 'saturate(1.18) brightness(1.13)',
+  },
+  recirc_level_pct: {
+    texture: '/assets/wtp-recirculation-water.webp',
+    depth: 34,
+    filter: 'none',
+    reflectionOpacity: 0.04,
+    waterlineOpacity: 0.38,
+  },
+  drying_level_pct: {
+    texture: '/assets/wtp-drying-bed-water.webp',
+    depth: 34,
+    filter: 'none',
+    reflectionOpacity: 0.04,
+    waterlineOpacity: 0.38,
+  },
+};
+
+const filterWaterFinish: Record<'inlet' | 'outlet', WaterFinish> = {
+  inlet: {
+    texture: '/assets/wtp-filter-inlet-water.webp',
+    depth: 37,
+    filter: 'saturate(.98) contrast(1.08) brightness(1.02)',
+  },
+  outlet: {
+    texture: '/assets/wtp-filter-outlet-water.webp',
+    depth: 28,
+    filter: 'saturate(1.06) contrast(1.22) brightness(.94)',
+  },
+};
+
+export function Water({
+  appearance,
+  x,
+  y,
+  w,
+  h,
+  id,
+}: {
+  appearance?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  id: string;
+}) {
+  const { number, r: levelSignal } = useReading(id),
+    m = useMaterial();
+  const pct = useLevelPercent(id);
+  const height = pct === null ? 0 : (h * pct) / 100;
+  const activity = useWaterActivity(id);
+  const illustration =
+    pct !== null && (!levelSignal || levelSignal.status === 'UNMAPPED');
+  const moving =
+    (illustration && id === 'inlet_level_pct') ||
+    (activity && (illustration || number !== null) && pct !== null && pct > 0);
+  const port = /^filter\d+_(inlet|outlet)_level_pct$/.exec(id)?.[1];
+  const finish =
+    port === 'inlet' || port === 'outlet'
+      ? filterWaterFinish[port]
+      : openWaterFinish[appearance ?? id];
+  const mask = useId().replace(/[^a-z0-9]/gi, '') + 'water-fade';
+  const texture =
+    id === 'inlet_level_pct' ? '/assets/wtp-inlet-water.webp' : null;
+  return (
+    <g
+      transform={`translate(${x} ${y})`}
+      data-wtp-level={id}
+      data-illustrative={illustration || undefined}
+      aria-label={illustration ? 'Illustrative water surface' : undefined}
+      data-pct={illustration ? undefined : (pct ?? 'unknown')}
+    >
+      <rect width={w} height={h} fill={m(pct === null ? 'unknown' : 'basin')} />
+      {pct !== null && (
+        <svg
+          y={h - height}
+          width={w}
+          height={height}
+          overflow="hidden"
+          className={
+            moving
+              ? 'wtp-water-window wtp-agitated'
+              : number !== null
+                ? 'wtp-water-window'
+                : ''
+          }
+          opacity={number === null && !illustration ? 0.55 : 1}
+        >
+          {finish && (
+            <>
+              <defs>
+                <mask
+                  id={mask}
+                  maskUnits="userSpaceOnUse"
+                  x="-8"
+                  y="0"
+                  width={w + 16}
+                  height={finish.depth}
+                >
+                  <rect
+                    x="-8"
+                    width={w + 16}
+                    height={finish.depth}
+                    fill={m('open-water-texture-fade')}
+                  />
+                </mask>
+              </defs>
+              <rect width={w} height={h} fill={m('open-water-depth')} />
+            </>
+          )}
+          <image
+            x="-5"
+            y={finish || texture ? 0 : height - h}
+            href={finish?.texture ?? texture ?? '/assets/intake-water.webp'}
+            width={w + 10}
+            height={finish?.depth ?? h}
+            mask={finish ? 'url(#' + mask + ')' : undefined}
+            style={finish ? { filter: finish.filter } : undefined}
+            preserveAspectRatio="none"
+          />
+          <rect
+            x="-5"
+            width={w + 10}
+            height={h}
+            fill={m('water-detail')}
+            opacity={
+              finish?.reflectionOpacity ??
+              (finish ? 0.13 : texture ? 0.36 : 0.84)
+            }
+            className={moving ? 'wtp-water-reflections' : ''}
+          />
+          {!finish && (
+            <rect
+              width={w}
+              height={h}
+              fill="#08b5e5"
+              opacity={texture ? 0.05 : 0.22}
+            />
+          )}
+          <rect
+            width={w}
+            height={h}
+            fill={m(finish ? 'open-water-shade' : 'glass')}
+            opacity={finish ? 1 : texture ? 0.48 : 1}
+          />
+          {!finish && <rect width={w} height={h} fill={m('water-shade')} />}
+          {moving && (
+            <g
+              className="wtp-glints"
+              stroke="#defaff"
+              fill="none"
+              strokeLinecap="round"
+            >
+              {Array.from({ length: Math.ceil(w / 37) }, (_, i) => (
+                <path
+                  key={i}
+                  d={`M${i * 37 - 2} ${3 + ((i * 7) % 12)}q6 2 13-1m3 1 5-.6`}
+                  strokeWidth={i % 2 ? 1 : 1.6}
+                />
+              ))}
+            </g>
+          )}
+          <path
+            d={`M0 0q${w * 0.25} 2 ${w * 0.5} 0t${w * 0.5} 0`}
+            className={number !== null ? 'wtp-level' : ''}
+            fill="none"
+            stroke="#bcf8ff"
+            strokeWidth={finish ? 1.15 : 2}
+            opacity={finish?.waterlineOpacity}
+          />
+          {moving && (
+            <rect
+              className="wtp-surface-wave"
+              x="-48"
+              y="0"
+              width={w + 96}
+              height="4"
+              fill={m('wavelets')}
+            />
+          )}
+        </svg>
+      )}
+    </g>
+  );
+}
+export function Tank({
+  x,
+  y,
+  w,
+  h,
+  id,
+  label,
+  brick = false,
+  frame,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  id: string;
+  label?: string;
+  brick?: boolean;
+  frame?:
+    | 'cwr-frame'
+    | 'mixer-housing'
+    | 'inlet-frame'
+    | 'wash-frame'
+    | 'backwash-frame';
+}) {
+  const m = useMaterial(),
+    base = label ? 16 : 7;
+  const backwash = frame === 'backwash-frame';
+  const washTank = frame === 'wash-frame' || backwash;
+  const waterTop = backwash ? 16 : 5;
+  const fasciaTop = h - base;
+  const sideHeight = fasciaTop - waterTop;
+  const bodyTop = backwash ? waterTop : 3;
+  const brickWall = brick || backwash;
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      {(label || frame) && (
+        <g aria-hidden="true" pointerEvents="none">
+          <rect
+            x="7"
+            y={h - 17}
+            width={w - 2}
+            height="27"
+            rx="8"
+            fill="#243745"
+            opacity=".29"
+            filter={m('cast-shadow')}
+          />
+          <rect
+            x="4"
+            y={h - 2}
+            width={w - 5}
+            height="4"
+            rx="2"
+            fill="#273b47"
+            opacity=".19"
+          />
+        </g>
+      )}
+      <rect
+        y={bodyTop}
+        width={w}
+        height={h - bodyTop}
+        rx="1.5"
+        fill={m('concrete')}
+        stroke={brick ? '#5e4b49' : '#687780'}
+      />
+      <Hit id={id} label={label}>
+        <Water x={8} y={waterTop} w={w - 16} h={sideHeight} id={id} />
+        <rect
+          y={fasciaTop}
+          width={w}
+          height={base}
+          fill={m(brick ? 'masonry' : washTank ? 'filter-rack' : 'sill')}
+        />
+        {[0, w - 8].map((side) => (
+          <g key={side} transform={`translate(${side} 0)`}>
+            <rect
+              width="8"
+              height={fasciaTop}
+              fill={m(brickWall ? 'masonry' : 'aluminium')}
+            />
+            {!brickWall &&
+              Array.from({ length: Math.ceil(fasciaTop / 6) }, (_, i) => (
+                <path
+                  key={i}
+                  d={'M0 ' + i * 6 + 'h8'}
+                  stroke="#b4c0c3"
+                  strokeWidth=".65"
+                />
+              ))}
+          </g>
+        ))}
+        {!backwash && (
+          <path
+            d={'M0 1h' + w}
+            stroke={brick ? '#a4867b' : '#edf2f4'}
+            strokeWidth="2"
+          />
+        )}
+        {frame && (
+          <image
+            href={`/assets/wtp-${frame}.webp`}
+            width={w}
+            height={h}
+            preserveAspectRatio="none"
+            pointerEvents="none"
+          />
+        )}
+        <g aria-hidden="true" pointerEvents="none">
+          <path
+            d={`M8 ${waterTop}v${sideHeight}h${w - 16}v-${sideHeight}`}
+            fill="none"
+            stroke="#243c49"
+            strokeWidth={frame ? 1.8 : 1.25}
+            opacity={frame ? '.48' : '.36'}
+          />
+          <path
+            d={`M6.5 ${waterTop}v${sideHeight - 1}m${w - 13} -${sideHeight - 1}v${sideHeight - 1}`}
+            fill="none"
+            stroke="#f3f6f4"
+            strokeWidth="1.1"
+            opacity={brickWall ? '.62' : '.8'}
+          />
+          {(label || frame) && (
+            <>
+              {brick && (
+                <rect
+                  x="2"
+                  y={fasciaTop}
+                  width={w - 4}
+                  height={base}
+                  fill={m('brick')}
+                  opacity=".28"
+                />
+              )}
+              {washTank && (
+                <rect
+                  x="2"
+                  y={fasciaTop}
+                  width={w - 4}
+                  height="9"
+                  fill="#f7f2e8"
+                  opacity=".27"
+                />
+              )}
+              <rect
+                x="2"
+                y={fasciaTop}
+                width={w - 4}
+                height={base}
+                fill={m('sill-edge')}
+                opacity={brick ? '.57' : '1'}
+              />
+              <path
+                d={`M2 ${fasciaTop + 0.45}h${w - 4}`}
+                fill="none"
+                stroke={brick ? '#cb9c8e' : '#ecf0ec'}
+                strokeWidth={washTank ? 1.5 : 1.1}
+                opacity=".83"
+              />
+              <path
+                d={`M2 ${h - 1.6}h${w - 4}`}
+                fill="none"
+                stroke={brick ? '#593d3a' : '#64717b'}
+                strokeWidth="1.4"
+                opacity=".7"
+              />
+            </>
+          )}
+        </g>
+        {label && (
+          <text
+            x={w / 2}
+            y={washTank ? h - 7 : h - 3}
+            textAnchor="middle"
+            className={brick ? 'wtp-brick-label' : 'wtp-engraved'}
+          >
+            {label}
+          </text>
+        )}
+      </Hit>
+    </g>
+  );
+}
+export function Pump({
+  x,
+  y,
+  id,
+  scale = 1,
+  motorOnLeft = false,
+  label,
+}: {
+  x: number;
+  y: number;
+  id: string;
+  scale?: number;
+  motorOnLeft?: boolean;
+  label?: string;
+}) {
+  const m = useMaterial(),
+    status = useDrive(id),
+    running = status === 'RUN',
+    vertical = id.startsWith('inlet_p'),
+    reservoir = /^(cwr|booster)_p/.test(id),
+    asset =
+      '/assets/wtp-' +
+      (vertical ? 'vertical' : reservoir ? 'reservoir' : 'pump') +
+      '-' +
+      (running ? 'run' : 'idle') +
+      '.webp';
+  return (
+    <Hit id={id} label={label}>
+      <g
+        transform={`translate(${x} ${y}) scale(${scale})`}
+        data-wtp-drive={id}
+        data-running={running}
+      >
+        <ellipse cx="1" cy="15" rx="36" ry="6" fill={m('shadow')} />
+        <image
+          href={asset}
+          transform={motorOnLeft ? 'scale(-1 1)' : undefined}
+          x={vertical ? -21 : -35}
+          y={vertical ? -22 : -17}
+          width={vertical ? 44 : 70}
+          height={vertical ? 61 : reservoir ? 37 : 34}
+          style={{
+            filter: ['RUN', 'OFF', 'TRIP'].includes(status)
+              ? undefined
+              : 'grayscale(1)',
+          }}
+        />
+        <g
+          transform={
+            vertical
+              ? 'translate(0 14) rotate(90) scale(.78)'
+              : `translate(${motorOnLeft ? 12 : -12} 0)`
+          }
+        >
+          <rect
+            x="-3"
+            y="-5"
+            width="6"
+            height="10"
+            rx="1.2"
+            fill={m('steel')}
+          />
+          <path
+            d="M-2 -5v10m3-10v10"
+            className={running ? 'wtp-coupling' : undefined}
+            stroke="#344959"
+            strokeDasharray="2 3"
+            strokeWidth="1.5"
+          />
+        </g>
+        <text
+          x={vertical ? 0 : motorOnLeft ? -12 : 12}
+          y={vertical ? 27 : 3}
+          textAnchor="middle"
+          fontSize={status.length > 4 ? 6 : reservoir ? 10.5 : 7.4}
+          fontWeight="bold"
+          fill="white"
+          stroke="#203746"
+          strokeWidth="1.7"
+          paintOrder="stroke"
+        >
+          {status}
+        </text>
+        <title>{status}</title>
+      </g>
+    </Hit>
+  );
+}

@@ -19,3 +19,57 @@ These parameters cannot safely be inferred from screenshots and must be approved
 | D13 | OPEN / P1 | Motorized Flow Control Valve (FCV) actuator feedback register mapping on RTU? | Rendered in process KPI cards & trend curves per user target design (`user_target_kpi_graphs.png`); dynamically calibrated (default 35.0%) pending field RTU valve actuator register mapping |
 
 When an item is approved, record approver, date and resulting config/API design change. Do not silently assume values.
+
+## Intake monitoring extension
+
+The four depicted pump positions come from the operator's design. Equipment inventory, pump run/trip polarity, RTU sources and units, meter location, positive flow direction, level calibration and safe thresholds await site confirmation. A shared header flow meter gives no evidence of individual branch flow. Simultaneous RUN and TRIP feedback is displayed as a conflict and excluded from the running count.
+
+The Intake gateway uses a distinct typed namespace, the existing broker connection and authenticated WebSocket, plus separate indexed observation storage. All signals default to unmapped. IPS-01, IPS-03, IPS-06 and IPS-08 share the three-pump reference layout. IPS-02 is unbuilt. The example IPS topics are project assignments pending confirmation. Each station requires its own verified tag map, inlet and branch flow polarity, and independently calibrated percentage and metre readings.
+
+## Water treatment plant
+
+The operator's design supplies the layout of three clarifiers, eight filters, wash and backwash tanks, dosing equipment, clear-water reservoir and sludge handling. Equipment counts and pipe routing in the artwork require as-built confirmation. The gateway accepts only explicitly mapped tags on the configured WTP topic. An available common flow measurement does not establish individual filter flow.
+
+Meter elevations in metres and calibrated percentages are separate inputs. Commission each tank's scaled level and the positive direction of every signed flow before enabling its mapping. Motor speed in the mimic is illustrative. Equipment feedback, water quality measurements and process direction require commissioning against the field displays.
+The two recirculation and two drying-bed pump positions follow the supplied WTP artwork. Each has independent run and trip slots. Existing snapshots without the second pump tags display those positions as unmapped.
+The centre instrument between the two clear-water quality readouts is visible in the operator artwork. Its measurement and unit await field identification. The mimic shows an unmapped instrument face at this position.
+
+The assigned project topics are `dbl/gandhisagar/intake/v1/INTAKE-01/telemetry` and `dbl/gandhisagar/wtp/v1/WTP-01/telemetry`. The local gateway subscribes with the simulator disabled. The `contract-ids` mapping accepts named signal IDs from the Intake and WTP contracts. It defines the publisher interface. Installed RTU tag names, polarity, calibration and routing still require field verification.
+
+## IPS commissioning scope, 13 December 2026
+Operator references define the five-pump split at IPS-4 and stacked twin layout at IPS-7.1, 12, 17, 18 and 20. Other unbuilt stations remain disabled. No readings, calibration or RTU addresses inferred. IPS071 is the configuration and storage suffix for IPS-07.1. Confirm physical routing, header order, flow polarity, tags, tank calibration and secure broker before site acceptance.
+
+
+## WTP process sections · 2026-12-13
+
+Legacy operator screens guide the layout only. The detailed filter view exposes 16 independent bed IDs. The supplied site overview confirms upper beds 1–8 and lower beds 9–16. Both views now consume independent inlet levels and flows for all 16 beds. The wash pumps draw from the CWR, so both CWR depictions use the same CWR level. Legacy wash_level and outlet readings remain separate in the contract. Valve symbols and destination arrows indicate routing only. Never infer beds 9–16 from outlet readings. New agitator, chemical, CWR pH and filter slots remain unmapped without approved WTP data. No setpoint controls are exposed.
+
+
+## CWR instruments · 2026-12-14
+
+The CWR reference shows Incomer 1, Pumps 1–4 and Incomer 2, plus two motors each at 275 and 500 kW. These are independent logical labels. No hydraulic run feedback is inferred from electrical or temperature data. The motor cutaway is illustrative. No temperature alarms or limits were introduced. WTP alone accepts frames up to 32 KiB to accommodate 329 logical points including 108 CWR observations.
+
+## CWR visual indications · 2026-12-14
+
+Only fresh DEMO values with the simulation flag use illustrative colors. WEG WMO table 6.7 maximum protection settings provide examples for Class F winding (130/155 C) and bearings (110/120 C). They are not site recommendations. Independent voltage and frequency bands use the axis deviations described in ABB General performance cast iron motors for Asia (2024) around a fictional 3.3 kV, 50 Hz supply. This does not implement the combined IEC envelope. Compare simultaneous line voltage deviations against 1% of the mean (DOE Eliminate Voltage Unbalance). Simulated feeder bases 60/160 A and 110% markers are illustrative. Power bars show magnitude relative to the demo kVA base, PF uses absolute magnitude. Live enablement requires confirmed OEM ratings, probe placement, feeder limits and engineering approval. No alarm events or control actions.
+
+
+## Process alarms and records · 2026-12-14
+
+The process alarm view is read-only. Only a fresh good boolean trip assertion contributes to a process badge. Simultaneous run and trip feedback is shown as a conflict and counted once. Trip history and its CSV contain asserted samples in the selected time interval. WTP equipment groups use the existing mimic area classification. No inferred process alarms, unapproved thresholds or new RTU mappings are enabled. Site alarm rules, severity, acknowledgement workflows and production tag validation remain pending. OHTs retain the existing separate event engine.
+
+
+### 2026-12-14 · Process trip feedback and review
+
+Intake, IPS and WTP use the same alarm panel as the OHT fleet with separate event storage per plant and station. Only a mapped good boolean trip assertion can open an event. Only explicit valid false feedback can close one. Acknowledgement is a supervisory audit action. The approved site severity mapping and analog thresholds have not been supplied. Process trips therefore display Unassigned and the High and Low counters remain unavailable. Site validation of tag semantics, priority, operator access and PostgreSQL migration 010 remains pending.
+
+### 2026-12-17 — Site publisher
+
+Use station-specific keys with the site-confirmed CWR PT, FLOW, TEMP and EM order. Use EM R14 for Y-N despite the legacy incoming SQL alias. Do not infer kWh or assign TEMP13–20. IPS-4 BL is the upper header and SL the lower. WTP inlet flow is the aeration inlet sensor. Sludge 1 and 2 follow the overview. Only their 7.2 m spans and the 4.5 m recirculation span were confirmed for graphical scaling. No inferred IPS calibration. Leave ambiguous sludge pump destinations, missing intake level and unsupported feedback unbound. Use station receive age for freshness because the packet lacks per-tag timestamps. A valid packet does not establish individual sensor freshness or PLC authenticity. Null and absent readings remain missing. Filter ROF requires 16 additional IO.FB<n>_ROF nodes on the upstream OPC publisher, outside this repository.
+
+### 2026-12-17 — OrbitTelemetryBridge 2.1.0 update
+
+Supersedes the earlier missing ROF and sludge assignment notes. Use IO_FB1_ROF through IO_FB16_ROF in m³/h, including bed 16. All 96 EM keys are present. A null register is unavailable, with no inference about power state. The overview assigns sludge P1/P2 to tank 1 and P3/P4 to the drying sump. Intake pump feedback, PTs and the common meter in the WTP pump bank share INTAKE-01. The aeration meter remains a WTP signal. The uninstrumented well uses an illustrative water surface at 80% drawing height, never a process value. No CLF motor status is inferred from valves. Chemical group states use fresh individual feedback only. Chlorine P2 is common to both groups and cannot prove manual valve routing. IPS trip signals are not installed and do not gate valid run feedback. Keep all 95 IPS bindings despite intermittent polling.
+
+### Local WTP overview and detail references, 17 Dec 2026
+The blower detail shows blower 2 above 1, while the overview retains 1 above 2. The dedicated sludge view uses the local sump names with the same pump pairs and sensor IDs. The CWR drawing follows the 5.25 m scale. Filter, chemical and backwash artwork uses approximate 3.5, 2.25 and 4.5 m drawing spans respectively. These are visual guides only. Uninstrumented aeration, flash mixer, clarifier and well surfaces are illustrative. No percentage is generated for history, control or alarms. MLD remains unbound without a confirmed time basis.

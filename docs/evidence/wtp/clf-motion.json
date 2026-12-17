@@ -1,0 +1,97 @@
+[
+  {
+    "id": "inlet_flow_m3h",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf01_agitator01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf01_agitator02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf01_agitator03_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf01_agitator04_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "clf02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf02_agitator01_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf02_agitator02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf02_agitator03_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf02_agitator04_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf03_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "clf03_agitator01_run",
+    "active": false,
+    "moved": false
+  },
+  {
+    "id": "clf03_agitator02_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf03_agitator03_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clf03_agitator04_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "aeration_flow_m3h",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "flash_mixer_run",
+    "active": true,
+    "moved": true
+  },
+  {
+    "id": "clarified_flow_m3h",
+    "active": true,
+    "moved": true
+  }
+]
