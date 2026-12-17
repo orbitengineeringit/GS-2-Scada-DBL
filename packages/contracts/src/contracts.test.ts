@@ -111,8 +111,14 @@ describe('Contracts & Schema Acceptance Verification', () => {
     });
     expect(CONFIGURED_OHTS[8]).toMatchObject({
       id: 'OHT-09',
+      name: 'OHT N28 Ratanpura',
+      siteLabel: 'Ratanpura',
+      zone: 'Ratanpura',
+      capacityKl: 130,
+      stagedHeightMeters: null,
       latitude: null,
       longitude: null,
+      hasFlowMeter: true,
     });
 
     // GPS coordinates and canonical Google Maps URL helpers
@@ -184,10 +190,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
     // OhtMetadataSchema defaults hasFlowMeter to true when omitted
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-09',
-      name: 'OHT-09',
-      siteLabel: 'Athana Town Zone B Elevated Tank',
-      displayOrder: 9,
+      id: 'OHT-10',
+      name: 'OHT-10',
+      siteLabel: 'Sarwania Maharaj Elevated Reservoir',
+      displayOrder: 10,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
 

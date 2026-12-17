@@ -261,6 +261,7 @@ const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = [
   'OHT-06',
   'OHT-07',
   'OHT-08',
+  'OHT-09',
 ];
 
 /**
@@ -348,6 +349,16 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
         ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT08_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-09':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT09_TOPIC,
+        defaultBootId: 'rtu-ratanpura',
+        ltMode: env.OHT09_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT09_TOTALIZER_MULTIPLIER,
       };
     default:
       return {

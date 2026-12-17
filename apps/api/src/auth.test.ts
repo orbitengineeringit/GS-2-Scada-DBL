@@ -367,6 +367,9 @@ describe('Security & Access Control Verification', () => {
       expect(parsed.COOKIE_SECURE).toBe(true);
       expect(parsed.MQTT_ALLOW_INSECURE_PROTOTYPE).toBe(false);
       expect(parsed.TRUST_PROXY_LOOPBACK).toBe(false);
+      expect(parsed.MQTT_OHT09_TOPIC).toBe('dbl/oht/n28/ratanpura');
+      expect(parsed.OHT09_LT_MODE).toBe('inverted_pct');
+      expect(parsed.OHT09_TOTALIZER_MULTIPLIER).toBe(1);
 
       const proxyParsed = parseEnv({
         ...validProdBase,
