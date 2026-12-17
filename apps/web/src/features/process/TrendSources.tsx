@@ -8,7 +8,7 @@ import { IPS_STATION_IDS, type IpsStationId } from '@dbl-scada/contracts';
 import { processSections } from '../../components/layout/processSections.js';
 import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { IntakeRecords } from '../intake/IntakeRecords.js';
-import { ipsSource, title } from '../ips/ipsSource.js';
+import { displayName, ipsSource } from '../ips/ipsSource.js';
 import { wtpSource } from '../wtp/wtpSource.js';
 import { ProcessRecords } from './ProcessRecords.js';
 import '../intake/intake.css';
@@ -138,13 +138,13 @@ export function PlantPicker({ panel }: { panel: Panel | 'dashboard' }) {
           Station
           <ScadaSelect
             aria-label={panel === 'dashboard' ? 'IPS station' : 'Station'}
-            className="rounded-lg border bg-transparent px-1 sm:px-3 min-h-[44px] dark:bg-slate-900"
+            className="rounded-lg border bg-transparent px-1 sm:px-3 min-h-[44px] max-w-full min-w-0 truncate dark:bg-slate-900"
             value={station}
             onChange={(e) => select('/ips', e.target.value as IpsStationId)}
           >
             {IPS_STATION_IDS.map((id) => (
               <option key={id} value={id}>
-                {title(id)}
+                {displayName(id)}
               </option>
             ))}
           </ScadaSelect>

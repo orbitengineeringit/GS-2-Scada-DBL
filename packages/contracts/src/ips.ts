@@ -21,6 +21,83 @@ export const IPS_STATION_IDS = [
 ] as const;
 export const IpsStationIdSchema = z.enum(IPS_STATION_IDS);
 export type IpsStationId = z.infer<typeof IpsStationIdSchema>;
+
+export interface IpsStationMetadata {
+  readonly shortName: string;
+  readonly routeName: string;
+  readonly inletFrom: string;
+  readonly outletTo: string;
+}
+
+/**
+ * Authoritative WinCC station & feeder route names for all 10 commissioned IPS sites.
+ */
+export const IPS_STATION_METADATA: Record<IpsStationId, IpsStationMetadata> = {
+  'IPS-01': {
+    shortName: 'IPS-1',
+    routeName: 'OHMBR-1 TO SUMP-1',
+    inletFrom: 'OHMBR-1',
+    outletTo: 'SUMP-1',
+  },
+  'IPS-03': {
+    shortName: 'IPS-3',
+    routeName: 'OHMBR-1 TO SUMP-3',
+    inletFrom: 'OHMBR-1',
+    outletTo: 'SUMP-3',
+  },
+  'IPS-04': {
+    shortName: 'IPS-4',
+    routeName: 'OHMBR-4 TO SUMP-4',
+    inletFrom: 'OHMBR-4',
+    outletTo: 'SUMP-4',
+  },
+  'IPS-06': {
+    shortName: 'IPS-6',
+    routeName: 'OHMBR-6 TO SUMP-6',
+    inletFrom: 'OHMBR-6',
+    outletTo: 'SUMP-6',
+  },
+  'IPS-07.1': {
+    shortName: 'IPS-7.1',
+    routeName: 'OHMBR-1 TO SUMP-7.1',
+    inletFrom: 'OHMBR-1',
+    outletTo: 'SUMP-7.1',
+  },
+  'IPS-08': {
+    shortName: 'IPS-8',
+    routeName: 'OHMBR-1 TO SUMP-8',
+    inletFrom: 'OHMBR-1',
+    outletTo: 'SUMP-8',
+  },
+  'IPS-12': {
+    shortName: 'IPS-12',
+    routeName: 'OHMBR-4 TO SUMP-12',
+    inletFrom: 'OHMBR-4',
+    outletTo: 'SUMP-12',
+  },
+  'IPS-17': {
+    shortName: 'IPS-17',
+    routeName: 'OHMBR-6 TO SUMP-17',
+    inletFrom: 'OHMBR-6',
+    outletTo: 'SUMP-17',
+  },
+  'IPS-18': {
+    shortName: 'IPS-18',
+    routeName: 'OHMBR-6 TO SUMP-18',
+    inletFrom: 'OHMBR-6',
+    outletTo: 'SUMP-18',
+  },
+  'IPS-20': {
+    shortName: 'IPS-20',
+    routeName: 'OHMBR-6 TO SUMP-20',
+    inletFrom: 'OHMBR-6',
+    outletTo: 'SUMP-20',
+  },
+};
+
+export function getIpsStationMeta(id: IpsStationId): IpsStationMetadata {
+  return IPS_STATION_METADATA[id];
+}
 export const IPS_SIGNAL_IDS = [
   'flow_m3h',
   'totalizer_m3',

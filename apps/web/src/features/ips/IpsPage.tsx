@@ -4,7 +4,7 @@ import {
   useDetailView,
   viewSuffix,
 } from '../process/DetailViews.js';
-import { title, units, label, ipsSource } from './ipsSource.js';
+import { title, routeName, stationMeta, units, label, ipsSource } from './ipsSource.js';
 import { useMimicFit } from '../../components/layout/useMimicFit.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
@@ -52,16 +52,21 @@ function Stations({
   const count = rows.filter((r) => r.online).length;
   const term = query.toLowerCase().replace(/[\s-]/g, '');
   const matches = rows.filter(
-    ({ id, online }) =>
-      (!only || online) &&
-      [id, title(id)].some((name) =>
-        name.toLowerCase().replace('-', '').includes(term),
-      ),
+    ({ id, online }) => {
+      const meta = stationMeta(id);
+      return (
+        (!only || online) &&
+        [id, title(id), meta.routeName, meta.inletFrom, meta.outletTo].some(
+          (name) => name.toLowerCase().replace(/[\s-]/g, '').includes(term),
+        )
+      );
+    },
   );
   const links = matches.map(({ id, online }) => (
     <Link
       key={id}
       to={'/ips/' + id + suffix}
+      title={routeName(id)}
       aria-current={id === station ? 'page' : undefined}
     >
       <i data-live={online} aria-hidden />
@@ -118,6 +123,7 @@ export default function IpsPage() {
 }
 function Station({ id }: { id: IpsStationId }) {
   const pumps = ipsPumps(id);
+  const meta = stationMeta(id);
   const source = ipsSource(id);
   const { signals } = source;
   const [client] = useState(() => new QueryClient());
@@ -231,8 +237,11 @@ function Station({ id }: { id: IpsStationId }) {
                 {status}
               </span>
             </h1>
+            <p className="font-semibold text-[15px] tracking-wide text-slate-700 dark:text-slate-200 mt-0.5">
+              {meta.routeName}
+            </p>
             <p className="ips-long">
-              {id} · Inlet: From WTP · Outlet: To Distribution
+              {id} · Inlet: From {meta.inletFrom} · Outlet: To {meta.outletTo}
             </p>
           </div>
           <div className="ips-update">
@@ -249,20 +258,34 @@ function Station({ id }: { id: IpsStationId }) {
         </header>
         {panel === 'process' ? (
           <>
-            <DiagramFocus focus={diagram} title={title(id) + ' · ' + status}>
+            <DiagramFocus focus={diagram} title={title(id) + ' · ' + meta.routeName + ' · ' + status}>
               <div ref={mimic} className="ips-stage" data-count={pumps.length}>
                 <IpsScene {...scene} />
-                <Link className="ips-inlet" to="/wtp">
-                  FROM WTP
-                  {scene.flow !== null && scene.flow !== 0 && (
-                    <ArrowRight
-                      style={{
-                        transform:
-                          scene.flow < 0 ? 'rotate(180deg)' : undefined,
-                      }}
-                    />
-                  )}
-                </Link>
+                {meta.inletFrom === 'OHMBR-1' ? (
+                  <Link className="ips-inlet" to="/oht/OHT-03">
+                    FROM {meta.inletFrom}
+                    {scene.flow !== null && scene.flow !== 0 && (
+                      <ArrowRight
+                        style={{
+                          transform:
+                            scene.flow < 0 ? 'rotate(180deg)' : undefined,
+                        }}
+                      />
+                    )}
+                  </Link>
+                ) : (
+                  <span className="ips-inlet">
+                    FROM {meta.inletFrom}
+                    {scene.flow !== null && scene.flow !== 0 && (
+                      <ArrowRight
+                        style={{
+                          transform:
+                            scene.flow < 0 ? 'rotate(180deg)' : undefined,
+                        }}
+                      />
+                    )}
+                  </span>
+                )}
                 <div className="ips-values">
                   {keys.map((key) => {
                     const Icon =

@@ -14,6 +14,9 @@ import {
   HistoryQuerySchema,
   TrendsQuerySchema,
   CreateExportRequestSchema,
+  IPS_STATION_IDS,
+  IPS_STATION_METADATA,
+  getIpsStationMeta,
   safeJsonParse,
   isSafePlainObject,
   isValidTelemetryTimestamp,
@@ -409,5 +412,24 @@ describe('Contracts & Schema Acceptance Verification', () => {
     });
     expect(parsedExportNoLimit.query.limit).toBeUndefined();
     expect(parsedExportNoLimit.query.resolution).toBe('5m');
+  });
+
+  it('IPS-NAMES: All 10 IPS stations define exact WinCC OHMBR-to-SUMP feeder route names', () => {
+    expect(Object.keys(IPS_STATION_METADATA)).toEqual([...IPS_STATION_IDS]);
+    expect(getIpsStationMeta('IPS-01')).toEqual({
+      shortName: 'IPS-1',
+      routeName: 'OHMBR-1 TO SUMP-1',
+      inletFrom: 'OHMBR-1',
+      outletTo: 'SUMP-1',
+    });
+    expect(getIpsStationMeta('IPS-03').routeName).toBe('OHMBR-1 TO SUMP-3');
+    expect(getIpsStationMeta('IPS-04').routeName).toBe('OHMBR-4 TO SUMP-4');
+    expect(getIpsStationMeta('IPS-06').routeName).toBe('OHMBR-6 TO SUMP-6');
+    expect(getIpsStationMeta('IPS-07.1').routeName).toBe('OHMBR-1 TO SUMP-7.1');
+    expect(getIpsStationMeta('IPS-08').routeName).toBe('OHMBR-1 TO SUMP-8');
+    expect(getIpsStationMeta('IPS-12').routeName).toBe('OHMBR-4 TO SUMP-12');
+    expect(getIpsStationMeta('IPS-17').routeName).toBe('OHMBR-6 TO SUMP-17');
+    expect(getIpsStationMeta('IPS-18').routeName).toBe('OHMBR-6 TO SUMP-18');
+    expect(getIpsStationMeta('IPS-20').routeName).toBe('OHMBR-6 TO SUMP-20');
   });
 });

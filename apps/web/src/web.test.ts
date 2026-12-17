@@ -2222,6 +2222,43 @@ describe('SCADA UI Engineering Verification', () => {
     expect(svg).toContain('DBL Gandhisagar SCADA');
     expect(svg).toContain('</svg>');
   });
+
+  it('IPS WinCC Station Names: Maps all 10 IPS stations to exact OHMBR-to-SUMP feeder route names and inlet source labels', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { IPS_STATION_IDS } = await import('@dbl-scada/contracts');
+    const { displayName, ipsSource, routeName, stationMeta, title } = await import('./features/ips/ipsSource.js');
+
+    const expected: Record<string, [string, string, string]> = {
+      'IPS-01': ['IPS-1', 'OHMBR-1 TO SUMP-1', 'OHMBR-1'],
+      'IPS-03': ['IPS-3', 'OHMBR-1 TO SUMP-3', 'OHMBR-1'],
+      'IPS-04': ['IPS-4', 'OHMBR-4 TO SUMP-4', 'OHMBR-4'],
+      'IPS-06': ['IPS-6', 'OHMBR-6 TO SUMP-6', 'OHMBR-6'],
+      'IPS-07.1': ['IPS-7.1', 'OHMBR-1 TO SUMP-7.1', 'OHMBR-1'],
+      'IPS-08': ['IPS-8', 'OHMBR-1 TO SUMP-8', 'OHMBR-1'],
+      'IPS-12': ['IPS-12', 'OHMBR-4 TO SUMP-12', 'OHMBR-4'],
+      'IPS-17': ['IPS-17', 'OHMBR-6 TO SUMP-17', 'OHMBR-6'],
+      'IPS-18': ['IPS-18', 'OHMBR-6 TO SUMP-18', 'OHMBR-6'],
+      'IPS-20': ['IPS-20', 'OHMBR-6 TO SUMP-20', 'OHMBR-6'],
+    };
+
+    for (const id of IPS_STATION_IDS) {
+      const [shortName, route, inlet] = expected[id];
+      expect(title(id)).toBe(shortName);
+      expect(routeName(id)).toBe(route);
+      expect(displayName(id)).toBe(`${shortName} · ${route}`);
+      expect(stationMeta(id).inletFrom).toBe(inlet);
+      expect(ipsSource(id).name).toBe(`${shortName} · ${route}`);
+    }
+
+    const ipsPageSrc = fs.readFileSync(
+      path.resolve(__dirname, './features/ips/IpsPage.tsx'),
+      'utf8'
+    );
+    expect(ipsPageSrc).toContain('FROM {meta.inletFrom}');
+    expect(ipsPageSrc).not.toContain('FROM WTP');
+    expect(ipsPageSrc).not.toContain('Inlet: From WTP');
+  });
 });
 
 

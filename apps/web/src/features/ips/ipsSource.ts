@@ -1,11 +1,15 @@
 import {
+  getIpsStationMeta,
   ipsStationSignals,
   IpsHistoryResponseSchema,
   type IpsStationId,
   type IpsSignalId,
 } from '@dbl-scada/contracts';
 import type { ProcessSource } from '../process/ProcessRecords.js';
-const title = (id: IpsStationId) => id.replace('-0', '-');
+const title = (id: IpsStationId) => getIpsStationMeta(id).shortName;
+const routeName = (id: IpsStationId) => getIpsStationMeta(id).routeName;
+const displayName = (id: IpsStationId) => `${title(id)} · ${routeName(id)}`;
+const stationMeta = (id: IpsStationId) => getIpsStationMeta(id);
 const units = (id: IpsSignalId) =>
   id.endsWith('_bar')
     ? 'bar'
@@ -39,11 +43,11 @@ function label(id: IpsSignalId) {
         : ' branch flow')
   );
 }
-export { title, units, label };
+export { title, routeName, displayName, stationMeta, units, label };
 export function ipsSource(id: IpsStationId): ProcessSource<IpsSignalId> {
   return {
     api: 'ips/' + id,
-    name: title(id),
+    name: displayName(id),
     signals: ipsStationSignals(id),
     label,
     unit: units,
