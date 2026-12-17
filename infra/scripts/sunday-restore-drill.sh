@@ -203,7 +203,7 @@ CONF
   local sql_out
   if ! sql_out="$(docker exec -i -u postgres "${drill_container}" psql \
     -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" \
-    -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL'
+    -q -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' | grep -E '\|' | tail -n 1
 CREATE TEMP TABLE _drill_counts (tbl TEXT, cnt BIGINT, latest TEXT);
 DO $$
 DECLARE

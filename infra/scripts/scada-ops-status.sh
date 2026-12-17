@@ -114,7 +114,7 @@ if [ -d "${SCADAS_BASE}" ]; then
 
     if docker ps --format '{{.Names}}' | grep -Fxq "${db_container}"; then
       db_stats="$(docker exec -i -u postgres "${db_container}" psql \
-        -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' 2>/dev/null || echo "ERROR|ERROR|ERROR|0|0|0|0|0|NONE"
+        -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" -q -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' 2>/dev/null | grep -E '\|' | tail -n 1 || echo "ERROR|ERROR|ERROR|0|0|0|0|0|NONE"
 CREATE TEMP TABLE _ops_counts (tbl TEXT, cnt BIGINT, latest TEXT);
 DO $$
 DECLARE

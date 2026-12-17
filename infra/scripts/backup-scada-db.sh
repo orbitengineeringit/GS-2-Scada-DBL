@@ -102,7 +102,7 @@ log_table_counts() {
   local phase="$5"
   local counts
   counts="$(docker exec -i -u postgres "${db_container}" psql \
-    -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' 2>/dev/null || echo "ERROR"
+    -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" -q -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' 2>/dev/null | grep -E 'ohts=' | tail -n 1 || echo "ERROR"
 CREATE TEMP TABLE _bk_counts (tbl TEXT, cnt BIGINT);
 DO $$
 DECLARE
