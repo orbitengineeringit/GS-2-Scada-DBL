@@ -1,3 +1,5 @@
+import { displayStatus } from '../process/displayStatus.js';
+import { FilterGuide } from './FilterMedia.js';
 import { DiagramFocus, useDiagramFocus } from '../process/DiagramFocus.js';
 import { DetailViews, useDetailView } from '../process/DetailViews.js';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
@@ -106,6 +108,42 @@ function Detail({
   useEffect(() => {
     dialog.current?.scrollTo({ top: 0, behavior: 'instant' });
   }, [zone, signal, instrument]);
+  const [readings, setReadings] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [portrait, setPortrait] = useState(false);
+  const canvas = useRef<HTMLDivElement>(null);
+  const lens = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const media = window.matchMedia(
+      '(max-width: 850px) and (orientation: portrait)',
+    );
+    const sync = () => setPortrait(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  useEffect(() => {
+    setReadings(false);
+    setZoom(1);
+    canvas.current?.scrollTo(0, 0);
+  }, [zone, signal, instrument, portrait]);
+  const expanded = full && !signal && !instrument;
+  useEffect(() => {
+    const node = lens.current;
+    if (!node || zone !== 'clf') return;
+    if (!node.querySelector('[data-clf-instruments]'))
+      node.scrollLeft = node.scrollWidth * 0.38;
+  }, [portrait, zone, expanded]);
+  const drawing = (
+    <WtpScene
+      state={state}
+      section={full ? zone : undefined}
+      focus={signal ?? (full ? undefined : zone)}
+      onSelect={(id) =>
+        select({ zone: full ? zone : signalZone(id), signal: id })
+      }
+    />
+  );
   const area = areas.find((a) => a.id === zone)!;
   const sample = signal ? state?.signals[signal] : undefined;
   const derived =
@@ -117,7 +155,11 @@ function Detail({
   return (
     <dialog
       ref={dialog}
-      className={'wtp-detail' + (full && !signal ? ' wtp-section' : '')}
+      className={
+        'wtp-detail' +
+        (full && !signal ? ' wtp-section' : '') +
+        (expanded ? ' wtp-wide' : '')
+      }
       aria-labelledby="wtp-detail-title"
       onCancel={(event) => {
         event.preventDefault();
@@ -130,7 +172,7 @@ function Detail({
       <header>
         <div>
           <small>
-            Gandhisagar WTP · {plantStatus(state, connected)}
+            Gandhisagar WTP · {displayStatus(plantStatus(state, connected))}
             {state?.prototypeBroker && !state.isDemo && state.sampledAt
               ? ' · Untrusted broker · Water graphics illustrative'
               : ''}
@@ -145,6 +187,7 @@ function Detail({
                   : area.title}
           </h2>
         </div>
+        {full && zone === 'filter' && !signal && <FilterGuide />}
         {full && zone === 'cwr' && !signal && (
           <nav className="cwr-nav" aria-label="CWR views">
             {[
@@ -166,6 +209,44 @@ function Detail({
               </button>
             ))}
           </nav>
+        )}
+        {expanded && (
+          <div className="wtp-tools">
+            {!portrait && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Zoom out"
+                  disabled={zoom === 1}
+                  onClick={() => setZoom(zoom - 0.5)}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  aria-label="Fit process"
+                  onClick={() => setZoom(1)}
+                >
+                  {zoom === 1 ? 'Fit' : zoom * 100 + '%'}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Zoom in"
+                  disabled={zoom === 3}
+                  onClick={() => setZoom(zoom + 0.5)}
+                >
+                  +
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              aria-expanded={readings}
+              onClick={() => setReadings(!readings)}
+            >
+              {readings ? 'Mimic' : 'Readings'}
+            </button>
+          </div>
         )}
         <button
           type="button"
@@ -202,20 +283,44 @@ function Detail({
       ) : (
         <div className="wtp-detail-body">
           <div className="wtp-detail-scene" data-testid="wtp-detail-scene">
-            <WtpScene
-              state={state}
-              section={full ? zone : undefined}
-              focus={signal ?? (full ? undefined : zone)}
-              onSelect={(id) =>
-                select({ zone: full ? zone : signalZone(id), signal: id })
-              }
-            />
+            {expanded ? (
+              <>
+                <div className="wtp-fit" ref={canvas} key={zone}>
+                  <div
+                    style={{
+                      width: zoom * 100 + '%',
+                      height: zoom * 100 + '%',
+                    }}
+                  >
+                    {drawing}
+                  </div>
+                </div>
+                {portrait && (
+                  <>
+                    <div className="wtp-lens-label">
+                      Close-up · Swipe to explore ↔
+                    </div>
+                    <div
+                      className="wtp-lens"
+                      ref={lens}
+                      key={'lens' + zone}
+                      tabIndex={0}
+                      aria-label="Scrollable process close-up"
+                    >
+                      {drawing}
+                    </div>
+                  </>
+                )}
+              </>
+            ) : (
+              drawing
+            )}
           </div>
           {signal ? (
             <section className="wtp-detail-reading">
               <strong>{equipmentReading(signal, state)}</strong>
               {absent ? (
-                <p>N/A (Not in PLC)</p>
+                <p>Reading unavailable</p>
               ) : derived ? (
                 <div>
                   <p>Derived from equipment feedback</p>
@@ -227,7 +332,7 @@ function Detail({
                   ))}
                   {trip && (
                     <p>
-                      Trip feedback ·{' '}
+                      Trip Status ·{' '}
                       {groupReading(trip, state) === null
                         ? '—'
                         : groupReading(trip, state)
@@ -245,22 +350,21 @@ function Detail({
                     {trip && (
                       <>
                         <div>
-                          <dt>Run feedback</dt>
+                          <dt>Pump / Drive</dt>
                           <dd>{readingText(signal, sample)}</dd>
                         </div>
                         <div>
-                          <dt>Trip feedback</dt>
+                          <dt>Trip Status</dt>
                           <dd>
                             {readingText(trip, state?.signals[trip])} ·{' '}
-                            {state?.signals[trip]?.status ?? 'UNKNOWN'}
+                            {displayStatus(state?.signals[trip]?.status)}
                           </dd>
                         </div>
                       </>
                     )}
                     {[
-                      ['Signal', signal],
-                      ['Status', sample?.status ?? 'UNKNOWN'],
-                      ['Quality', sample?.quality ?? '—'],
+                      ['Signal', signalLabel(signal)],
+                      ['Status', displayStatus(sample?.status)],
                       ['Sample (IST)', formatIst(sample?.sampledAt)],
                       ['Received (IST)', formatIst(sample?.receivedAt)],
                       ['Age', <SampleAge sampledAt={sample?.sampledAt} />],
@@ -283,7 +387,11 @@ function Detail({
               </button>
             </section>
           ) : (
-            <div className="wtp-zone-readings" key={zone}>
+            <div
+              className="wtp-zone-readings"
+              key={zone}
+              hidden={expanded && !readings}
+            >
               {zone === 'inlet' && (
                 <Link to="/intake">Intake pump readings →</Link>
               )}
@@ -316,7 +424,7 @@ function Detail({
                                 <span>{['Level', 'Flow', 'Fill'][j]}</span>
                                 <strong>{equipmentReading(id, state)}</strong>
                                 <small>
-                                  {sample?.status ?? 'UNKNOWN'} ·{' '}
+                                  {displayStatus(sample?.status)} ·{' '}
                                   <SampleAge
                                     compact
                                     sampledAt={sample?.sampledAt}
@@ -328,7 +436,7 @@ function Detail({
                       </section>
                     );
                   })
-                : WTP_SIGNAL_IDS.filter(
+                : WTP_SIGNAL_IDS.filter(id=>state?.signals[id]?.status!=='UNMAPPED'||groupMembers(id)).filter(
                     (id) =>
                       !(
                         zone === 'inlet' &&
@@ -368,13 +476,13 @@ function Detail({
                         <small>
                           {state?.signals[id]?.status === 'UNMAPPED' &&
                           notInPlc(id) ? (
-                            'Not in PLC'
+                            '—'
                           ) : state?.signals[id]?.status === 'UNMAPPED' &&
                             groupMembers(id) ? (
                             'Derived'
                           ) : (
                             <>
-                              {state?.signals[id]?.status ?? 'UNKNOWN'} ·{' '}
+                              {displayStatus(state?.signals[id]?.status)} ·{' '}
                               <SampleAge
                                 compact
                                 sampledAt={state?.signals[id]?.sampledAt}
@@ -423,7 +531,7 @@ function FilterReadings({
                     aria-label={signalLabel(id) + ' ' + value}
                   >
                     {value === '—' ? (
-                      <small>{sample?.status ?? '—'}</small>
+                      <small>{displayStatus(sample?.status)}</small>
                     ) : (
                       Number(sample?.value).toFixed(2)
                     )}
@@ -567,7 +675,7 @@ export function WtpPage() {
           <div className="wtp-summary">
             <strong data-state={status} data-testid="wtp-status">
               <i />
-              {status === 'LIVE' ? 'Online (Live)' : status}
+              {status === 'LIVE' ? 'Online (Live)' : displayStatus(status)}
             </strong>
             <div className="wtp-updated">
               {diagram.trigger}
@@ -592,7 +700,7 @@ export function WtpPage() {
                 Levels in metres
               </small>
             )}
-            <DiagramFocus focus={diagram} title={'WTP · ' + status}>
+            <DiagramFocus focus={diagram} title={'WTP · ' + displayStatus(status)}>
               <div className="wtp-overview-fit" ref={mimic}>
                 <div
                   className="wtp-viewport"
@@ -648,7 +756,7 @@ export function WtpPage() {
                   {groupMembers(preview.id) &&
                   state?.signals[preview.id]?.status === 'UNMAPPED'
                     ? 'Derived'
-                    : (state?.signals[preview.id]?.status ?? 'UNKNOWN')}
+                    : (displayStatus(state?.signals[preview.id]?.status))}
                 </small>
               </div>
             )}
@@ -660,7 +768,7 @@ export function WtpPage() {
                 <button key={id} onClick={() => openSignal(id)}>
                   <span>{signalLabel(id)}</span>
                   <b>{readingText(id, state?.signals[id])}</b>
-                  <small>{state?.signals[id]?.status ?? 'UNKNOWN'}</small>
+                  <small>{displayStatus(state?.signals[id]?.status)}</small>
                 </button>
               ))}
             </section>

@@ -31,9 +31,9 @@ export function ProcessTrendChart({
   const [compact, setCompact] = useState(false);
   const dark = useTheme().theme === 'dark';
   const states =
-    metric === 'Run feedback'
-      ? ['OFF', 'RUN']
-      : metric === 'Trip feedback'
+    metric === 'Pump / Motor State (ON / OFF)'
+      ? ['OFF', 'ON']
+      : metric === 'Trip Status'
         ? ['Clear', 'Trip']
         : null;
   const format = (n: number | null) =>

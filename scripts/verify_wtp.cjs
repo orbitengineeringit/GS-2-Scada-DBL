@@ -887,7 +887,7 @@ async function verifyUnmapped(browser) {
     await page.goto(stack.origin + "/wtp");
     await until(
       async () =>
-        (await page.getByTestId("wtp-status").textContent()) === "UNMAPPED",
+        (await page.getByTestId("wtp-status").textContent()) === "—",
       "Unmapped WTP source",
     );
     const scene = page.getByTestId("wtp-scene").first();

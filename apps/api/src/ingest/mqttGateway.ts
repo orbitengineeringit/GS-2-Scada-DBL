@@ -227,7 +227,7 @@ export function convertMetersToLevelPct(
   }
   const emptyOffsetMeters = fullOffsetMeters + tankHeightMeters;
   const pct = ((emptyOffsetMeters - ltMeters) / tankHeightMeters) * 100;
-  return parseFloat(Math.max(0, Math.min(100, pct)).toFixed(2));
+  return boundedPct(pct);
 }
 
 /**
@@ -239,7 +239,7 @@ export function convertInvertedPctToLevelPct(rawPct: number): number {
     throw new RangeError('Invalid non-finite inverted LT percentage reading');
   }
   const pct = 100 - rawPct;
-  return parseFloat(Math.max(0, Math.min(100, pct)).toFixed(2));
+  return boundedPct(pct);
 }
 
 export interface OhtCalibrationConfig {
@@ -380,15 +380,24 @@ export function getConfiguredRtuTopics(): Array<{ topic: string; ohtId: OhtId }>
   }).filter((entry): entry is { topic: string; ohtId: OhtId } => entry !== null);
 }
 
+function clampedQuality(q: unknown = 'good'): unknown {
+  return q === 'good' ? 'uncertain' : q;
+}
+
+// Percentage saturation is a display boundary, not a new alarm threshold.
+function boundedPct(value: number): number {
+  return Number(Math.min(100, Math.max(0, value)).toFixed(2));
+}
+
 function normalizeLtLevelReading(
   rawValue: number,
   calibration: OhtCalibrationConfig,
 ): { value: number | null; outOfRange: boolean } {
   if (calibration.ltMode === 'inverted_pct') {
-    if (rawValue < -5 || rawValue > 110) {
-      return { value: null, outOfRange: true };
-    }
-    return { value: convertInvertedPctToLevelPct(rawValue), outOfRange: false };
+    return {
+      value: convertInvertedPctToLevelPct(rawValue),
+      outOfRange: rawValue < -5 || rawValue > 110,
+    };
   }
   if (calibration.ltMode === 'meters_ullage') {
     if (rawValue < -2 || rawValue > 50) {
@@ -407,10 +416,7 @@ function normalizeLtLevelReading(
       return { value: null, outOfRange: true };
     }
   }
-  if (rawValue < 0 || rawValue > 100) {
-    return { value: null, outOfRange: true };
-  }
-  return { value: parseFloat(rawValue.toFixed(2)), outOfRange: false };
+  return { value: boundedPct(rawValue), outOfRange: rawValue < 0 || rawValue > 100 };
 }
 
 function scaleTotalizerReading(
@@ -556,6 +562,16 @@ class MqttGateway {
     const supportsFlowMeter = ohtHasFlowMeter(effectiveOhtId);
 
     if (!topicTarget.isRtuTopic && !hasRData) {
+      const fields = isSafePlainObject(rawObj.metrics) ? rawObj.metrics : undefined;
+      const pct = fields?.level_pct;
+      if (typeof pct === 'number' && Number.isFinite(pct) && (pct < 0 || pct > 100) &&
+          (rawObj.quality === undefined || isSafePlainObject(rawObj.quality))) {
+        rawObj = {
+          ...rawObj,
+          metrics: { ...fields, level_pct: boundedPct(pct) },
+          quality: { ...rawObj.quality, level_pct: clampedQuality(rawObj.quality?.level_pct) },
+        };
+      }
       if (!supportsFlowMeter && isSafePlainObject(rawObj.metrics)) {
         return {
           ...rawObj,
@@ -630,16 +646,13 @@ class MqttGateway {
           } else {
             const normalized = normalizeLtLevelReading(val, calibration);
             metrics.level_pct = normalized.value;
-            quality.level_pct = normalized.outOfRange ? 'bad' : q;
+            quality.level_pct = normalized.outOfRange
+              ? normalized.value === null ? 'bad' : 'uncertain'
+              : q;
           }
         } else if (key === 'level_pct') {
-          if (val !== null && (val < 0 || val > 100)) {
-            metrics.level_pct = null;
-            quality.level_pct = 'bad';
-          } else {
-            metrics.level_pct = val !== null ? parseFloat(val.toFixed(2)) : null;
-            quality.level_pct = q;
-          }
+          metrics.level_pct = val === null ? null : boundedPct(val);
+          quality.level_pct = val !== null && (val < 0 || val > 100) ? 'uncertain' : q;
         } else if (key === 'flow_rate' || key === 'flow' || key === 'flow_m3h') {
           if (!supportsFlowMeter) continue;
           if (val !== null && (val < 0 || val > 100000)) {
@@ -710,13 +723,15 @@ class MqttGateway {
     let normalizedLevelPct: number | null | undefined;
     let levelOutOfRange = false;
     if (rawLevelPct !== undefined && rawLevelPct !== null) {
-      normalizedLevelPct = parseFloat(rawLevelPct.toFixed(2));
+      normalizedLevelPct = boundedPct(rawLevelPct);
+      levelOutOfRange = rawLevelPct < 0 || rawLevelPct > 100;
     } else if (rawLtMeters !== undefined && rawLtMeters !== null) {
       const normalized = normalizeLtLevelReading(rawLtMeters, calibration);
       normalizedLevelPct = normalized.value;
       levelOutOfRange = normalized.outOfRange;
     } else if (rawLevelFallback !== undefined && rawLevelFallback !== null) {
-      normalizedLevelPct = parseFloat(rawLevelFallback.toFixed(2));
+      normalizedLevelPct = boundedPct(rawLevelFallback);
+      levelOutOfRange = rawLevelFallback < 0 || rawLevelFallback > 100;
     }
 
     const rawTotalizerExplicit = supportsFlowMeter ? toNum(m.totalizer_m3) : null;
@@ -745,7 +760,9 @@ class MqttGateway {
       levelOutOfRange || !supportsFlowMeter
         ? {
             ...(baseQuality ?? {}),
-            ...(levelOutOfRange ? { level_pct: 'bad' } : {}),
+            ...(levelOutOfRange ? {
+              level_pct: normalizedLevelPct === null ? 'bad' : clampedQuality(baseQuality?.level_pct),
+            } : {}),
             ...(!supportsFlowMeter ? { flow_m3h: 'missing', totalizer_m3: 'missing' } : {}),
           }
         : rawObj.quality;
@@ -890,6 +907,18 @@ class MqttGateway {
             totalizer_m3: 'missing' as SensorQuality,
           };
 
+      // Explicit empty LT samples clear the display. A sparse packet without
+      // a level tag or an RTU error frame keeps the existing cache policy.
+      const fields = isSafePlainObject(rawObj.metrics) ? rawObj.metrics : rawObj;
+      const explicitEmptyLevel = effectiveMetrics.level_pct == null &&
+        effectiveQuality.level_pct !== 'bad' && (
+          ['level_pct','water_level','lvl','lt_level','LT_level','LT_leveL','level']
+            .some(key => Object.hasOwn(fields, key)) ||
+          (isSafePlainObject(rawObj.params) && Array.isArray(rawObj.params.r_data) &&
+            rawObj.params.r_data.some(item => isSafePlainObject(item) &&
+              typeof item.name === 'string' && /^(lt_level|level|level_pct)$/i.test(item.name.trim())))
+        );
+
       // 7. Update in-memory live state IMMEDIATELY (no DB wait)
       const updatedState = liveTelemetryStore.updateTelemetry(
         data.device_id,
@@ -899,11 +928,17 @@ class MqttGateway {
         receivedAt,
         data.seq,
         data.boot_id,
-        isDemo
+        isDemo,
+        explicitEmptyLevel
       );
 
       // 8. Evaluate alarm rules
-      const newAlarms = alarmEngine.evaluateMetrics(data.device_id, effectiveMetrics);
+      // Do not turn an unverified endpoint into a measured full/empty event.
+      const measuredMetrics = effectiveQuality.level_pct === 'uncertain' &&
+        (effectiveMetrics.level_pct === 0 || effectiveMetrics.level_pct === 100)
+        ? { ...effectiveMetrics, level_pct: null }
+        : effectiveMetrics;
+      const newAlarms = alarmEngine.evaluateMetrics(data.device_id, measuredMetrics);
       for (const alarm of newAlarms) {
         wsManager.broadcastAlarm(alarm);
       }
@@ -914,7 +949,7 @@ class MqttGateway {
 
       // 10. Buffer aggregate for one-minute historical bucket (skip demo writes in production)
       if (!isDemo || env.NODE_ENV !== 'production') {
-        this.bufferMinuteSample(data.device_id, effectiveMetrics, effectiveQuality, data.ts);
+        this.bufferMinuteSample(data.device_id, measuredMetrics, effectiveQuality, data.ts);
       }
     } catch (err) {
       console.error(`[MQTT] Failed to process message on ${topic}:`, (err as Error).message);

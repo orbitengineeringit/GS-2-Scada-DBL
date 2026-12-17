@@ -1,3 +1,4 @@
+import { displayStatus } from '../features/process/displayStatus.js';
 import { usePlantScope } from '../features/process/usePlantScope.js';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, LineChart, Bell, MapPin } from 'lucide-react';
@@ -68,7 +69,7 @@ export function NetworkOverview() {
         statuses.every((s) => s === 'DEMO / SIMULATION')
           ? ['Simulated stations', String(stations.length)]
           : [
-              'With live data',
+              'Reporting stations',
               connected ? online + ' / ' + stations.length : '—',
             ],
         [
@@ -96,6 +97,20 @@ export function NetworkOverview() {
       ],
     },
   };
+  function statusText(to: keyof typeof cards, status: string) {
+    if (status !== 'PARTIAL') return displayStatus(status);
+    if (to === '/ips')
+      return online + (online === 1 ? ' station online' : ' stations online');
+    if (to === '/oht')
+      return (
+        summary.onlineCount +
+        (summary.onlineCount === 1 ? ' tank online' : ' tanks online')
+      );
+    const sampledAt = (to === '/intake' ? intake : wtp)?.sampledAt;
+    return sampledAt
+      ? 'Updated ' + formatIstDateTime(sampledAt) + ' IST'
+      : displayStatus(status);
+  }
   return (
     <div className="network-home">
       <section className="network-hero">
@@ -154,7 +169,7 @@ export function NetworkOverview() {
                 <ArrowUpRight size={18} />
               </div>
               <div className="network-state" data-status={status}>
-                {status}
+                {statusText(to, status)}
               </div>
               <dl>
                 {card.values.map(([label, value]) => (

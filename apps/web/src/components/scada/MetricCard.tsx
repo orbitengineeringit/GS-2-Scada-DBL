@@ -5,7 +5,7 @@ interface MetricCardProps {
   title: string;
   value: string;
   unit: string;
-  quality: SensorQuality;
+  quality?: SensorQuality;
   subtext?: string;
   icon?: React.ReactNode;
   highlight?: 'normal' | 'warning' | 'critical' | 'cyan';
@@ -16,7 +16,6 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   title,
   value,
   unit,
-  quality,
   subtext,
   icon,
   highlight = 'normal',
@@ -36,28 +35,12 @@ export const MetricCard: React.FC<MetricCardProps> = ({
     valueColor = 'text-cyan-700 dark:text-cyan-400';
   }
 
-  let qualityClass =
-    'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
-  if (quality === 'bad') {
-    qualityClass =
-      'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-800';
-  } else if (quality === 'uncertain') {
-    qualityClass =
-      'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800';
-  } else if (quality === 'missing') {
-    qualityClass =
-      'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700';
-  }
-
   const content = (
     <>
       <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
         <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5 min-w-0">
           {icon}
           <span className="truncate">{title}</span>
-        </span>
-        <span className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded border shrink-0 ${qualityClass}`}>
-          {quality}
         </span>
       </div>
 

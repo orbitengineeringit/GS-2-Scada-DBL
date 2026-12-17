@@ -50,7 +50,12 @@ export class IpsStore extends ProcessStore<IpsSignalId, IpsLiveState> {
       demo,
     );
   }
-  override ingest(raw: unknown, retained = false, now = Date.now()) {
+  override ingest(
+    raw: unknown,
+    retained = false,
+    now = Date.now(),
+    omitted?: ReadonlySet<string>,
+  ) {
     if (
       !raw ||
       typeof raw !== 'object' ||
@@ -58,7 +63,7 @@ export class IpsStore extends ProcessStore<IpsSignalId, IpsLiveState> {
       raw.device_id !== this.state.stationId
     )
       return [];
-    return super.ingest(raw, retained, now);
+    return super.ingest(raw, retained, now, omitted);
   }
 }
 const demo = env.ENABLE_DEMO_SIMULATOR && env.NODE_ENV !== 'production';

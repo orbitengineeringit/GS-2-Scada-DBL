@@ -1,3 +1,4 @@
+import { displayStatus, formatOnOff } from '../process/displayStatus.js';
 import type {
   IntakeSignal,
   WtpLiveState,
@@ -80,17 +81,23 @@ export function signalLabel(id: WtpSignalId) {
     .replace(/^postchlorine/, 'Post-chlorine')
     .replace(/_p(\d+)/, ' pump $1')
     .replace(/_ph$/, ' pH')
-    .replace(/_run$/, ' run feedback')
-    .replace(/_trip$/, ' trip feedback')
+    .replace(/_run$/, '')
+    .replace(/_trip$/, ' trip')
     .replaceAll('_', ' ');
   const label = name[0].toUpperCase() + name.slice(1);
   return /_level_pct$/.test(id) ? label + ' (%)' : label;
 }
 export function readingText(id: WtpSignalId, sample: IntakeSignal | undefined) {
   if (!sample || !available(sample)) return '—';
-  if (typeof sample.value === 'boolean') {
-    if (id.endsWith('_trip')) return sample.value ? 'TRIP' : 'CLEAR';
-    return sample.value ? 'RUN' : 'OFF';
+  const v: unknown = sample.value;
+  if (
+    typeof v === 'boolean' ||
+    v === 'ON' ||
+    v === 'OFF' ||
+    v === 'TRIP' ||
+    v === 'CLEAR'
+  ) {
+    return formatOnOff(v, id.endsWith('_trip'));
   }
   const unit = signalUnit(id);
   return (
@@ -119,23 +126,38 @@ export function groupReading(id: string, state: WtpLiveState | null) {
         (key + (id.endsWith('_trip') ? '_trip' : '_run')) as WtpSignalId
       ],
   );
-  if (samples.some((s) => available(s) && s?.value === true)) return true;
-  return samples.every((s) => available(s) && s?.value === false)
+  if (
+    samples.some(
+      (s) =>
+        available(s) &&
+        ((s?.value as unknown) === true ||
+          (s?.value as unknown) === 'ON' ||
+          (s?.value as unknown) === 'TRIP'),
+    )
+  )
+    return true;
+  return samples.every(
+    (s) =>
+      available(s) &&
+      ((s?.value as unknown) === false ||
+        (s?.value as unknown) === 'OFF' ||
+        (s?.value as unknown) === 'CLEAR'),
+  )
     ? false
     : null;
 }
 export function equipmentReading(id: WtpSignalId, state: WtpLiveState | null) {
   const sample = state?.signals[id];
-  if (notInPlc(id) && sample?.status === 'UNMAPPED') return 'N/A';
+  if (notInPlc(id) && sample?.status === 'UNMAPPED') return '—';
   if (groupMembers(id) && sample?.status === 'UNMAPPED') {
     const trip = groupReading(id.replace(/_run$/, '_trip'), state);
     if (trip) return 'TRIP';
     const run = groupReading(id, state);
-    return run === null || trip === null ? 'UNKNOWN' : run ? 'RUN' : 'OFF';
+    return run === null || trip === null ? '—' : run ? 'RUN' : 'OFF';
   }
   if (!id.endsWith('_run')) return readingText(id, sample);
   const trip = id.replace(/_run$/, '_trip') as WtpSignalId;
-  return driveState(sample, state?.signals[trip]);
+  return displayStatus(driveState(sample, state?.signals[trip]));
 }
 export function plantStatus(
   state:

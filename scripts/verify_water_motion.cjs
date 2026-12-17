@@ -29,6 +29,9 @@ async function check() {
       'ips/IPS-07.1',
       'ips/IPS-01',
       'ips/IPS-04',
+      ...['03', '06', '08', '12', '17', '18', '20'].map(
+        (id) => 'ips/IPS-' + id,
+      ),
       'intake',
     ]) {
       await p.setViewportSize({ width: 1440, height: 760 });
@@ -41,7 +44,7 @@ async function check() {
       await p.waitForTimeout(800);
       const sel =
         wave +
-        ',.water-pulse,.wtp-travel,.ips-branch-motion,.intake-flow-motion';
+        ',.process-eddy,.process-vanes,.process-meter-glint,.ips-water-swirl,.ips-vortex-wave,.water-reflection,.water-pulse,.wtp-travel,.ips-branch-motion,.intake-flow-motion';
       const running = () =>
         p
           .locator(sel)
@@ -55,16 +58,37 @@ async function check() {
       const animations = await running();
       console.log(path, animations.length, Array.from(new Set(animations)));
       assert(animations.length);
+      if (path === 'wtp') {
+        assert(animations.includes('process-vanes'));
+        assert.equal(await p.locator('[data-running="false"] [data-pump-window]').count(),0);
+      }
+      if (path === 'intake') {
+        assert(animations.includes('process-eddy'));
+        assert.equal(await p.locator('[data-vt-pump]:has([data-running="false"]) [data-vt-water]').count(),0);
+      }
+      if (path.startsWith('ips/')) {
+        assert(animations.includes('ips-water-swirl'), path);
+        assert(animations.includes('ips-vortex-wave'), path);
+        assert.equal(
+          await p.locator('[data-impeller-water]').count(),
+          await p.locator('.ips-impeller-motion').count(),
+        );
+      }
       if (path === 'ips/IPS-07.1') {
         await p
           .locator('[data-water-route="header"]')
           .first()
           .waitFor({ state: 'attached' });
         const wavePath = p.locator('.ips-branch-motion,.water-pulse').first();
+        assert.equal(
+          (await p.locator('[data-water-layers] > .water-reflection').count()) >
+            0,
+          true,
+        );
         const shape = () =>
           wavePath.evaluate((node) => getComputedStyle(node).d);
         const first = await shape();
-        assert(first.startsWith('path('));
+        assert(first.startsWith('path(') && first.includes('Z'));
         await p.waitForTimeout(240);
         assert.notEqual(first, await shape());
       }

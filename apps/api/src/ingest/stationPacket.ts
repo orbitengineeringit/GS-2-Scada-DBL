@@ -20,7 +20,12 @@ const packet = z
 export function ingestStation<T>(
   store: {
     mapping: object;
-    ingest: (raw: unknown, retained: boolean, now: number) => T[];
+    ingest: (
+      raw: unknown,
+      retained: boolean,
+      now: number,
+      omitted?: ReadonlySet<string>,
+    ) => T[];
     markSourceStale: (ms: number) => boolean;
   },
   id: string,
@@ -56,7 +61,9 @@ export function ingestStation<T>(
     return [];
   }
   const signals: Record<string, unknown> = Object.create(null);
+  const omitted = new Set<string>();
   for (const tag of Object.values(store.mapping) as string[]) {
+    if (!Object.hasOwn(p.data, tag)) omitted.add(tag);
     const value = Object.hasOwn(p.data, tag) ? p.data[tag] : null;
     signals[tag] = { value, quality: value == null ? 'missing' : 'good' };
   }
@@ -72,5 +79,6 @@ export function ingestStation<T>(
     },
     false,
     now,
+    omitted,
   );
 }

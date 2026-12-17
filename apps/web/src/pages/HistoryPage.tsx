@@ -27,13 +27,11 @@ import {
   FlaskConical,
   Waves,
   FileText,
-  ShieldCheck,
   X,
   AlertCircle,
   ArrowUpDown,
 } from 'lucide-react';
 
-type HistoryQualityFilter = 'ALL' | 'GOOD' | 'UNCERTAIN' | 'BAD' | 'MISSING';
 type HistorySortField = 'time' | 'ohtId' | 'level_pct' | 'chlorine_mg_l' | 'flow_m3h' | 'totalizer_m3';
 type SortDirection = 'asc' | 'desc';
 
@@ -57,36 +55,6 @@ function formatTotalizerNumber(val: number | null | undefined): string {
   });
 }
 
-function getQualityChip(quality?: string) {
-  const normalized = (quality || 'good').toLowerCase();
-  if (normalized === 'bad') {
-    return {
-      label: 'BAD',
-      dot: 'bg-rose-500',
-      badge: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800',
-    };
-  }
-  if (normalized === 'uncertain' || normalized === 'partial') {
-    return {
-      label: normalized.toUpperCase(),
-      dot: 'bg-amber-500',
-      badge: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
-    };
-  }
-  if (normalized === 'missing') {
-    return {
-      label: 'MISSING',
-      dot: 'bg-slate-400',
-      badge: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
-    };
-  }
-  return {
-    label: normalized.toUpperCase(),
-    dot: 'bg-[#10b981]',
-    badge: 'bg-[#ecfdf5] text-[#059669] border-emerald-200/60 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800',
-  };
-}
-
 export const HistoryPage = () => <PlantSources panel="history"><OhtHistory /></PlantSources>;
 
 export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
@@ -98,7 +66,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
   const {oht,selectOht:setSelectedOht}=usePlantScope();
   const selectedOht = oht ?? 'ALL';
   const [interval, setInterval] = useState<ResolutionType>('5m');
-  const [qualityFilter, setQualityFilter] = useState<HistoryQualityFilter>('ALL');
   const [sortField, setSortField] = useState<HistorySortField>('time');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [sortAnnouncement, setSortAnnouncement] = useState<string>('');
@@ -188,7 +155,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
       q.append('preset', preset);
       q.append('resolution', interval);
       q.append('limit', '250');
-      if (qualityFilter !== 'ALL') q.set('quality', qualityFilter.toLowerCase());
 
       if (selectedOht !== 'ALL') {
         q.append('ohtIds', selectedOht);
@@ -210,7 +176,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
       }
       return q;
     },
-    [preset, interval, selectedOht, customFrom, customTo, timeOfDayStart, timeOfDayEnd, qualityFilter]
+    [preset, interval, selectedOht, customFrom, customTo, timeOfDayStart, timeOfDayEnd]
   );
 
   const handleFetchData = useCallback(
@@ -289,7 +255,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
 
   useEffect(() => {
     handleFetchDataRef.current();
-  }, [preset, selectedOht, interval, customFrom, customTo, timeOfDayStart, timeOfDayEnd, qualityFilter, isAuthenticated]);
+  }, [preset, selectedOht, interval, customFrom, customTo, timeOfDayStart, timeOfDayEnd, isAuthenticated]);
 
   const handleOpenCustomModal = () => {
     setDraftFrom(customFrom);
@@ -324,7 +290,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
     setPreset('today');
     if(!embedded)setSelectedOht('ALL');
     setInterval('5m');
-    setQualityFilter('ALL');
     setSortField('time');
     setSortDir('desc');
     setTimeOfDayStart('');
@@ -377,7 +342,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
         query: {
           preset,
           resolution: interval,
-          quality: qualityFilter === 'ALL' ? undefined : qualityFilter.toLowerCase(),
           ohtIds: selectedOht !== 'ALL' ? [selectedOht] : undefined,
           timeOfDayStart: /^([01]\d|2[0-3]):[0-5]\d$/.test(timeOfDayStart) ? timeOfDayStart : undefined,
           timeOfDayEnd: /^([01]\d|2[0-3]):[0-5]\d$/.test(timeOfDayEnd) ? timeOfDayEnd : undefined,
@@ -494,26 +458,15 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
     .map((r) => r.totalizer_m3)
     .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
 
-  // Filter by quality + sort loaded records cleanly
+  // Sort loaded records cleanly
   const processedRecords = useMemo(() => {
-    const base =
-      qualityFilter === 'ALL'
-        ? records
-        : records.filter((r) => {
-            const q = (r.quality || 'good').toUpperCase();
-            if (qualityFilter === 'UNCERTAIN') {
-              return q === 'UNCERTAIN' || q === 'PARTIAL';
-            }
-            return q === qualityFilter;
-          });
-
     if (sortField === 'time' && sortDir === 'desc') {
-      return base;
+      return records;
     }
 
     const factor = sortDir === 'asc' ? 1 : -1;
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-    return [...base].sort((a, b) => {
+    return [...records].sort((a, b) => {
       if (sortField === 'time') {
         const at = Date.parse(a.bucketAt || '') || 0;
         const bt = Date.parse(b.bucketAt || '') || 0;
@@ -531,11 +484,11 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
       if (!bValid) return -1;
       return factor * (av - bv);
     });
-  }, [records, qualityFilter, sortField, sortDir]);
+  }, [records, sortField, sortDir]);
 
   // Pagination over processed records + server cursor support
   const totalLoaded = processedRecords.length;
-  const totalCount = qualityFilter === 'ALL' ? Math.max(totalEstimated, totalLoaded) : totalLoaded;
+  const totalCount = Math.max(totalEstimated, totalLoaded);
   const loadedPages = Math.max(1, Math.ceil(totalLoaded / pageSize));
   const startIndex = (currentPage - 1) * pageSize;
   const displayedRecords = processedRecords.slice(startIndex, startIndex + pageSize);
@@ -700,25 +653,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="history-quality-filter" className="sr-only">
-              Filter report and export by quality
-            </label>
-            <ScadaSelect
-              id="history-quality-filter"
-              value={qualityFilter}
-              onChange={(e) => {
-                setQualityFilter(e.target.value as HistoryQualityFilter);
-                setCurrentPage(1);
-              }}
-              className="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              <option value="ALL">Quality: All</option>
-              <option value="GOOD">Quality: GOOD</option>
-              <option value="UNCERTAIN">Quality: UNCERTAIN</option>
-              <option value="BAD">Quality: BAD</option>
-              <option value="MISSING">Quality: MISSING</option>
-            </ScadaSelect>
-
             <label htmlFor="history-sort-mobile" className="sr-only">
               Sort historical records
             </label>
@@ -762,7 +696,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
           <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{fetchError}</span>
+              <span>Data temporarily unavailable.</span>
             </div>
             <button
               type="button"
@@ -798,7 +732,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
             {/* Mobile Card Layout (<768px) */}
             <div className="md:hidden space-y-3">
               {displayedRecords.map((r, i) => {
-                const qualityChip = getQualityChip(r.quality);
                 const ohtMeta = ohtMetadataMap[r.ohtId as OhtId];
                 const ohtName = ohtMeta ? getOhtSecondaryLabel(ohtMeta) : r.ohtId;
                 return (
@@ -825,12 +758,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                           {r.bucketAtIst || r.bucketAt} (IST)
                         </div>
                       </div>
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${qualityChip.badge}`}
-                      >
-                        <span className={`w-1.5 h-1.5 rounded-full ${qualityChip.dot}`} />
-                        <span>{qualityChip.label}</span>
-                      </span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5 text-xs">
@@ -996,18 +923,11 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                         <span>Samples</span>
                       </span>
                     </th>
-                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
-                      <span className="flex items-center gap-1.5">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#0084ff]" aria-hidden="true" />
-                        <span>Quality</span>
-                      </span>
-                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {displayedRecords.map((r, i) => {
                     const isFirstRow = i === 0 && currentPage === 1;
-                    const qualityChip = getQualityChip(r.quality);
                     return (
                       <tr
                         key={r.id || i}
@@ -1060,14 +980,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                         )}
                         <td className="px-4 py-3.5 font-mono text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
                           {r.sampleCount ?? '—'}
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${qualityChip.badge}`}
-                          >
-                            <span className={`w-1.5 h-1.5 rounded-full ${qualityChip.dot}`} />
-                            <span>{qualityChip.label}</span>
-                          </span>
                         </td>
                       </tr>
                     );
@@ -1373,7 +1285,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
               {exportError && (
                 <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{exportError}</span>
+                  <span>Export unavailable. Please retry.</span>
                 </div>
               )}
 

@@ -1,3 +1,4 @@
+import { formatOnOff } from './displayStatus.js';
 import { useState, useRef, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -36,19 +37,24 @@ const input =
 const primary =
   'min-h-[44px] rounded-xl px-4 py-2 bg-blue-600 text-white font-semibold text-xs hover:bg-blue-700 disabled:opacity-50';
 const fmt = (
-  v: number | boolean | null | undefined,
+  v: number | boolean | string | null | undefined,
   unit: string,
   id: string,
 ) => {
   if (v == null) return '—';
-  if (typeof v === 'boolean')
+  if (
+    typeof v === 'boolean' ||
+    v === 'ON' ||
+    v === 'OFF' ||
+    v === 'TRIP' ||
+    v === 'CLEAR'
+  )
     return id.endsWith('_trip')
-      ? v
+      ? v === true || v === 'TRIP'
         ? 'Trip asserted'
         : 'Trip cleared'
-      : v
-        ? 'RUN'
-        : 'OFF';
+      : formatOnOff(v);
+  if (typeof v !== 'number' || !Number.isFinite(v)) return String(v);
   return (
     v.toLocaleString('en-IN', { maximumFractionDigits: 3 }) +
     (unit ? ' ' + unit : '')
@@ -141,7 +147,6 @@ export function ProcessReport<Id extends string>({
   const [signal, setSignal] = useState('');
   const [live, setLive] = useState(false);
   const [search, setSearch] = useState('');
-  const [quality, setQuality] = useState('');
   const [order, setOrder] = useState('desc');
   const [size, setSize] = useState('10');
   const [position, setPosition] = useState<{ key: string; trail: string[] }>({
@@ -199,7 +204,6 @@ export function ProcessReport<Id extends string>({
   if (hours[1]) params.set('timeOfDayEnd', hours[1]);
   if (signal) params.set('signal', signal);
   else if (asset) params.set('signals', ids.join(','));
-  if (quality) params.set('quality', quality);
   const base = '/api/v1/' + source.api + '/';
   const key = [base, params.toString(), size, stamp, state?.isDemo].join('|');
   useEffect(() => {
@@ -252,7 +256,6 @@ export function ProcessReport<Id extends string>({
     setSignal('');
     setLive(false);
     setSearch('');
-    setQuality('');
     setOrder('desc');
     setSize('10');
     setTimeOfDayStart('');
@@ -538,19 +541,6 @@ export function ProcessReport<Id extends string>({
           </div>
           <div className="flex flex-wrap gap-2">
             <ScadaSelect
-              aria-label="Quality"
-              className={input}
-              value={quality}
-              onChange={(e) => setQuality(e.target.value)}
-            >
-              <option value="">All qualities</option>
-              {['good', 'uncertain', 'bad', 'missing'].map((q) => (
-                <option key={q} value={q}>
-                  {q.toUpperCase()}
-                </option>
-              ))}
-            </ScadaSelect>
-            <ScadaSelect
               aria-label="Sort records"
               className={input}
               value={order}
@@ -573,7 +563,7 @@ export function ProcessReport<Id extends string>({
           <p role="status">Loading records…</p>
         ) : query.isError ? (
           <p role="alert" className="text-sm">
-            {query.error.message}{' '}
+            Data temporarily unavailable.{' '}
             <button onClick={refresh} className={input}>
               Retry
             </button>
@@ -586,7 +576,7 @@ export function ProcessReport<Id extends string>({
           <table className="w-full text-left text-xs block sm:table">
             <thead className="bg-slate-50 dark:bg-slate-800 hidden sm:table-header-group">
               <tr>
-                {['Time (IST)', 'Equipment', 'Signal', 'Value', 'Quality'].map(
+                {['Time (IST)', 'Equipment', 'Signal', 'Value'].map(
                   (h) => (
                     <th className="p-3" key={h}>
                       {h}
@@ -614,18 +604,6 @@ export function ProcessReport<Id extends string>({
                     {r.quality === 'good'
                       ? fmt(r.value, source.unit(r.signal), r.signal)
                       : '—'}
-                  </td>
-                  <td className="sm:p-3">
-                    <span
-                      className={
-                        'inline-block rounded-full px-2 py-1 font-bold uppercase text-[11px] ' +
-                        (r.quality === 'good'
-                          ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                          : 'bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-300')
-                      }
-                    >
-                      {r.quality}
-                    </span>
                   </td>
                 </tr>
               ))}
@@ -732,7 +710,7 @@ export function ProcessReport<Id extends string>({
           <strong>{scope}</strong>
           <p>{period}</p>
           <p>
-            {interval} · {quality || 'All qualities'} · All pages ·{' '}
+            {interval} · All pages ·{' '}
             {total?.toLocaleString('en-IN') ?? '—'} records{' '}
             {query.data?.isDemo && '· DEMO / SIMULATION'}
           </p>
@@ -764,7 +742,7 @@ export function ProcessReport<Id extends string>({
             sheets at one million rows.
           </p>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">Export unavailable. Please retry.</p>}
         {!rows.length && (
           <p className="text-sm">No records available to export.</p>
         )}

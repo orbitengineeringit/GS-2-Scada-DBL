@@ -174,7 +174,7 @@
 .network-state[data-status='LIVE'] {
   color: #037957;
 }
-.network-state[data-status='PARTIAL'],
+.network-state[data-status='PARTIAL'] { color: var(--muted); }
 .network-state[data-status='STALE'] {
   color: #a25604;
 }

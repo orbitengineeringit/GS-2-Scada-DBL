@@ -457,10 +457,10 @@ function OhtOverview() {
                 <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {avgLevel !== null
                     ? `Current Avg: ${avgLevel}%`
-                    : 'No valid trend history'}
+                    : 'No readings for this period'}
                 </span>
                 <span className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                  Awaiting historical bucket samples ({levelRange})
+                  No readings for this period ({levelRange})
                 </span>
               </div>
             )}
@@ -864,7 +864,7 @@ function OhtOverview() {
                     : 'No chlorine trend history'}
                 </span>
                 <span className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                  Awaiting historical bucket samples ({chlorineRange})
+                  No readings for this period ({chlorineRange})
                 </span>
               </div>
             )}

@@ -10,6 +10,52 @@ import {
 import { CONFIGURED_OHTS, OHT_IDS } from '@dbl-scada/contracts';
 
 describe('SCADA UI Engineering Verification', () => {
+  it('fills all four Intake outlets but moves water only along the P-02 route', async () => {
+    const { IntakeScene } = await import('./features/intake/IntakeScene.js');
+    const { pumpSlots } = await import('./features/intake/readings.js');
+    const { createEmptyIntakeState } = await import('@dbl-scada/contracts');
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const state = createEmptyIntakeState();
+    state.manifoldConfirmed = true;
+    state.flowDirection = 'toward_wtp';
+    const sample = (value: number | boolean) => ({
+      value, quality: 'good' as const, status: 'DEMO' as const,
+      sampledAt: '2026-12-18T00:00:00Z', receivedAt: null,
+    });
+    state.signals.flow_m3h = sample(60);
+    for (const pump of pumpSlots) {
+      const on = pump.name === 'P-02';
+      state.signals[pump.run] = sample(on);
+      state.signals[pump.flow] = sample(on ? 60 : 0);
+    }
+    const render = () => renderToStaticMarkup(createElement(IntakeScene, { state }));
+    const scene = render();
+    expect(scene).toContain('data-intake-fill="illustrative"');
+    expect(scene).not.toContain('intake-gallery-return-elbow');
+    expect(scene).toContain('V228.5a36 36 0 0 1 36 -36');
+    expect(scene).toContain('M375 192.5H1283');
+    // One branch, three forward header segments and the metered outlet.
+    expect(scene.match(/data-flow-direction="forward"/g)).toHaveLength(5);
+    for (const pump of pumpSlots) {
+      const section = scene.split('data-branch="' + pump.name + '"')[1].split('data-branch=')[0];
+      expect(section.includes('translate(' + pump.riserX + ' 300)')).toBe(pump.name === 'P-02');
+    }
+    state.signals.flow_m3h = sample(0);
+    state.signals.p02_flow_m3h = sample(0);
+    expect(render()).not.toContain('data-flow-direction=');
+  });
+  it('keeps all Intake fittings visible without animating missing telemetry', async () => {
+    const { IntakeScene } = await import('./features/intake/IntakeScene.js');
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const html = renderToStaticMarkup(createElement(IntakeScene, { state: null }));
+    for (const pump of ['P-01', 'P-02', 'P-03', 'P-04']) {
+      expect(html).toContain(`data-intake-socket="${pump}"`);
+      expect(html).toContain(`data-intake-bend="${pump}"`);
+    }
+    expect(html).not.toContain('intake-flow-motion');
+  });
   it('A02: Strict branding verification - NO AMRUT 2.0', () => {
     expect(SCADA_TOKENS.client).toBe('Dilip Buildcon Limited (DBL)');
     expect(SCADA_TOKENS.project).toBe('Gandhisagar Package');
@@ -662,25 +708,28 @@ describe('SCADA UI Engineering Verification', () => {
 
     expect(OHTProcessLiveKpiGraphs).toBeDefined();
 
-    // 1. Truthful Quality & Status Badge Resolution (Rule 7 & 8)
+    // 1. Truthful Status Badge Resolution (Rule 7 & 8) without Quality jargon
     const goodBadge = getQualityBadge('good', 'LIVE');
-    expect(goodBadge.label).toBe('Good');
+    expect(goodBadge.label).toBe('Live');
     expect(goodBadge.className).toContain('#dcfce7');
 
     const badBadge = getQualityBadge('bad', 'LIVE');
-    expect(badBadge.label).toBe('Bad');
+    expect(badBadge.label).toBe('Fault');
     expect(badBadge.className).toContain('text-rose-600');
 
     const uncertainBadge = getQualityBadge('uncertain', 'LIVE');
-    expect(uncertainBadge.label).toBe('Uncertain');
+    expect(uncertainBadge.label).toBe('Out of Range');
     expect(uncertainBadge.className).toContain('text-amber-600');
 
     const missingBadge = getQualityBadge('missing', 'LIVE');
-    expect(missingBadge.label).toBe('Missing');
+    expect(missingBadge.label).toBe('Unavailable');
 
     const offlineBadge = getQualityBadge('good', 'OFFLINE');
     expect(offlineBadge.label).toBe('Offline');
     expect(offlineBadge.className).toContain('bg-slate-100');
+
+    expect(getQualityBadge('good', 'STALE').label).toBe('Stale');
+    expect(getQualityBadge('good', 'DEMO').label).toBe('Demo');
 
     // 2. Trend Graph Time Range Configurations
     const cfg24h = getTimeRangeConfig('24h');
@@ -1314,9 +1363,9 @@ describe('SCADA UI Engineering Verification', () => {
     expect(anim.isFlowMeterValid).toBe(false);
     expect(anim.isInletFlowing).toBe(false);
     expect(anim.isOutletFlowing).toBe(false);
-    expect(getQualityBadge(ohmbrSample.quality.flow_m3h, ohmbrSample.status).label).toBe('Missing');
-    expect(getQualityBadge(ohmbrSample.quality.totalizer_m3, ohmbrSample.status).label).toBe('Missing');
-    expect(getQualityBadge('bad', 'LIVE').label).toBe('Bad');
+    expect(getQualityBadge(ohmbrSample.quality.flow_m3h, ohmbrSample.status).label).toBe('Unavailable');
+    expect(getQualityBadge(ohmbrSample.quality.totalizer_m3, ohmbrSample.status).label).toBe('Unavailable');
+    expect(getQualityBadge('bad', 'LIVE').label).toBe('Fault');
 
     // Audit source files to guarantee no hardcoded 0-1.0 chlorine caps remain
     const kpiSrc = fs.readFileSync(
@@ -1557,7 +1606,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(jodmiText).toContain('0.00 m³/h');
     expect(jodmiHtml).toContain('No Flow');
     expect(jodmiText).toContain('3,056.0 m³');
-    expect(jodmiHtml).toContain('Good');
+    expect(jodmiHtml).toContain('Live');
+    expect(jodmiHtml).not.toContain('>Good<');
     expect(jodmiText).toContain('0.01 mg/L');
     expect(jodmiText).toContain('24.5 °C');
     expect(jodmiHtml).not.toContain('Stopped');
@@ -1614,9 +1664,11 @@ describe('SCADA UI Engineering Verification', () => {
     expect(kundaliyaText).toContain('0.00 m³/h');
     expect(kundaliyaHtml).toContain('No Flow');
     expect(kundaliyaText).toContain('0.0 m³');
-    expect(kundaliyaHtml).toContain('Good');
+    expect(kundaliyaHtml).toContain('Live');
     expect(kundaliyaText).toContain('-- mg/L');
-    expect(kundaliyaHtml).toContain('Bad');
+    expect(kundaliyaHtml).toContain('Fault');
+    expect(kundaliyaHtml).not.toContain('>Good<');
+    expect(kundaliyaHtml).not.toContain('>Bad<');
     expect(kundaliyaText).not.toContain('0.00 mg/L');
     expect(kundaliyaText).toContain('24.8 °C');
     expect(kundaliyaHtml).not.toContain('Stopped');
@@ -1706,7 +1758,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(oht01Html).toContain('0.00');
     expect(oht01Html).toContain('2,053.7');
     expect(oht01Html).toContain('No Flow');
-    expect(oht01Html).toContain('Good');
+    expect(oht01Html).toContain('Live');
+    expect(oht01Html).not.toContain('>Good<');
     expect(oht01Html).not.toContain('Stopped');
 
     // OHT-04 at 24.68 m³/h with integer totalizer 86 m³ unchanged for 120s (6 packets) -> still Flowing
@@ -1744,6 +1797,8 @@ describe('SCADA UI Engineering Verification', () => {
         historyRecords: [],
       })
     );
+    expect(oht01Html).not.toContain('data-inlet-wake');
+    expect(oht04Html).toContain('data-inlet-wake');
     expect(oht04Html).toContain('24.68');
     expect(oht04Html).toContain('86.0');
     expect(oht04Html).toContain('Flowing');
@@ -2073,7 +2128,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(processText).toContain('No Flow');
     expect(processText).toContain('0.01 mg/L');
     expect(processText).toContain('22.2 °C');
-    expect(processText).toContain('Good');
+    expect(processText).toContain('Live');
+    expect(processHtml).not.toContain('>Good<');
     expect(processHtml).not.toContain('Stopped');
     expect(processHtml).not.toContain('inlet-pipe-flow-active');
 
@@ -2192,7 +2248,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(processText).toContain('Flowing');
     expect(processText).toContain('0.28 mg/L');
     expect(processText).toContain('23.4 °C');
-    expect(processText).toContain('Good');
+    expect(processText).toContain('Live');
+    expect(processHtml).not.toContain('>Good<');
     expect(processHtml).toContain('inlet-pipe-flow-active');
 
     const kpiHtml = renderToStaticMarkup(
@@ -2378,6 +2435,15 @@ describe('SCADA UI Engineering Verification', () => {
     expect(ipsSchematicFill(4)).toBe(100);
     expect(ipsSchematicFill(5.2)).toBe(100);
 
+    const { IPS_STATION_IDS, ipsPumps } = await import('@dbl-scada/contracts');
+    for (const id of IPS_STATION_IDS) {
+      const running = ipsPumps(id).map((_, i) => i === 1);
+      const scene = renderToStaticMarkup(React.createElement(IpsScene, {
+        level: 45, flow: 0, running, inferRoute: running,
+      }));
+      const headers = id === 'IPS-04' ? 2 : 1;
+      expect(scene.match(/data-ips-tee=/g), id).toHaveLength(2 * running.length - 1 - headers);
+    }
     // Direct IpsScene SSR checks
     const sceneLiveHtml = renderToStaticMarkup(
       React.createElement(IpsScene, {
@@ -2386,6 +2452,7 @@ describe('SCADA UI Engineering Verification', () => {
         running: [true, false, false, false, false],
       })
     );
+    expect(sceneLiveHtml).toContain('data-inlet-wake');
     expect(sceneLiveHtml).toContain('data-ips-level="44"');
     expect(sceneLiveHtml).toContain('class="ips-water-level"');
     expect(sceneLiveHtml).toContain('translateY(594.92px)');
@@ -2398,6 +2465,11 @@ describe('SCADA UI Engineering Verification', () => {
       }),
     );
     expect(ipsPair).toContain('water-crest');
+    expect(ipsPair.match(/data-impeller-water="active"/g)).toHaveLength(1);
+    const zeroBranch = renderToStaticMarkup(React.createElement(IpsScene, {
+      level: 50, flow: 1, running: [true, false], branchFlows: [0, 3],
+    }));
+    expect(zeroBranch).not.toContain('data-impeller-water');
     expect(ipsPair).toContain('data-water-route="header"');
     expect(ipsPair).toContain('M850 464V416Q850 392 874 392H1560');
     expect(ipsPair.match(/data-water-route="pump"/g)).toHaveLength(1);
@@ -2410,6 +2482,7 @@ describe('SCADA UI Engineering Verification', () => {
         running: [null, null, null, null, null],
       })
     );
+    expect(sceneUnknownHtml).not.toContain('data-inlet-wake');
     expect(sceneUnknownHtml).toContain('data-ips-level="unknown"');
     expect(sceneUnknownHtml).not.toContain('water-crest');
     expect(sceneUnknownHtml).not.toContain('class="ips-water-level"');
@@ -2557,3 +2630,103 @@ describe('SCADA UI Engineering Verification', () => {
 });
 
 
+
+it('shows sand and support gravel for all beds without assuming a wash cycle', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { FilterSection } = await import('./features/wtp/WtpSections.js');
+  const html = renderToStaticMarkup(React.createElement(FilterSection));
+  expect(html.match(/data-filter-media=/g)).toHaveLength(16);
+  expect(html).not.toContain('media-fines');
+  expect(html.match(/data-wtp-fitting="tee"/g)).toHaveLength(32);
+  expect(html.match(/data-wtp-fitting="socket"/g)).toHaveLength(16);
+});
+
+it('renders four geared mixers with stationary blades without feedback', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ChemicalHouse } = await import('./features/wtp/WtpSections.js');
+  const html = renderToStaticMarkup(React.createElement(ChemicalHouse));
+  expect(html.match(/data-mixer-drive=/g)).toHaveLength(4);
+  expect(html.match(/data-pitched-rotor=/g)).toHaveLength(4);
+  expect(html).not.toContain('wtp-mixer-turn');
+  expect(html).not.toContain('data-circulation');
+});
+
+it('uses simplified equipment names, ON/OFF display, and zero client-facing Quality UI', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const srcRoot = path.resolve(__dirname);
+
+  const { signalLabel: intakeLabel } = await import('./features/intake/readings.js');
+  expect(intakeLabel('p01_run')).toBe('Pump 01');
+  expect(intakeLabel('p04_run')).toBe('Pump 04');
+  expect(intakeLabel('p01_trip')).toBe('Pump 01 Trip');
+  expect(intakeLabel('p04_trip')).toBe('Pump 04 Trip');
+  expect(intakeLabel('p01_flow_m3h')).toBe('Pump 01 Flow');
+  expect(intakeLabel('pt01_bar')).toBe('PT-01 Pressure');
+
+  const { label: ipsLabel } = await import('./features/ips/ipsSource.js');
+  expect(ipsLabel('p01_run')).toBe('Pump 01');
+  expect(ipsLabel('p05_run')).toBe('Pump 05');
+  expect(ipsLabel('p01_trip')).toBe('Pump 01 Trip');
+  expect(ipsLabel('p01_flow_m3h')).toBe('Pump 01 Flow');
+
+  const { signalLabel: wtpLabel, readingText: wtpReadingText } = await import(
+    './features/wtp/wtpReadings.js'
+  );
+  expect(wtpLabel('clf01_run')).toBe('Clarifier 01');
+  expect(wtpLabel('cwr_p01_run')).toBe('CWR pump 01');
+  expect(wtpLabel('flash_mixer_run')).toBe('Flash mixer');
+  expect(wtpLabel('alum01_pump_run')).toBe('Alum 01 pump');
+  expect(wtpLabel('alum01_pump_trip')).toBe('Alum 01 pump trip');
+  expect(
+    wtpReadingText('cwr_p01_run', {
+      value: true,
+      quality: 'good',
+      status: 'LIVE',
+      sampledAt: '2026-12-17T12:00:00Z',
+      receivedAt: null,
+    }),
+  ).toBe('ON');
+  expect(
+    wtpReadingText('cwr_p01_run', {
+      value: false,
+      quality: 'good',
+      status: 'LIVE',
+      sampledAt: '2026-12-17T12:00:00Z',
+      receivedAt: null,
+    }),
+  ).toBe('OFF');
+
+  const { MetricCard } = await import('./components/scada/MetricCard.js');
+  const cardHtml = renderToStaticMarkup(
+    React.createElement(MetricCard, {
+      title: 'Water Level',
+      value: '50.0',
+      unit: '%',
+      quality: 'bad',
+    }),
+  );
+  expect(cardHtml).not.toContain('>bad<');
+  expect(cardHtml).not.toContain('>good<');
+  expect(cardHtml).not.toContain('>uncertain<');
+
+  for (const rel of [
+    'pages/HistoryPage.tsx',
+    'features/process/ProcessReport.tsx',
+    'features/process/ProcessRecords.tsx',
+    'features/intake/IntakePage.tsx',
+    'features/wtp/WtpPage.tsx',
+  ]) {
+    const content = fs.readFileSync(path.join(srcRoot, rel), 'utf8');
+    expect(content).not.toContain('displayQuality(');
+    expect(content).not.toContain('history-quality-filter');
+    expect(content).not.toContain('All qualities');
+    expect(content).not.toContain('<th>Quality</th>');
+    expect(content).not.toContain("'Quality'");
+    expect(content).not.toContain('Quality:');
+  }
+});

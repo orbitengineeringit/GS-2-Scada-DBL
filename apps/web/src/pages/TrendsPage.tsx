@@ -1,3 +1,4 @@
+import { displayQuality } from '../features/process/displayStatus.js';
 import {TrendControls,useTrendControls,SERIES_COLORS} from '../features/process/TrendControls.js';
 import { usePlantScope } from '../features/process/usePlantScope.js';
 import {PlantSources} from '../features/process/TrendSources.js';
@@ -485,7 +486,10 @@ export function OhtTrends({tank,expand}:{tank?:OhtId;expand?:(metric:MetricKey)=
                 color: String(item?.color || SERIES_COLORS[itemIdx % SERIES_COLORS.length]),
                 ohtId: seriesName,
                 valueText: rawVal !== null ? `${formatMetricValue(rawVal, metric)} ${unit}` : '—',
-                quality: pt?.quality,
+                quality:
+                  pt?.quality && pt.quality !== 'good'
+                    ? displayQuality(pt.quality)
+                    : undefined,
               };
             });
 

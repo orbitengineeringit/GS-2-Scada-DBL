@@ -13,7 +13,7 @@ describe('site feedback', () => {
   }
   it('never treats missing feedback as OFF', () => {
     expect(groupReading('lime_run', state)).toBeNull();
-    expect(equipmentReading('clf01_agitator01_run', state)).toBe('N/A');
+    expect(equipmentReading('clf01_agitator01_run', state)).toBe('—');
   });
   it('uses the common pump on both lines and keeps trips visible', () => {
     for (const p of ['01', '02', '03'] as const) {

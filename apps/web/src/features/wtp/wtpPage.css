@@ -1112,3 +1112,79 @@
 @media (max-width: 420px) {
   .wtp-toolbar .wtp-panels button {font-size:12px;padding-inline:2px}
 }
+
+/* Full process sections keep the drawing independent of the signal index. */
+dialog.wtp-wide[open] {
+  display:flex; flex-direction:column; width:100vw; height:100dvh; max-height:100dvh;
+  padding:8px 12px; border:0; border-radius:0; overflow:hidden; gap:6px;
+}
+.wtp-wide header {position:static;gap:8px;margin:0;flex-wrap:wrap}
+.wtp-wide header>div:first-child {display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.wtp-wide header small {font-size:12px;order:2}
+.wtp-wide header h2 {font-size:20px;font-weight:700}
+.wtp-tools {display:flex;gap:4px;margin-left:auto}
+.wtp-tools button {background:var(--surface);border:1px solid var(--line);color:var(--ink);font-weight:650;border-radius:8px;min-width:36px;min-height:36px;padding:4px 9px}
+.wtp-tools button:last-child {background:#e5f3ff;color:#065cb0}
+.wtp-tools button:disabled{opacity:.45}
+.wtp-wide .wtp-switch {margin:0;flex-shrink:0}
+.wtp-wide .wtp-switch button {min-height:36px}
+.wtp-wide .wtp-detail-body {position:relative;display:block;min-height:0;flex:1}
+.wtp-wide .wtp-detail-scene {display:flex;flex-direction:column;height:100%;width:100%;min-height:0}
+.wtp-wide .wtp-fit {overflow:auto;flex:1;min-height:0}
+.wtp-wide .wtp-fit .wtp-scene {width:100%;height:100%;max-height:none}
+.wtp-wide .wtp-zone-readings[hidden]{display:none}
+.wtp-wide .wtp-zone-readings:not([hidden]){position:absolute;inset:0;z-index:2;max-height:none;background:var(--surface);overflow:auto;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));align-content:start;padding:8px;gap:8px}
+.wtp-lens-label {background:#e1effe;color:#12538d;font-size:12px;font-weight:650;text-align:center;padding:5px}
+.wtp-lens {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.wtp-lens .wtp-scene {height:100%;width:auto;min-height:300px;min-width:100%;max-width:none;max-height:none}
+@media(max-width:850px) and (orientation:portrait){
+ dialog.wtp-wide[open]{padding:6px 6px max(6px,env(safe-area-inset-bottom))}
+ .wtp-wide header>div:first-child{display:block;flex:1;min-width:125px}
+ .wtp-wide header small{display:block;font-size:10px}
+ .wtp-wide header h2{font-size:15px}
+ .wtp-wide header{gap:4px}
+ .wtp-wide .wtp-fit{flex:none}
+ .wtp-wide .wtp-fit .wtp-scene{height:auto;max-height:36dvh}
+ .wtp-wide .media-open,.wtp-wide .wtp-tools button{font-size:12px;padding:4px 6px}
+ .wtp-wide .wtp-switch button{font-size:12px;min-height:32px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ dialog.wtp-wide[open]{padding:3px;gap:3px}
+ .wtp-wide header small,.wtp-wide .wtp-switch button svg{display:none}
+ .wtp-wide header h2{font-size:14px}
+ .wtp-wide .wtp-switch{display:flex;flex-wrap:nowrap;gap:2px}
+ .wtp-wide .wtp-switch button{min-height:28px;font-size:11px;padding:2px;flex:1}
+ .wtp-wide header button{font-size:12px;padding:2px 6px;min-height:28px;min-width:26px}
+}
+
+@media(prefers-reduced-motion:no-preference){
+ .wtp-mixer-turn {transform-origin:0 0;animation:wtp-turn 2.2s linear infinite}
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wtp-current, .wtp-draw { transform-origin: 0 0; animation: wtp-turn 5s linear infinite; }
+  .wtp-draw { animation-name: wtp-entrain; }
+}
+@keyframes wtp-entrain {
+  0% {transform: rotate(-45deg) scale(1);opacity:0}
+  25% {opacity:1}
+  100% {transform: rotate(65deg) scale(.08);opacity:0}
+}
+[data-medium="air"] {--bore:#627594;--fluid:#c7e3fb;--current:#778eb6}
+[data-medium="lime"] {--bore:#a68c58;--fluid:#f9f2dd;--current:#aa9d80}
+[data-medium="alum"] {--bore:#995509;--fluid:#ffcd61;--current:#c46712}
+[data-medium="chlorine"] {--bore:#848334;--fluid:#ece892;--current:#a8a037}
+[data-medium="sludge"] {--bore:#543328;--fluid:#ac7949;--current:#45291d}
+[data-medium="return"] {--bore:#526856;--fluid:#a8c4ae;--current:#435a46}
+[data-medium] [data-water-route] > path:nth-of-type(1) {stroke:var(--bore)}
+[data-medium] [data-water-route] > path:nth-of-type(2) {stroke:var(--fluid)}
+[data-medium] [data-water-route] > path:nth-of-type(3) {stroke:white;stroke-opacity:.38}
+[data-medium] [data-water-layers] path:first-child {fill:var(--current)}
+[data-medium] .water-reflection {fill:white}
+@media (prefers-reduced-motion: no-preference) {
+ .floc-settle {animation:floc-descent 8s ease-in infinite}
+}
+@keyframes floc-descent {
+ 0% {opacity:0; transform:translateY(-6px)}
+ 35% {opacity:.85}
+ 100% {opacity:0;transform:translate(3px,14px)}
+}

@@ -1,3 +1,4 @@
+import { displayStatus } from '../process/displayStatus.js';
 import { DetailViews, useDetailView } from '../process/DetailViews.js';
 import { useMimicFit } from '../../components/layout/useMimicFit.js';
 import { useEffect, useRef, useState } from 'react';
@@ -277,17 +278,22 @@ export function IntakePage() {
     state?.signals[id]?.status === 'UNMAPPED' &&
     /^(well_level_pct|p0[1-4]_(trip|flow_m3h))$/.test(id);
   const value = (id: IntakeSignalId) => {
-    if (notInstalled(id)) return 'N/A';
+    if (notInstalled(id)) return '—';
     const reading = state?.signals[id];
     if (id.endsWith('_run'))
-      return pumpState(state, pumpSlots.find((slot) => slot.run === id)!);
+      return displayStatus(pumpState(state, pumpSlots.find((slot) => slot.run === id)!));
     if (id.endsWith('_trip'))
       return available(reading)
-        ? reading?.value
+        ? (reading?.value as unknown) === true ||
+          (reading?.value as unknown) === 'TRIP'
           ? 'TRIP'
           : 'Clear'
-        : (reading?.status ?? 'UNKNOWN');
+        : displayStatus(reading?.status);
     return pressureValue(reading, signalUnit(id));
+  };
+  const detailValue = (id: IntakeSignalId) => {
+    const v = value(id);
+    return v === 'RUN' ? 'ON' : v;
   };
   const select = (id: IntakeSignalId) => {
     setNow(Date.now());
@@ -317,7 +323,7 @@ export function IntakePage() {
         {(text !== '—' || aged) && <span data-state={text}>{text}</span>}
         {(text === '—' || aged) && (
           <small>
-            {sample?.status ?? 'UNKNOWN'}
+            {displayStatus(sample?.status)}
             {aged && sample?.sampledAt
               ? ' · ' +
                 Math.max(
@@ -365,9 +371,9 @@ export function IntakePage() {
       ] as const);
   const detailStatus =
     selected && notInstalled(selected)
-      ? 'N/A'
+      ? '—'
       : connected
-        ? (detail?.status ?? 'UNKNOWN')
+        ? displayStatus(detail?.status)
         : 'OFFLINE';
   return (
     <QueryClientProvider client={client}>
@@ -409,14 +415,14 @@ export function IntakePage() {
             <span>
               No. of Pumps
               <b>
-                4 <span>({running} Running)</span>
+                4 <span>({unknown === states.length ? '—' : running} Running)</span>
               </b>
-              {unknown > 0 && <small>{unknown} unknown</small>}
+              {unknown > 0 && <small>{unknown} unavailable</small>}
             </span>
           </div>
           <div className="intake-kpi intake-update">
             <strong data-state={status}>
-              {status === 'LIVE' ? 'Online (Live)' : status}
+              {status === 'LIVE' ? 'Online (Live)' : displayStatus(status)}
             </strong>
             <span>
               Last updated (IST)<small>{formatIst(state?.sampledAt)}</small>
@@ -537,7 +543,9 @@ export function IntakePage() {
               {pumpSlots.map((slot, i) => (
                 <button key={slot.run} onClick={() => select(slot.run)}>
                   <span>{slot.name}</span>
-                  <b data-state={states[i]}>{states[i]}</b>
+                  <b data-state={displayStatus(states[i])}>
+                    {states[i] === 'RUN' ? 'ON' : displayStatus(states[i])}
+                  </b>
                 </button>
               ))}
             </div>
@@ -552,7 +560,7 @@ export function IntakePage() {
             <section className="intake-instruments">
               <h2>Instrument readings</h2>
               <div>
-                {INTAKE_SIGNAL_IDS.map((id) => (
+                {INTAKE_SIGNAL_IDS.filter(id=>state?.signals[id]?.status!=='UNMAPPED').map((id) => (
                   <button
                     key={id}
                     data-intake-signal={id}
@@ -562,8 +570,8 @@ export function IntakePage() {
                     <b>{value(id)}</b>
                     <small>
                       {notInstalled(id)
-                        ? 'N/A'
-                        : (state?.signals[id].status ?? 'UNKNOWN')}
+                        ? '—'
+                        : displayStatus(state?.signals[id]?.status)}
                     </small>
                   </button>
                 ))}
@@ -618,12 +626,12 @@ export function IntakePage() {
                     .map((id) => (
                       <div key={id}>
                         <dt>{signalLabel(id)}</dt>
-                        <dd>{value(id)}</dd>
+                        <dd>{detailValue(id)}</dd>
                         <dd className="intake-closeup-source">
                           {connected
                             ? notInstalled(id)
-                              ? 'N/A'
-                              : (state?.signals[id].status ?? 'UNKNOWN')
+                              ? '—'
+                              : displayStatus(state?.signals[id]?.status)
                             : 'OFFLINE'}
                         </dd>
                       </div>
@@ -634,12 +642,11 @@ export function IntakePage() {
                 className="intake-closeup-meta"
                 aria-label="Instrument telemetry"
               >
-                <p className="intake-detail-value">{value(selected)}</p>
+                <p className="intake-detail-value">{detailValue(selected)}</p>
                 <dl>
                   {Object.entries({
                     Signal: selected,
                     Status: detailStatus,
-                    Quality: detail?.quality ?? 'missing',
                     'Sample (IST)': formatIst(detail?.sampledAt),
                     'Received (IST)': formatIst(detail?.receivedAt),
                     Age: detail?.sampledAt

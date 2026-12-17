@@ -822,7 +822,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
           <div className="m-4 flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{fetchError}</span>
+              <span>Alarm history temporarily unavailable.</span>
             </div>
             <button
               type="button"
@@ -838,7 +838,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
           <div className="m-4 flex items-center justify-between gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{actionError}</span>
+              <span>Could not acknowledge the alarm. Check your access and retry.</span>
             </div>
             <button
               type="button"
@@ -863,7 +863,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               {process && configured === false
-                ? 'No mapped trip signals.'
+                ? 'Trip monitoring unavailable for this selection.'
                 : 'Check the selected equipment, priority and status filters.'}
             </p>
           </div>
@@ -1304,7 +1304,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
               {actionError && (
                 <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300">
                   <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{actionError}</span>
+                  <span>Could not acknowledge the alarm. Check your access and retry.</span>
                 </div>
               )}
             </div>
@@ -1416,7 +1416,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
               {actionError && (
                 <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300">
                   <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{actionError}</span>
+                  <span>Could not acknowledge the alarm. Check your access and retry.</span>
                 </div>
               )}
             </div>

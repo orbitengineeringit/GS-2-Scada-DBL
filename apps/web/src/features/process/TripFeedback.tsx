@@ -1,3 +1,4 @@
+import { displayStatus } from './displayStatus.js';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
 import { useState, type ReactNode } from 'react';
 import type { IntakeSignal } from '@dbl-scada/contracts';
@@ -28,9 +29,14 @@ export function TripFeedback<Id extends string>({
     .map((id) => {
       const trip = signals?.[id],
         run = signals?.[id.replace(/_trip$/, '_run')];
-      const known = available(trip) && typeof trip?.value === 'boolean';
-      const asserted = known && trip?.value === true;
-      const conflict = asserted && available(run) && run?.value === true;
+      const vTrip: unknown = trip?.value;
+      const vRun: unknown = run?.value;
+      const known =
+        available(trip) &&
+        (typeof vTrip === 'boolean' || vTrip === 'TRIP' || vTrip === 'CLEAR');
+      const asserted = known && (vTrip === true || vTrip === 'TRIP');
+      const conflict =
+        asserted && available(run) && (vRun === true || vRun === 'ON');
       const status = conflict
         ? 'CONFLICT'
         : asserted
@@ -44,7 +50,7 @@ export function TripFeedback<Id extends string>({
         status,
         asserted,
         known,
-        name: source.label(id).replace(/ trip feedback$/i, ''),
+        name: source.label(id).replace(/( trip| trip feedback)$/i, ''),
         group: source.group?.(id) ?? '',
       };
     });
@@ -189,7 +195,7 @@ export function TripFeedback<Id extends string>({
                       : '')
                   }
                 >
-                  <b>{status}</b>
+                  <b>{displayStatus(status)}</b>
                   {trip?.sampledAt && (
                     <>
                       {' '}

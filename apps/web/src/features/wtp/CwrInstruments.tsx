@@ -1,3 +1,4 @@
+import { displayStatus } from '../process/displayStatus.js';
 import { indication } from './cwrDisplay.js';
 import { useId, useState } from 'react';
 import {
@@ -144,7 +145,7 @@ export function CwrInstruments({ view, state, trend }: Props) {
           ' / ' +
           (s?.quality === 'missing' && s.status === 'UNKNOWN'
             ? '—'
-            : (s?.status ?? 'UNKNOWN')) +
+            : displayStatus(s?.status)) +
           ('reason' in visual ? ' / ' + visual.reason : '') +
           ' / View trend'
         }
@@ -153,7 +154,7 @@ export function CwrInstruments({ view, state, trend }: Props) {
           <small>
             {s?.quality === 'missing' && s.status === 'UNKNOWN'
               ? '—'
-              : (s?.status ?? 'UNKNOWN')}{' '}
+              : displayStatus(s?.status)}{' '}
             {s?.sampledAt && <SampleAge sampledAt={s.sampledAt} compact />}
           </small>
         ) : (

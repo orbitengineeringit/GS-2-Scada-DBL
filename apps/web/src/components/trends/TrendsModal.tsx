@@ -1,3 +1,4 @@
+import { displayQuality } from '../../features/process/displayStatus.js';
 import { ScadaSelect } from '../ScadaSelect.js';
 import React, { useState, useEffect, useRef, useId, useMemo, useCallback } from 'react';
 import * as echarts from 'echarts';
@@ -551,7 +552,10 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
                   color: currentInfo.color,
                   label: ohtId,
                   valueText: numVal !== null ? `${formatMetricNumber(numVal, metric)} ${currentInfo.unit}` : '—',
-                  meta: pt?.quality,
+                  meta:
+                    pt?.quality && pt.quality !== 'good'
+                      ? displayQuality(pt.quality)
+                      : undefined,
                 },
               ],
               isDark
@@ -863,7 +867,7 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
                     ? 'Loading trend observations...'
                     : mode === 'rate'
                     ? 'At least two valid ordered samples required for Rate of Change'
-                    : 'No valid observations recorded for the selected window'}
+                    : 'No readings for this period'}
                 </p>
               </div>
             )}

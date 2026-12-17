@@ -34,13 +34,13 @@ function label(id: IpsSignalId) {
   if (names[id]) return names[id]!;
   if (id.startsWith('pt')) return 'PT-' + id.slice(2, 4);
   return (
-    'P-' +
+    'Pump ' +
     id.slice(1, 3) +
     (id.endsWith('_run')
-      ? ' run feedback'
+      ? ''
       : id.endsWith('_trip')
-        ? ' trip feedback'
-        : ' branch flow')
+        ? ' Trip'
+        : ' Flow')
   );
 }
 export const IPS_TANK_SPAN_METERS = 4;

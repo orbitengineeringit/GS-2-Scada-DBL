@@ -86,26 +86,31 @@ export function pumpState(state: IntakeLiveState | null, slot: PumpSlot) {
   return driveState(state?.signals[slot.run], state?.signals[slot.trip]);
 }
 export function driveState(run: Reading, trip: Reading) {
-  if (available(trip) && trip?.value === true)
-    return available(run) && run?.value === true ? 'CONFLICT' : 'TRIP';
+  const isTripOn = (v: unknown) => v === true || v === 'TRIP';
+  const isRunOn = (v: unknown) => v === true || v === 'ON';
+  const isDiscrete = (v: unknown) =>
+    typeof v === 'boolean' || v === 'ON' || v === 'OFF';
+  if (available(trip) && isTripOn(trip?.value))
+    return available(run) && isRunOn(run?.value) ? 'CONFLICT' : 'TRIP';
   if (
     available(run) &&
-    run?.value === true &&
+    isRunOn(run?.value) &&
     trip &&
     trip.status !== 'UNMAPPED' &&
     !available(trip)
   )
     return trip.status;
-  if (available(run) && typeof run?.value === 'boolean')
-    return run.value ? 'RUN' : 'OFF';
+  if (available(run) && isDiscrete(run?.value))
+    return isRunOn(run?.value) ? 'RUN' : 'OFF';
   return run?.status ?? 'UNKNOWN';
 }
 export function signalLabel(signal: IntakeSignalId) {
   for (const slot of pumpSlots) {
-    if (slot.flow === signal) return slot.name + ' branch flow';
-    if (slot.run === signal) return slot.name + ' run feedback';
-    if (slot.trip === signal) return slot.name + ' trip feedback';
-    if (slot.pressure === signal) return slot.pt + ' pressure';
+    const pumpLabel = slot.name.replace(/^P-/, 'Pump ');
+    if (slot.flow === signal) return pumpLabel + ' Flow';
+    if (slot.run === signal) return pumpLabel;
+    if (slot.trip === signal) return pumpLabel + ' Trip';
+    if (slot.pressure === signal) return slot.pt + ' Pressure';
   }
   return {
     flow_m3h: 'Flow',
