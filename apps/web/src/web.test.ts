@@ -201,15 +201,28 @@ describe('SCADA UI Engineering Verification', () => {
       displayOrder: 8,
       hasFlowMeter: true,
     };
-    const generic = {
+    const ratanpura = {
       id: 'OHT-09' as const,
-      name: 'OHT-09',
-      siteLabel: 'Athana Town Zone B Elevated Tank',
-      zone: 'Jawad South',
-      capacityKl: 500,
-      stagedHeightMeters: 18,
+      name: 'OHT N28 Ratanpura',
+      siteLabel: 'Ratanpura',
+      zone: 'Ratanpura',
+      capacityKl: 130,
+      stagedHeightMeters: 12,
+      latitude: null,
+      longitude: null,
       active: true,
       displayOrder: 9,
+      hasFlowMeter: true,
+    };
+    const generic = {
+      id: 'OHT-10' as const,
+      name: 'OHT-10',
+      siteLabel: 'Sarwania Maharaj Elevated Reservoir',
+      zone: 'Manasa Rural',
+      capacityKl: 650,
+      stagedHeightMeters: 19,
+      active: true,
+      displayOrder: 10,
     };
 
     expect(getOhtPrimaryName(hanspur)).toBe('OHT N 25 Hanspur');
@@ -220,7 +233,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(getOhtPrimaryName(kundaliya)).toBe('OHT N14-1 Kundaliya');
     expect(getOhtPrimaryName(amarpura)).toBe('OHT N18 Amarpura');
     expect(getOhtPrimaryName(kadikhurd)).toBe('OHT N19 Kadikhurd');
-    expect(getOhtPrimaryName(generic)).toBe('OHT-09');
+    expect(getOhtPrimaryName(ratanpura)).toBe('OHT N28 Ratanpura');
+    expect(getOhtPrimaryName(generic)).toBe('OHT-10');
 
     expect(getOhtFullTitle(hanspur)).toBe('OHT N 25 Hanspur');
     expect(getOhtFullTitle(khimla)).toBe('OHT N03-01 Khimla');
@@ -230,7 +244,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(getOhtFullTitle(kundaliya)).toBe('OHT N14-1 Kundaliya');
     expect(getOhtFullTitle(amarpura)).toBe('OHT N18 Amarpura');
     expect(getOhtFullTitle(kadikhurd)).toBe('OHT N19 Kadikhurd');
-    expect(getOhtFullTitle(generic)).toBe('OHT-09 — Athana Town Zone B Elevated Tank');
+    expect(getOhtFullTitle(ratanpura)).toBe('OHT N28 Ratanpura');
+    expect(getOhtFullTitle(generic)).toBe('OHT-10 — Sarwania Maharaj Elevated Reservoir');
 
     expect(getOhtShortWallLabel(hanspur)).toBe('OHT N 25');
     expect(getOhtShortWallLabel(khimla)).toBe('OHT N03-01');
@@ -243,7 +258,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(getOhtShortWallLabel(kundaliya)).toBe('OHT N14-1');
     expect(getOhtShortWallLabel(amarpura)).toBe('OHT N18');
     expect(getOhtShortWallLabel(kadikhurd)).toBe('OHT N19');
-    expect(getOhtShortWallLabel(generic)).toBe('OHT-09');
+    expect(getOhtShortWallLabel(ratanpura)).toBe('OHT N28');
+    expect(getOhtShortWallLabel(generic)).toBe('OHT-10');
 
     expect(getOhtSelectorLabel(hanspur)).toBe('OHT-01 · OHT N 25 Hanspur');
     expect(getOhtSelectorLabel(khimla)).toBe('OHT-02 · OHT N03-01 Khimla');
@@ -253,13 +269,15 @@ describe('SCADA UI Engineering Verification', () => {
     expect(getOhtSelectorLabel(kundaliya)).toBe('OHT-06 · OHT N14-1 Kundaliya');
     expect(getOhtSelectorLabel(amarpura)).toBe('OHT-07 · OHT N18 Amarpura');
     expect(getOhtSelectorLabel(kadikhurd)).toBe('OHT-08 · OHT N19 Kadikhurd');
-    expect(getOhtSelectorLabel(generic)).toBe('OHT-09 · Athana Town Zone B Elevated Tank');
+    expect(getOhtSelectorLabel(ratanpura)).toBe('OHT-09 · OHT N28 Ratanpura');
+    expect(getOhtSelectorLabel(generic)).toBe('OHT-10 · Sarwania Maharaj Elevated Reservoir');
 
     expect(isFlowMeterSupported(khetpaliya)).toBe(true);
     expect(isFlowMeterSupported(jodmi)).toBe(true);
     expect(isFlowMeterSupported(kundaliya)).toBe(true);
     expect(isFlowMeterSupported(amarpura)).toBe(true);
     expect(isFlowMeterSupported(kadikhurd)).toBe(true);
+    expect(isFlowMeterSupported(ratanpura)).toBe(true);
   });
 
   it('OHT Grid Filters & Sorting: search, status, level band, dynamic zone, and all 8 sort modes', async () => {
@@ -337,13 +355,16 @@ describe('SCADA UI Engineering Verification', () => {
       },
       {
         id: 'OHT-09' as const,
-        name: 'OHT-09',
-        siteLabel: 'Athana Town Zone B Elevated Tank',
-        zone: 'Jawad South',
-        capacityKl: 500,
-        stagedHeightMeters: 18,
+        name: 'OHT N28 Ratanpura',
+        siteLabel: 'Ratanpura',
+        zone: 'Ratanpura',
+        capacityKl: 130,
+        stagedHeightMeters: 12,
+        latitude: null,
+        longitude: null,
         active: true,
         displayOrder: 9,
+        hasFlowMeter: true,
       },
     ];
 
@@ -464,15 +485,15 @@ describe('SCADA UI Engineering Verification', () => {
     ];
 
     // Dynamic zones & actual KL capacities
-    expect(items.map((x) => x.capacityKl)).toEqual([230, 80, 5700, 50, 150, 80, 500]);
+    expect(items.map((x) => x.capacityKl)).toEqual([230, 80, 5700, 50, 150, 80, 130]);
     expect(extractDynamicZones(metas)).toEqual([
       'Besala',
       'Hanspur',
-      'Jawad South',
       'Jodmi',
       'Khetpaliya',
       'Khimla',
       'Kundaliya',
+      'Ratanpura',
     ]);
 
     // Search by name / ID / zone / siteLabel
@@ -507,7 +528,7 @@ describe('SCADA UI Engineering Verification', () => {
       )
     ).toEqual(['OHT-06']);
     expect(
-      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'athana' }).map(
+      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, searchQuery: 'ratanpura' }).map(
         (x) => x.id
       )
     ).toEqual(['OHT-09']);
@@ -1812,7 +1833,7 @@ describe('SCADA UI Engineering Verification', () => {
 
     // Explicit coordinates override & explicit null suppression
     const customInfo = getOhtLocationInfo({
-      id: 'OHT-09',
+      id: 'OHT-10',
       latitude: 24.123456,
       longitude: 75.654321,
     });
@@ -2069,6 +2090,124 @@ describe('SCADA UI Engineering Verification', () => {
     expect(kpiText).toContain('422.2 m³');
     expect(kpiText).toContain('0.0');
     expect(kpiText).toContain('0.01');
+  });
+
+  it('OHT-09 (OHT N28 Ratanpura): 130 KL capacity, no GPS button without coordinates, and live telemetry SSR render exact values', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const {
+      formatOhtCapacityKl,
+      getOhtFullTitle,
+      getOhtLocationInfo,
+      getOhtSelectorLabel,
+      getOhtShortWallLabel,
+      isFlowMeterSupported,
+    } = await import('./features/ohts/ohtMetadata.js');
+    const { buildOhtGridItem } = await import('./features/ohts/ohtGridUtils.js');
+    const { GoogleMapsLocationButton } = await import('./components/scada/GoogleMapsLocationButton.js');
+    const { OHTDetailProcess } = await import('./components/scada/OHTDetailProcess.js');
+    const { OHTProcessLiveKpiGraphs } = await import('./components/scada/OHTProcessLiveKpiGraphs.js');
+    const {
+      createDefaultPipeFlowState,
+      updatePipeFlowState,
+    } = await import('./features/live/useLiveTelemetry.js');
+
+    const ratanpuraMeta = {
+      id: 'OHT-09' as const,
+      name: 'OHT N28 Ratanpura',
+      siteLabel: 'Ratanpura',
+      zone: 'Ratanpura',
+      capacityKl: 130,
+      stagedHeightMeters: 12,
+      latitude: null,
+      longitude: null,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 9,
+    };
+
+    expect(getOhtShortWallLabel(ratanpuraMeta)).toBe('OHT N28');
+    expect(getOhtFullTitle(ratanpuraMeta)).toBe('OHT N28 Ratanpura');
+    expect(getOhtSelectorLabel(ratanpuraMeta)).toBe('OHT-09 · OHT N28 Ratanpura');
+    expect(isFlowMeterSupported(ratanpuraMeta)).toBe(true);
+    expect(formatOhtCapacityKl(ratanpuraMeta.capacityKl)).toBe('130 KL');
+    expect(getOhtLocationInfo('OHT-09')).toBeNull();
+    expect(getOhtLocationInfo(ratanpuraMeta)).toBeNull();
+
+    const locationHtml = renderToStaticMarkup(
+      React.createElement(GoogleMapsLocationButton, { oht: ratanpuraMeta, variant: 'pill' })
+    );
+    expect(locationHtml).toBe('');
+
+    const ratanpuraLive = {
+      ohtId: 'OHT-09' as const,
+      status: 'LIVE' as const,
+      metrics: {
+        level_pct: 42.5,
+        chlorine_mg_l: 0.28,
+        flow_m3h: 18.4,
+        totalizer_m3: 945.6,
+        temperature_c: 23.4,
+      },
+      quality: {
+        level_pct: 'good' as const,
+        chlorine_mg_l: 'good' as const,
+        flow_m3h: 'good' as const,
+        totalizer_m3: 'good' as const,
+        temperature_c: 'good' as const,
+      },
+      sampledAt: '2026-12-17T12:00:00.000Z',
+      receivedAt: '2026-12-17T12:00:01.000Z',
+      ageSeconds: 2,
+      seq: 1,
+      bootId: 'rtu-ratanpura',
+      isDemo: false,
+      activeAlarmsCount: 0,
+    };
+
+    const gridItem = buildOhtGridItem(ratanpuraMeta, ratanpuraLive);
+    expect(gridItem.capacityKl).toBe(130);
+    expect(gridItem.displayName).toBe('OHT N28 Ratanpura');
+    expect(gridItem.hasFlowMeter).toBe(true);
+
+    const pipeFlow = updatePipeFlowState(createDefaultPipeFlowState(), ratanpuraLive);
+
+    const processHtml = renderToStaticMarkup(
+      React.createElement(OHTDetailProcess, {
+        state: ratanpuraLive,
+        metadata: ratanpuraMeta,
+        pipeFlow,
+        historyRecords: [],
+      })
+    );
+    const processText = processHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+    expect(processText).toContain('OHT N28 Ratanpura');
+    expect(processText).toContain('OHT N28');
+    expect(processText).toContain('Capacity: 130 KL');
+    expect(processText).toContain('Usable Capacity: 130 KL');
+    expect(processText).toContain('42.50 %');
+    expect(processText).toContain('945.6 m³');
+    expect(processText).toContain('18.40 m³/h');
+    expect(processText).toContain('Flowing');
+    expect(processText).toContain('0.28 mg/L');
+    expect(processText).toContain('23.4 °C');
+    expect(processText).toContain('Good');
+    expect(processHtml).toContain('inlet-pipe-flow-active');
+
+    const kpiHtml = renderToStaticMarkup(
+      React.createElement(OHTProcessLiveKpiGraphs, {
+        state: ratanpuraLive,
+        metadata: ratanpuraMeta,
+        historyRecords: [],
+      })
+    );
+    const kpiText = kpiHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(kpiText).toContain('Usable Capacity: 130 KL');
+    expect(kpiText).toContain('42.5');
+    expect(kpiText).toContain('945.6 m³');
+    expect(kpiText).toContain('18.4');
+    expect(kpiText).toContain('0.28');
   });
 
   it('Branded DBL Gandhisagar SCADA /favicon.svg exists and is referenced by index.html', async () => {
