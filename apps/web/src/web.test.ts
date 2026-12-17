@@ -2358,6 +2358,188 @@ describe('SCADA UI Engineering Verification', () => {
     expect(dashLinkText).toBe('IPS-7.1 Reports');
     expect(dashboardPickerHtml.match(/OHMBR-1 TO SUMP-7\.1/g)).toHaveLength(1);
   });
+
+  it('IPS Water Level Schematic Fill: converts live level_m (0-4m) when level_pct is absent and preserves unknown when missing', async () => {
+    const { vi } = await import('vitest');
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { IPS_SIGNAL_IDS } = await import('@dbl-scada/contracts');
+    const { IPS_TANK_SPAN_METERS, ipsSchematicFill } = await import('./features/ips/ipsSource.js');
+    const { IpsScene } = await import('./features/ips/IpsScene.js');
+
+    expect(IPS_TANK_SPAN_METERS).toBe(4);
+    expect(ipsSchematicFill(null)).toBeNull();
+    expect(ipsSchematicFill(Number.NaN)).toBeNull();
+    expect(ipsSchematicFill(Number.POSITIVE_INFINITY)).toBeNull();
+    expect(ipsSchematicFill(-0.5)).toBe(0);
+    expect(ipsSchematicFill(0)).toBe(0);
+    expect(ipsSchematicFill(1.76)).toBe(44);
+    expect(ipsSchematicFill(2.98)).toBe(74.5);
+    expect(ipsSchematicFill(4)).toBe(100);
+    expect(ipsSchematicFill(5.2)).toBe(100);
+
+    // Direct IpsScene SSR checks
+    const sceneLiveHtml = renderToStaticMarkup(
+      React.createElement(IpsScene, {
+        level: ipsSchematicFill(1.76),
+        flow: 120,
+        running: [true, false, false, false, false],
+      })
+    );
+    expect(sceneLiveHtml).toContain('data-ips-level="44"');
+    expect(sceneLiveHtml).toContain('class="ips-water-level"');
+    expect(sceneLiveHtml).toContain('translateY(594.92px)');
+
+    const sceneUnknownHtml = renderToStaticMarkup(
+      React.createElement(IpsScene, {
+        level: ipsSchematicFill(null),
+        flow: null,
+        running: [null, null, null, null, null],
+      })
+    );
+    expect(sceneUnknownHtml).toContain('data-ips-level="unknown"');
+    expect(sceneUnknownHtml).not.toContain('class="ips-water-level"');
+
+    let mockStoreState: {
+      wsConnected: boolean;
+      ips: Record<string, unknown>;
+    } = { wsConnected: true, ips: {} };
+
+    vi.resetModules();
+    vi.doMock('./features/live/useLiveTelemetry.js', () => ({
+      useLiveTelemetryStore: (selector: (state: typeof mockStoreState) => unknown) =>
+        selector(mockStoreState),
+    }));
+
+    const makeIps04State = (overrides: Record<string, unknown>, isDemo = false) => {
+      const baseSignals = Object.fromEntries(
+        IPS_SIGNAL_IDS.map((sig) => [
+          sig,
+          {
+            value: null,
+            quality: 'missing' as const,
+            status: 'UNKNOWN' as const,
+            sampledAt: null,
+          },
+        ])
+      );
+      return {
+        stationId: 'IPS-04' as const,
+        signals: {
+          ...baseSignals,
+          ...overrides,
+        },
+        sampledAt: '2026-12-17T12:00:00.000Z',
+        isDemo,
+        prototypeBroker: false,
+      };
+    };
+
+    try {
+      const MockedReact = await import('react');
+      const { renderToStaticMarkup: renderMocked } = await import('react-dom/server');
+      const { MemoryRouter, Route, Routes } = await import('react-router-dom');
+      const { default: IpsPage } = await import('./features/ips/IpsPage.js');
+
+      const renderIps04 = () =>
+        renderMocked(
+          MockedReact.createElement(
+            MemoryRouter,
+            { initialEntries: ['/ips/IPS-04'] },
+            MockedReact.createElement(
+              Routes,
+              null,
+              MockedReact.createElement(Route, {
+                path: '/ips/:station',
+                element: MockedReact.createElement(IpsPage),
+              })
+            )
+          )
+        );
+
+      // Live IPS-04 with level_m = 1.76 m and unmapped/missing level_pct renders blue water fill
+      mockStoreState = {
+        wsConnected: true,
+        ips: {
+          'IPS-04': makeIps04State({
+            level_pct: { value: null, quality: 'missing', status: 'UNMAPPED', sampledAt: null },
+            level_m: {
+              value: 1.76,
+              quality: 'good',
+              status: 'LIVE',
+              sampledAt: '2026-12-17T12:00:00.000Z',
+            },
+          }),
+        },
+      };
+      const liveLevelMHtml = renderIps04();
+      expect(liveLevelMHtml).toContain('data-ips-level="44"');
+      expect(liveLevelMHtml).toContain('class="ips-water-level"');
+      expect(liveLevelMHtml).toContain('translateY(594.92px)');
+      expect(liveLevelMHtml).toContain('1.76 m');
+
+      // Live level_m = 0 is valid and renders 0% water level rather than unknown hatch
+      mockStoreState = {
+        wsConnected: true,
+        ips: {
+          'IPS-04': makeIps04State({
+            level_pct: { value: null, quality: 'missing', status: 'UNKNOWN', sampledAt: null },
+            level_m: {
+              value: 0,
+              quality: 'good',
+              status: 'LIVE',
+              sampledAt: '2026-12-17T12:00:00.000Z',
+            },
+          }),
+        },
+      };
+      const zeroLevelMHtml = renderIps04();
+      expect(zeroLevelMHtml).toContain('data-ips-level="0"');
+      expect(zeroLevelMHtml).toContain('class="ips-water-level"');
+      expect(zeroLevelMHtml).toContain('translateY(708px)');
+
+      // Demo / explicit level_pct takes precedence (clamped to [0, 100])
+      mockStoreState = {
+        wsConnected: true,
+        ips: {
+          'IPS-04': makeIps04State(
+            {
+              level_pct: {
+                value: 62.5,
+                quality: 'good',
+                status: 'DEMO',
+                sampledAt: '2026-12-17T12:00:00.000Z',
+              },
+              level_m: {
+                value: 1.76,
+                quality: 'good',
+                status: 'DEMO',
+                sampledAt: '2026-12-17T12:00:00.000Z',
+              },
+            },
+            true
+          ),
+        },
+      };
+      const demoHtml = renderIps04();
+      expect(demoHtml).toContain('data-ips-level="62.5"');
+      expect(demoHtml).toContain('class="ips-water-level"');
+
+      // Missing both level_pct and level_m keeps unknown hatch
+      mockStoreState = {
+        wsConnected: true,
+        ips: {
+          'IPS-04': makeIps04State({}),
+        },
+      };
+      const missingHtml = renderIps04();
+      expect(missingHtml).toContain('data-ips-level="unknown"');
+      expect(missingHtml).not.toContain('class="ips-water-level"');
+    } finally {
+      vi.doUnmock('./features/live/useLiveTelemetry.js');
+      vi.resetModules();
+    }
+  });
 });
 
 

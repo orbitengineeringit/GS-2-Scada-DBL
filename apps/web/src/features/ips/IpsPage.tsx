@@ -4,7 +4,15 @@ import {
   useDetailView,
   viewSuffix,
 } from '../process/DetailViews.js';
-import { title, routeName, stationMeta, units, label, ipsSource } from './ipsSource.js';
+import {
+  title,
+  routeName,
+  stationMeta,
+  units,
+  label,
+  ipsSource,
+  ipsSchematicFill,
+} from './ipsSource.js';
 import { useMimicFit } from '../../components/layout/useMimicFit.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
@@ -184,9 +192,13 @@ function Station({ id }: { id: IpsStationId }) {
       ? run
       : null;
   });
+  const levelPct = number('level_pct');
   const scene = {
     demo: state?.isDemo === true,
-    level: number('level_pct'),
+    level:
+      levelPct !== null && Number.isFinite(levelPct)
+        ? Math.min(100, Math.max(0, levelPct))
+        : ipsSchematicFill(number('level_m')),
     flow: number('flow_m3h'),
     running,
     branchFlows: pumps.map((n) => number(`p${n}_flow_m3h`)),

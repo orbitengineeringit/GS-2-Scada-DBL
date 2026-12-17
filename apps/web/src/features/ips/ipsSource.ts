@@ -43,6 +43,17 @@ function label(id: IpsSignalId) {
         : ' branch flow')
   );
 }
+export const IPS_TANK_SPAN_METERS = 4;
+
+/**
+ * Convert a live IPS sump depth reading in metres into a 0-100 schematic fill
+ * percentage for the 0-4 m WinCC bargraph window. Drawing guide only.
+ */
+export function ipsSchematicFill(metres: number | null): number | null {
+  if (metres === null || !Number.isFinite(metres)) return null;
+  return Math.min(100, Math.max(0, (metres * 100) / IPS_TANK_SPAN_METERS));
+}
+
 export { title, routeName, displayName, stationMeta, units, label };
 export function ipsSource(id: IpsStationId): ProcessSource<IpsSignalId> {
   return {
