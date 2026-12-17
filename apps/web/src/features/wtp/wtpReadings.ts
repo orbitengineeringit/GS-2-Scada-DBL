@@ -1,3 +1,4 @@
+import { displayStatus } from '../process/displayStatus.js';
 import type {
   IntakeSignal,
   WtpLiveState,
@@ -126,16 +127,16 @@ export function groupReading(id: string, state: WtpLiveState | null) {
 }
 export function equipmentReading(id: WtpSignalId, state: WtpLiveState | null) {
   const sample = state?.signals[id];
-  if (notInPlc(id) && sample?.status === 'UNMAPPED') return 'N/A';
+  if (notInPlc(id) && sample?.status === 'UNMAPPED') return '—';
   if (groupMembers(id) && sample?.status === 'UNMAPPED') {
     const trip = groupReading(id.replace(/_run$/, '_trip'), state);
     if (trip) return 'TRIP';
     const run = groupReading(id, state);
-    return run === null || trip === null ? 'UNKNOWN' : run ? 'RUN' : 'OFF';
+    return run === null || trip === null ? '—' : run ? 'RUN' : 'OFF';
   }
   if (!id.endsWith('_run')) return readingText(id, sample);
   const trip = id.replace(/_run$/, '_trip') as WtpSignalId;
-  return driveState(sample, state?.signals[trip]);
+  return displayStatus(driveState(sample, state?.signals[trip]));
 }
 export function plantStatus(
   state:

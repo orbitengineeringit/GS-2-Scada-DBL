@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>SCADA • Pipe flow study</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#eff5fc;font:15px Segoe UI,Arial;color:#102f55}main{width:min(100%,800px);margin:auto;padding:18px}header,section div{display:flex;align-items:center;justify-content:space-between}header{font-weight:700;letter-spacing:1.3px;font-size:12px;margin-bottom:14px;color:#39618c}section{background:white;margin-bottom:10px;padding:15px 20px 5px;border:1px solid #d3e2f2;border-radius:16px}section:first-of-type{border-color:#338bff}b{font-size:17px}span{font-size:12px;color:#0663bf;background:#eaf5ff;padding:4px 10px;border-radius:16px;font-weight:600}canvas{width:100%;display:block}@media(max-width:500px){b{font-size:13px}span,header{font-size:10px}section{padding:10px}}</style>
+<main><header>SCADA &nbsp; / &nbsp; FLOW STUDY <span>DEMO &nbsp; · &nbsp; →</span></header></main>
+<script>
+const main=document.querySelector('main'),tau=2*Math.PI;
+const ctx=['A &nbsp; Layered water','B &nbsp; Soft currents','C &nbsp; Micro bubbles'].map((name,i)=>{
+main.insertAdjacentHTML('beforeend','<section><div><b>'+name+'</b><span>'+['Recommended','Subtle','High visibility'][i]+'</span></div><canvas width="1440" height="170"></canvas></section>')
+let c=main.lastChild.querySelector('canvas').getContext('2d');c.scale(2,2);return c})
+function draw(t){ctx.forEach((c,i)=>{
+c.clearRect(0,0,720,85)
+function rect(x,y,w,h,colors,r=0){let g=c.createLinearGradient(0,y,0,y+h);colors.forEach((v,k)=>g.addColorStop(k/(colors.length-1),v));c.fillStyle=g;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
+const steel=['#536678','#c0d0dc','#fff','#b6c3cb','#788995','#edf4fb','#53616e']
+c.shadowColor='#18396132';c.shadowBlur=10;c.shadowOffsetY=5;rect(6,19,708,45,steel,5);c.shadowColor='transparent'
+c.save();c.beginPath();c.rect(7,26,706,31);c.clip()
+rect(7,26,706,31,['#0076af','#24d3f5','#08b9eb','#0072b6'])
+if(!i){for(let k=0;k<3;k++){c.beginPath();for(let x=0;x<=720;x+=2){let a=tau*(x/(164+k*22)-t*(3-k)+k*.34);c.lineTo(x,34+6*k+4*Math.sin(a)+2*Math.sin(2*a+.6))}c.lineTo(720,58);c.lineTo(0,58);c.fillStyle=['#008aca88','#6beaff99','#0071b599'][k];c.fill()}}
+if(i===1){for(let x=0;x<720;x++){let a=tau*(x/186-3*t);c.fillStyle='rgba(175,249,255,'+(.19+.17*Math.sin(a)+.06*Math.sin(2*a))+')';c.fillRect(x,26,1,31)}}
+if(i===2){for(let j=0;j<47;j++){let x=(j*173.7+744*t)%744-10,y=32+j*37%19+2*Math.sin(tau*t+j);c.beginPath();c.arc(x,y,1+j%4*.55,0,tau);c.strokeStyle='#d4ffffbb';c.stroke();c.fillStyle='#baffff55';c.fill()}}
+rect(7,26,706,31,['#003d7066','#e2ffff55','#ffffff00','#002a6c44']);c.restore()
+for(let x of [36,649]){rect(x,13,32,57,['#082b54','#2493e8','#035490','#082b54'],4);rect(x+9,12,14,59,steel,2);rect(x+11,16,10,8,steel,2);rect(x+11,59,10,8,steel,2)}
+})}
+function tick(n){draw(n%6000/6000);window.frame=requestAnimationFrame(tick)}tick(0)
+</script>

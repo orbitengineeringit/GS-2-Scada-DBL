@@ -51,6 +51,7 @@ async function check() {
       await page.goto(stack.origin + '/wtp?section=' + zone);
       const area = page.locator('.wtp-section');
       await area.waitFor();
+      assert.equal(await area.locator('.wtp-zone-readings').isVisible(),false);
       await area
         .getByText(/DEMO \/ SIMULATION/)
         .first()
@@ -67,6 +68,8 @@ async function check() {
           zone + width,
         );
         await noOverflow(page);
+        assert.ok(await area.evaluate(e=>e.scrollHeight<=e.clientHeight+1),zone+width);
+        if(width===360) assert.ok(await area.locator('.wtp-lens').isVisible());
       }
       const active = await area.evaluate(
         (e) =>
@@ -94,6 +97,7 @@ async function check() {
       if (zone === 'filter')
         assert.equal(await area.locator('[data-bed]').count(), 16);
       await page.setViewportSize({ width: 360, height: 800 });
+      await area.getByRole('button',{name:'Readings',exact:true}).tap();
       await area.locator('.wtp-zone-readings button').last().tap();
       await page.locator('.wtp-detail-reading').waitFor();
       await page.locator('.wtp-back').tap();

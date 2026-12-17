@@ -10,6 +10,52 @@ import {
 import { CONFIGURED_OHTS, OHT_IDS } from '@dbl-scada/contracts';
 
 describe('SCADA UI Engineering Verification', () => {
+  it('fills all four Intake outlets but moves water only along the P-02 route', async () => {
+    const { IntakeScene } = await import('./features/intake/IntakeScene.js');
+    const { pumpSlots } = await import('./features/intake/readings.js');
+    const { createEmptyIntakeState } = await import('@dbl-scada/contracts');
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const state = createEmptyIntakeState();
+    state.manifoldConfirmed = true;
+    state.flowDirection = 'toward_wtp';
+    const sample = (value: number | boolean) => ({
+      value, quality: 'good' as const, status: 'DEMO' as const,
+      sampledAt: '2026-12-18T00:00:00Z', receivedAt: null,
+    });
+    state.signals.flow_m3h = sample(60);
+    for (const pump of pumpSlots) {
+      const on = pump.name === 'P-02';
+      state.signals[pump.run] = sample(on);
+      state.signals[pump.flow] = sample(on ? 60 : 0);
+    }
+    const render = () => renderToStaticMarkup(createElement(IntakeScene, { state }));
+    const scene = render();
+    expect(scene).toContain('data-intake-fill="illustrative"');
+    expect(scene).not.toContain('intake-gallery-return-elbow');
+    expect(scene).toContain('V228.5a36 36 0 0 1 36 -36');
+    expect(scene).toContain('M375 192.5H1283');
+    // One branch, three forward header segments and the metered outlet.
+    expect(scene.match(/data-flow-direction="forward"/g)).toHaveLength(5);
+    for (const pump of pumpSlots) {
+      const section = scene.split('data-branch="' + pump.name + '"')[1].split('data-branch=')[0];
+      expect(section.includes('translate(' + pump.riserX + ' 300)')).toBe(pump.name === 'P-02');
+    }
+    state.signals.flow_m3h = sample(0);
+    state.signals.p02_flow_m3h = sample(0);
+    expect(render()).not.toContain('data-flow-direction=');
+  });
+  it('keeps all Intake fittings visible without animating missing telemetry', async () => {
+    const { IntakeScene } = await import('./features/intake/IntakeScene.js');
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const html = renderToStaticMarkup(createElement(IntakeScene, { state: null }));
+    for (const pump of ['P-01', 'P-02', 'P-03', 'P-04']) {
+      expect(html).toContain(`data-intake-socket="${pump}"`);
+      expect(html).toContain(`data-intake-bend="${pump}"`);
+    }
+    expect(html).not.toContain('intake-flow-motion');
+  });
   it('A02: Strict branding verification - NO AMRUT 2.0', () => {
     expect(SCADA_TOKENS.client).toBe('Dilip Buildcon Limited (DBL)');
     expect(SCADA_TOKENS.project).toBe('Gandhisagar Package');
@@ -1744,6 +1790,8 @@ describe('SCADA UI Engineering Verification', () => {
         historyRecords: [],
       })
     );
+    expect(oht01Html).not.toContain('data-inlet-wake');
+    expect(oht04Html).toContain('data-inlet-wake');
     expect(oht04Html).toContain('24.68');
     expect(oht04Html).toContain('86.0');
     expect(oht04Html).toContain('Flowing');
@@ -2378,6 +2426,15 @@ describe('SCADA UI Engineering Verification', () => {
     expect(ipsSchematicFill(4)).toBe(100);
     expect(ipsSchematicFill(5.2)).toBe(100);
 
+    const { IPS_STATION_IDS, ipsPumps } = await import('@dbl-scada/contracts');
+    for (const id of IPS_STATION_IDS) {
+      const running = ipsPumps(id).map((_, i) => i === 1);
+      const scene = renderToStaticMarkup(React.createElement(IpsScene, {
+        level: 45, flow: 0, running, inferRoute: running,
+      }));
+      const headers = id === 'IPS-04' ? 2 : 1;
+      expect(scene.match(/data-ips-tee=/g), id).toHaveLength(2 * running.length - 1 - headers);
+    }
     // Direct IpsScene SSR checks
     const sceneLiveHtml = renderToStaticMarkup(
       React.createElement(IpsScene, {
@@ -2386,6 +2443,7 @@ describe('SCADA UI Engineering Verification', () => {
         running: [true, false, false, false, false],
       })
     );
+    expect(sceneLiveHtml).toContain('data-inlet-wake');
     expect(sceneLiveHtml).toContain('data-ips-level="44"');
     expect(sceneLiveHtml).toContain('class="ips-water-level"');
     expect(sceneLiveHtml).toContain('translateY(594.92px)');
@@ -2398,6 +2456,11 @@ describe('SCADA UI Engineering Verification', () => {
       }),
     );
     expect(ipsPair).toContain('water-crest');
+    expect(ipsPair.match(/data-impeller-water="active"/g)).toHaveLength(1);
+    const zeroBranch = renderToStaticMarkup(React.createElement(IpsScene, {
+      level: 50, flow: 1, running: [true, false], branchFlows: [0, 3],
+    }));
+    expect(zeroBranch).not.toContain('data-impeller-water');
     expect(ipsPair).toContain('data-water-route="header"');
     expect(ipsPair).toContain('M850 464V416Q850 392 874 392H1560');
     expect(ipsPair.match(/data-water-route="pump"/g)).toHaveLength(1);
@@ -2410,6 +2473,7 @@ describe('SCADA UI Engineering Verification', () => {
         running: [null, null, null, null, null],
       })
     );
+    expect(sceneUnknownHtml).not.toContain('data-inlet-wake');
     expect(sceneUnknownHtml).toContain('data-ips-level="unknown"');
     expect(sceneUnknownHtml).not.toContain('water-crest');
     expect(sceneUnknownHtml).not.toContain('class="ips-water-level"');
@@ -2557,3 +2621,25 @@ describe('SCADA UI Engineering Verification', () => {
 });
 
 
+
+it('shows sand and support gravel for all beds without assuming a wash cycle', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { FilterSection } = await import('./features/wtp/WtpSections.js');
+  const html = renderToStaticMarkup(React.createElement(FilterSection));
+  expect(html.match(/data-filter-media=/g)).toHaveLength(16);
+  expect(html).not.toContain('media-fines');
+  expect(html.match(/data-wtp-fitting="tee"/g)).toHaveLength(32);
+  expect(html.match(/data-wtp-fitting="socket"/g)).toHaveLength(16);
+});
+
+it('renders four geared mixers with stationary blades without feedback', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ChemicalHouse } = await import('./features/wtp/WtpSections.js');
+  const html = renderToStaticMarkup(React.createElement(ChemicalHouse));
+  expect(html.match(/data-mixer-drive=/g)).toHaveLength(4);
+  expect(html.match(/data-pitched-rotor=/g)).toHaveLength(4);
+  expect(html).not.toContain('wtp-mixer-turn');
+  expect(html).not.toContain('data-circulation');
+});

@@ -358,7 +358,7 @@ span.ips-inlet {
   line-height: 1.1;
 }
 .ips-stations > *:first-child {
-  grid-row: span 2;
+  grid-row: auto;
   gap: 8px;
   font-size: 19px;
 }
@@ -412,7 +412,7 @@ span.ips-inlet {
     grid-template-columns: 1fr repeat(5, 1fr);
   }
   .ips-stations > *:first-child {
-    grid-row: span 4;
+    grid-row: span 2;
   }
   .ips-stations > * {
     font-size: 14px;

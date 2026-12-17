@@ -1,3 +1,5 @@
+import { DrawIn } from '../process/FluidDetails.js';
+import { WaterRoute } from '../process/WaterMotion.js';
 import { useId } from 'react';
 import { pumpSlots } from './readings.js';
 
@@ -63,12 +65,14 @@ export function VerticalTurbinePump({
   x,
   strainerXOffset,
   running,
+  hydraulic,
   animateImpeller,
   detail,
 }: {
   x: number;
   strainerXOffset: number;
   running: boolean;
+  hydraulic?: boolean;
   animateImpeller: boolean;
   detail: boolean;
 }) {
@@ -189,6 +193,9 @@ export function VerticalTurbinePump({
         strokeLinecap="round"
         opacity=".58"
       />
+      {running && hydraulic && <g data-vt-water="active">
+        <WaterRoute moving evidence="impeller" size={13} d="M0 617V596M0 582V453"/>
+      </g>}
       {/* Cutaway through the bowl, looking obliquely down the vertical shaft. */}
       <g
         transform="translate(0 13)"
@@ -217,11 +224,14 @@ export function VerticalTurbinePump({
             cy="577"
             rx="15.4"
             ry="7.1"
-            fill="#102b38"
+            fill={running && hydraulic?"#009ecf":"#102b38"}
             stroke="#5c8896"
             strokeWidth=".85"
           />
           <g transform="translate(0 576.5) scale(1 .52)">
+            {running && hydraulic && <g className="process-eddy" fill="#8dfaff">
+              {[0,120,240].map(a=><path key={a} transform={`rotate(${a})`} d="M-2 -4C15 -9 18 7 6 13Q16 0 -2 -4"/>)}
+            </g>}
             <g
               className={'intake-impeller' + (running ? ' spinning' : '')}
               data-running={running}
@@ -289,6 +299,7 @@ export function VerticalTurbinePump({
       {[497, 522, 554, 582, STRAINER_TOP - 4].map((y) => (
         <ColumnFlange y={y} finish={flange} key={y} />
       ))}
+      {running && hydraulic && <DrawIn x={strainerXOffset} y={STRAINER_TOP+18} scale={1.35}/>}
       <g aria-label="Cylindrical suction strainer">
         <image
           href="/assets/intake-vt-strainer.webp"

@@ -1270,7 +1270,7 @@ async function runBrowser(stack, engine) {
         await page.getByTestId('wtp-scene').waitFor();
         assert.equal(
           await page.getByTestId('wtp-status').textContent(),
-          'UNMAPPED',
+          '—',
         );
         await page.goBack();
         await scene(page).waitFor();
@@ -1301,7 +1301,7 @@ async function runBrowser(stack, engine) {
         );
         assert.match(
           await page.getByTestId('intake-pump-count').textContent(),
-          /1 unknown/,
+          /1 unavailable/,
         );
         fixture.disconnect();
         await until(

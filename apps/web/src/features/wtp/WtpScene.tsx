@@ -1,4 +1,8 @@
-import { WaterRoute } from '../process/WaterMotion.js';
+import { Convey } from './Convey.js';
+import { DrawIn, SurfaceWake } from '../process/FluidDetails.js';
+import { Circulation } from './Circulation.js';
+import { Joint } from './WtpEquipment.js';
+import { ImpellerWindow, WaterRoute } from '../process/WaterMotion.js';
 import { SludgeDetail } from "./SludgeDetail.js";
 import { useLiveTelemetryStore } from "../live/useLiveTelemetry.js";
 import { useNavigate } from 'react-router-dom';
@@ -23,7 +27,7 @@ import {
   useLevelPercent,
 } from "./WtpEquipment.js";
 import { Clarifier, Blower, FilterBank, filterLeftEdges } from "./WtpUnits.js";
-import { signalZone, type WtpZone } from "./wtpReadings.js";
+import { equipmentReading, signalZone, type WtpZone } from "./wtpReadings.js";
 
 function PipeFitting({
   x,
@@ -522,6 +526,10 @@ function InletMotor({ x, id }: { x: number; id: string }) {
         />
         <image href="/assets/intake-vt-guard.webp" x="-10.5" y="93.5" width="19" height="10" />
         <image href="/assets/intake-vt-discharge.webp" x="-9.5" y="101.5" width="19" height="7.6" />
+        {running && <>
+          <WaterRoute d="M0 153V122M0 108V104H-11" size={4} moving/>
+          <ImpellerWindow x={0} y={148} r={6.7}/>
+        </>}
         <rect x="-19" y="109" width="38" height="11" rx="3" fill={badge} stroke="#fff" strokeWidth=".6" />
         <text y="117" textAnchor="middle" fontSize="7" fontWeight="800" fill="white">
           {status}
@@ -609,8 +617,9 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
             const takeoffX = x - 27;
             return (
               <g key={x} data-wtp-fitting="inlet-pump">
-                <Pipe d={`M${takeoffX} 48V95Q${takeoffX} 104 ${takeoffX+9} 104H${x}V125`} size={6}/>
-                <ReservoirUnion x={takeoffX} y={53} scale={.66}/>
+                <Pipe d={`M${takeoffX} 45V95Q${takeoffX} 104 ${takeoffX+9} 104H${x}V125`} size={6}/>
+                <Joint x={takeoffX} y={45} size={8}/>
+                <ReservoirUnion x={takeoffX} y={55} scale={.66}/>
                 <ReservoirUnion x={takeoffX} y={92} scale={.59}/>
                 <ReservoirUnion x={x-13} y={104} horizontal scale={.58}/>
                 <PumpRoute id={"inlet_p"+slot(i+1)+"_run"} size={4}
@@ -791,6 +800,7 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
               opacity=".56"
             />
           </g>
+          {waterline !== null && waterline > 286 && waterline < 338 && <SurfaceWake x={222} y={waterline} scale={.62}/>}
           {waterline !== null && waterline > 286 && (
             <svg
               x="201"
@@ -920,9 +930,10 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
     </g>
   );
 }
-function Mixer() {
-  const running = useDrive("flash_mixer_run") === "RUN";
-  const { number: level } = useReading("flash_level_pct");
+function Mixer({detail=false}:{detail?:boolean}) {
+  const status=useDrive("flash_mixer_run");
+  const running = status === "RUN";
+  const { number: level, r: flashSignal } = useReading("flash_level_pct");
   const displayedLevel = useLevelPercent("flash_level_pct");
   const turbulenceId = useId().replace(/[^a-z0-9]/gi, "") + "mixer";
   const bladeFinish = `${turbulenceId}-blade`;
@@ -1254,7 +1265,7 @@ function Mixer() {
         ))}
         <Pipe d="M658 219v6" size={7} />
       </g>
-      {running && level !== null && waterHeight > 0 && (
+      {running && (level !== null || flashSignal?.status === "UNMAPPED") && waterline < 303 && (
         <g
           data-wtp-agitation="flash-mixer"
           pointerEvents="none"
@@ -1497,6 +1508,7 @@ function Mixer() {
         </g>
       )}
       <Hit id="flash_mixer_run" label="Flash mixer drive">
+        {detail && <Strip x={705} y={242} w={61} text={status}/>}
         <g data-wtp-drive="flash_mixer_run" data-running={running}>
           <path
             d="M655.4 242h7.2v60.6q-3.6 1.4-7.2 0Z"
@@ -1521,6 +1533,11 @@ function Mixer() {
             fill="#123641"
             opacity=".45"
           />
+          {running && (level !== null || flashSignal?.status === "UNMAPPED") && waterline < 303 && (
+            <g clipPath={`url(#${turbulenceId}-clip)`}>
+              <g transform="translate(659 302) scale(1.21 .52)"><Circulation kind="flash"/></g>
+            </g>
+          )}
           <g transform="translate(659 303) scale(1 .45)">
             <g className={running ? "wtp-blower-motion" : ""}>
               {[18, 108, 198, 288].map((angle) => (
@@ -1631,6 +1648,9 @@ function Chemical() {
           strokeWidth="2"
         />
       </g>
+      <Convey medium="alum" id="alum01_pump_run" alternate="alum02_pump_run" size={3} d="M211 416v-5q0-5 7-5h69q10 0 10-10V291"/>
+      <Convey medium="lime" id="lime01_pump_run" alternate="lime02_pump_run" size={3} d="M209 425H293Q305 425 305 413V292"/>
+      <Convey medium="chlorine" direct id="prechlorine_run" d="M511 442H325q-12 0-12-12V299"/>
       <DosingLabel
         id="alum_run"
         x={260}
@@ -1738,8 +1758,11 @@ function Chemical() {
         d="M580 381V375Q580 369 586 369H646Q656 369 656 379V461Q656 471 646 471H586Q580 471 580 477V483M656 420H586Q580 420 580 426V434"
         size={5}
       />
+      <Joint x={534} y={442} angle={-90} size={6}/>
+      <Joint x={656} y={420} angle={90} size={5}/>
       {[389, 442, 491].map((y, i) => (
         <g key={y}>
+          <Convey medium="chlorine" id={"chlorine_p"+slot(i+1)+"_run"} d={`M575 ${y}H${i===1?534:544}`} size={3.5}/>
           <ReservoirUnion x={563} y={y} horizontal scale={0.68} />
           <ReservoirUnion x={580} y={y - 11} scale={0.55} />
           <Pump
@@ -1757,6 +1780,8 @@ function Chemical() {
         d="M656 441H670M837 416H833Q829 416 829 412V399Q829 389 819 389H680Q670 389 670 399V451Q670 463 682 463H819Q829 463 829 473V488Q829 492 833 492H837"
         size={5}
       />
+      <Joint x={656} y={441} angle={-90} size={5}/>
+      <Joint x={670} y={441} angle={90} size={5}/>
       <g aria-hidden="true" pointerEvents="none">
         {[409, 485].map((y, row) =>
           [712, 785, 857].map((x) => (
@@ -1944,6 +1969,14 @@ function WashWaterTank({
   );
 }
 
+function SuctionWake({id,x,surface}:{id:string;x:number;surface:number|null}){
+  const run=useDrive(id);
+  const level=useReading("cwr_level_pct");
+  const meters=useReading("cwr_level_m");
+  const valid=level.number!==null || (level.r?.status==="UNMAPPED" && meters.number!==null);
+  return run==="RUN" && valid && surface!==null && surface<798
+    ? <DrawIn x={x} y={798} scale={Math.min(.78,(798-surface)/12)}/> : null;
+}
 function Wash({ detail = false }: { detail?: boolean }) {
   return (
     <g>
@@ -1955,6 +1988,11 @@ function Wash({ detail = false }: { detail?: boolean }) {
         d="M1374 167V150Q1374 141 1383 141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547M1483 167V141"
         size={5}
       />
+      <Convey medium="air" id={detail?"blower02_run":"blower01_run"} d="M1211 54h42q12 0 12 13V136"/>
+      <Convey medium="air" id={detail?"blower01_run":"blower02_run"} d="M1209 193H1253Q1265 193 1265 181V136"/>
+      <Convey medium="air" id="blower01_run" alternate="blower02_run" d="M1265 136H1155"/>
+      <Joint x={1265} y={136} angle={90}/>
+      <Joint x={1483} y={141} size={5}/>
       <Blower x={1067} y={18} index={detail ? 2 : 1} />
       <Blower x={1067} y={141} index={detail ? 1 : 2} />
       {[40, 164].map((y) => (
@@ -2223,6 +2261,7 @@ function Reservoir() {
           href="/assets/wtp-inlet-transmitter.webp"
         />
       </g>
+      <Joint x={711} y={646} angle={180} size={5}/>
       <Pipe d="M665 646H817" size={7} id="booster_flow_m3h" embedded />
       {(["cwr_flow_m3h", "booster_flow_m3h"] as const).map((id, index) => (
         <Hit key={id} id={id}>
@@ -2345,6 +2384,7 @@ function Reservoir() {
         const riser = `M${discharge} ${y}V${small ? (i === 4 ? 666 : 646) : headerY + 3}`;
         return (
           <g key={x} data-wtp-fitting={unit}>
+            <SuctionWake id={unit+"_run"} x={suction} surface={surfaceY}/>
             <Pipe
               d={`M${suction} 734V${inletY + 9}q0-9 9-9H${discharge}`}
               size={small ? 9 : 11}
@@ -2395,6 +2435,7 @@ function Reservoir() {
             <PumpRoute id={unit+"_run"} source="cwr_level_m" size={6}
               d={`M${suction} 798V${inletY+9}q0-9 9-9H${discharge}`}/>
             <Pipe d={riser} size={8} />
+            {i===5 && <Joint x={discharge} y={646} size={7}/>}
             <g aria-hidden="true" pointerEvents="none">
               <path
                 d={riser}
@@ -2645,6 +2686,8 @@ function Sludge() {
         <Pipe key={center} d={`M${center} 696V707`} size={4.8} />
       ))}
       <Pipe d={galleryReturn} size={6} />
+      {beds.slice(1,-1).map(({center})=><Joint key={center} x={center} y={707} size={6} angle={180}/>)}
+      <Joint x={last} y={707} size={6} angle={90}/>
       <g aria-hidden="true" pointerEvents="none">
         <ReservoirUnion x={1551} y={779} horizontal scale={0.77} />
         <path
@@ -2662,6 +2705,7 @@ function Sludge() {
         w={214}
         h={76}
         id="sludge_level_pct"
+        ports={[90, 188, 3]}
         label="SLUDGE TANK"
         brick
       />
@@ -2673,6 +2717,9 @@ function Sludge() {
           <Pipe key={center} d={`M${center} 632V638`} size={4.8} />
         ))}
         <Pipe d={supplyHeader} size={7} />
+        <Convey medium="sludge" id="sludge_p01_run" alternate="sludge_p02_run" d={`M${outlet(sludgePumps[1])} 632H${last-11}a11 11 0 0 1 11 11V647`}/>
+        <Joint x={outlet(sludgePumps[1])} y={632}/>
+        {beds.slice(0,-1).map(({center})=><Joint key={center} x={center} y={632} size={6}/>)}
         <ReservoirUnion x={1064} y={632} horizontal scale={0.67} />
         <ReservoirUnion x={outlet(sludgePumps[1])} y={640} scale={0.7} />
       </g>
@@ -2681,7 +2728,7 @@ function Sludge() {
         <g key={x} data-wtp-fitting="sludge-pump">
           <Pipe d={`M${x + 24} 691h7a6 6 0 0 1 6 6v5`} size={5.5} />
           <ReservoirUnion x={x + 26} y={691} horizontal scale={0.57} />
-          <PumpRoute id={"sludge_p"+slot(i+1)+"_run"} d={i===0?supplyHeader:`M${outlet(x)} 684V632H${last-11}a11 11 0 0 1 11 11V647`} size={4}/>
+          <Convey medium="sludge" id={"sludge_p"+slot(i+1)+"_run"} d={i===0?`M${outlet(x)} 684V643a11 11 0 0 1 11-11H${outlet(sludgePumps[1])}`:`M${outlet(x)} 684V632`} size={4}/>
           <ReservoirUnion x={outlet(x)} y={680} scale={0.72} />
           <Pump
             x={x}
@@ -2829,6 +2876,7 @@ function Sludge() {
         w={172}
         h={56}
         id="recirc_level_pct"
+        ports={[53, 103, 7]}
         label="RECIRCULATION TANK"
         brick
       />
@@ -2838,10 +2886,12 @@ function Sludge() {
         w={253}
         h={56}
         id="drying_level_pct"
+        ports={[71, 158, 7]}
         label="SLUDGE DRYING BED (SDB) TANK"
         brick
       />
       <Pipe d="M1046 781H1095Q1102 781 1102 788V792" size={6} />
+      <Joint x={1549} y={779} angle={90} size={6} union/>
       <ReservoirUnion x={1056} y={781} horizontal scale={0.67} />
       <Pipe d="M1549 779H1526Q1520 779 1520 785V790" size={6} />
       {[
@@ -3182,6 +3232,30 @@ function ClarifierFilterFeed() {
   );
 }
 
+function ClarifierInstruments() {
+  const {state}=useContext(SceneData);
+  const columns=['01','02','03'];
+  const rows=['level_pct','agitator01_run','agitator02_run','agitator03_run','agitator04_run']
+    .map((suffix,i)=>({
+      label:i?'Agitator '+i:'Level',
+      ids:columns.map(n=>('clf'+n+'_'+suffix) as WtpSignalId),
+    })).filter(row=>row.ids.some(id=>state?.signals[id] && state.signals[id].status!=='UNMAPPED'));
+  if(!rows.length) return null;
+  return <g transform="translate(24 22)" data-clf-instruments="" fontSize="12" fontWeight="700" fill="#123557">
+    <rect width="330" height={32+rows.length*24} rx="8" fill="#f8fbff" stroke="#b8cfe2"/>
+    {columns.map((n,i)=><text key={n} x={121+i*81} y="18" textAnchor="middle">CLF {n}</text>)}
+    {rows.map(({label,ids},i)=><g key={label} transform={`translate(0 ${39+i*24})`}>
+      <text x="10" y="4">{label}</text>
+      {ids.map((id,j)=>{
+        const value=state?.signals[id]?.status==='UNMAPPED'?'—':equipmentReading(id,state);
+        return <Hit key={id} id={id}><rect x={83+j*81} y="-10" width="76" height="20" rx="4" fill={value==='RUN'?'#007457':value==='TRIP'?'#b42318':'#173854'}/>
+          <text x={121+j*81} y="4" fontSize={value.length>8?9:12} fill="white" textAnchor="middle">{value}</text>
+        </Hit>
+      })}
+    </g>)}
+  </g>
+}
+
 export function WtpScene({
   section,
   state,
@@ -3286,11 +3360,12 @@ export function WtpScene({
             {[467, 656, 845].map((x, i) => (
               <Clarifier detailed key={x} x={x} index={i + 1} />
             ))}
-            <Mixer />
+            <Mixer detail={section==="clf" && !focus} />
             {section === "clf" && [554,744,935].map(x => <text key={x} textAnchor="middle" x={x} y={14} className="wtp-engraved" style={{fontSize:9}}>SLUDGE SUMP</text>)}
             {!section && <Strip x={838} y={272} w={116} text="BYPASS CHANNEL" />}
             {section === "clf" ? (
               <>
+                {!focus && <ClarifierInstruments/>}
                 <ClarifierFilterFeed />
                 <Strip x={921} y={174} w={106} text="TO FILTER BED" kind="blue" />
                 <Strip x={835} y={272} w={122} text="BYPASS CHANNEL" />

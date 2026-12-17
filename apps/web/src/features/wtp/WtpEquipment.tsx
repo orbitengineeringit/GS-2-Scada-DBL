@@ -1,4 +1,6 @@
-import { Ripples, WaterRoute } from '../process/WaterMotion.js';
+import { Circulation } from './Circulation.js';
+import { FilterMedia } from './FilterMedia.js';
+import { ImpellerWindow, Ripples, WaterRoute } from '../process/WaterMotion.js';
 import { WELL_ART_FILL } from '../intake/wellVisual.js';
 import {
   createContext,
@@ -419,6 +421,22 @@ export function Readout({
             />
           </>
         )}
+        {!dial &&
+          number !== null &&
+          number !== 0 &&
+          id.endsWith('_flow_m3h') && (
+            <g
+              transform={`translate(0 ${faceHeight / 2 - 1.8}) scale(${number < 0 ? -1 : 1} 1)`}
+            >
+              <path
+                className="process-meter-glint"
+                d="M-5 0H5"
+                stroke="#56ecff"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </g>
+          )}
         <text
           dominantBaseline="central"
           textAnchor="middle"
@@ -509,6 +527,75 @@ export function PumpRoute({
   const run = useDrive(id) === 'RUN';
   const wet = (useReading(source ?? '').number ?? 0) > 0;
   return run || wet ? <WaterRoute d={d} size={size} moving={run} /> : null;
+}
+
+// The local header runs left to right. The socket points down before rotation.
+export function Joint({
+  x,
+  y,
+  size = 7,
+  angle = 0,
+  union = false,
+}: {
+  x: number;
+  y: number;
+  size?: number;
+  angle?: number;
+  union?: boolean;
+}) {
+  const m = useMaterial();
+  return (
+    <g
+      data-wtp-fitting={union ? 'socket' : 'tee'}
+      pointerEvents="none"
+      aria-hidden="true"
+      transform={`translate(${x} ${y}) rotate(${angle}) scale(${size / 8})`}
+    >
+      {union ? (
+        <g>
+          <rect
+            x="-5"
+            y="-3"
+            width="10"
+            height="6"
+            rx="1"
+            fill={m('steel')}
+            stroke="#50616a"
+            strokeWidth=".65"
+          />
+          <path d="M-4.5-1.8h9M-4.5 1.6h9" stroke="#f8fbfe" strokeWidth=".7" />
+        </g>
+      ) : (
+        <>
+          <path
+            d="M-8-4H8V4H6Q4 4 4 6V9H-4V6Q-4 4-6 4H-8Z"
+            fill={m('aluminium')}
+            stroke="#53606b"
+            strokeWidth=".7"
+          />
+          <path
+            d="M-7-2H7M-6 2Q-2 2-2 7"
+            stroke="white"
+            strokeWidth="1.1"
+            opacity=".85"
+            fill="none"
+          />
+          <path
+            d="M-7-5V5M7-5V5M-5 8H5"
+            stroke="#63747c"
+            strokeWidth="2"
+            fill="none"
+          />
+          <path
+            d="M-7.35-4V4M6.65-4V4M-4 7.6H4"
+            stroke="#e8f0f4"
+            strokeWidth=".8"
+            fill="none"
+          />
+        </>
+      )}
+    </g>
+  );
 }
 
 export function Pipe({
@@ -606,7 +693,14 @@ export function Pipe({
       )}
       {number !== null && number !== 0 && (
         <>
-          <WaterRoute d={d} size={size*.72} evidence="meter" moving reverse={number<0} marker="wtp-travel"/>
+          <WaterRoute
+            d={d}
+            size={size * 0.72}
+            evidence="meter"
+            moving
+            reverse={number < 0}
+            marker="wtp-travel"
+          />
           {arrow && (
             <path
               className="wtp-flow-arrow"
@@ -741,7 +835,50 @@ const filterWaterFinish: Record<'inlet' | 'outlet', WaterFinish> = {
   },
 };
 
+type Intakes = [leftX: number, rightX: number, aboveFloor: number];
+function TankCurrents({
+  id,
+  height,
+  ports,
+}: {
+  id: string;
+  height: number;
+  ports: Intakes;
+}) {
+  const unit = id.replace('_level_pct', '');
+  const left = useDrive(unit + '_p01_run');
+  const right = useDrive(unit + '_p02_run');
+  const aboveFloor = ports[2];
+  if (height <= aboveFloor) return null;
+  return (
+    <>
+      {[left, right].map(
+        (state, i) =>
+          state === 'RUN' && (
+            <g
+              key={i}
+              transform={`translate(${ports[i]} ${height - aboveFloor}) scale(.64 .36)`}
+            >
+              <Circulation kind={unit === 'recirc' ? 'recirc' : 'sludge'} />
+            </g>
+          ),
+      )}
+    </>
+  );
+}
+
+function DoseCurrent({ id, height }: { id: string; height: number }) {
+  const motor = useDrive(id.replace('_level_pct', '_mixer_run'));
+  if (motor !== 'RUN' || height <= 29) return null;
+  return (
+    <g transform={`translate(80 ${height - 25}) scale(1.08 .54)`}>
+      <Circulation kind={id.startsWith('lime') ? 'lime' : 'alum'} />
+    </g>
+  );
+}
+
 export function Water({
+  ports,
   appearance,
   x,
   y,
@@ -749,6 +886,7 @@ export function Water({
   h,
   id,
 }: {
+  ports?: Intakes;
   appearance?: string;
   x: number;
   y: number;
@@ -776,6 +914,22 @@ export function Water({
             'flash_level_pct',
           ].includes(id) &&
             (inlet || activity)))));
+  // Stage tint is an illustration, independent of measured quality and alarms.
+  const tint = /^(sludge|drying)/.test(id)
+    ? '#795338'
+    : id.startsWith('recirc')
+      ? '#827e54'
+      : id.startsWith('lime')
+        ? '#eeeede'
+        : id.startsWith('alum')
+          ? '#d4c699'
+          : /^(inlet|aeration)/.test(id)
+            ? '#537967'
+            : id.startsWith('flash')
+              ? '#86976a'
+              : id.startsWith('filter')
+                ? '#4ca699'
+                : '#37bcea';
   const port = /^filter\d+_(inlet|outlet)_level_pct$/.exec(id)?.[1];
   const finish =
     port === 'inlet' || port === 'outlet'
@@ -866,6 +1020,19 @@ export function Water({
             opacity={finish ? 1 : texture ? 0.48 : 1}
           />
           {!finish && <rect width={w} height={h} fill={m('water-shade')} />}
+          <rect
+            width={w}
+            height={h}
+            fill={tint}
+            opacity={/^(sludge|drying|lime|alum)/.test(id) ? 0.83 : 0.4}
+            pointerEvents="none"
+          />
+          {moving && /^(alum|lime)/.test(id) && (
+            <DoseCurrent id={id} height={height} />
+          )}
+          {moving && ports && (
+            <TankCurrents ports={ports} id={id} height={height} />
+          )}
           {moving && (
             <g
               className="wtp-glints"
@@ -907,6 +1074,7 @@ export function Water({
   );
 }
 export function Tank({
+  ports,
   x,
   y,
   w,
@@ -922,6 +1090,7 @@ export function Tank({
   h: number;
   id: string;
   label?: string;
+  ports?: Intakes;
   brick?: boolean;
   frame?:
     | 'cwr-frame'
@@ -935,6 +1104,7 @@ export function Tank({
   const backwash = frame === 'backwash-frame';
   const washTank = frame === 'wash-frame' || backwash;
   const waterTop = backwash ? 16 : 5;
+  const mediaHeight = id.startsWith('filter') ? 24 : 0;
   const fasciaTop = h - base;
   const sideHeight = fasciaTop - waterTop;
   const bodyTop = backwash ? waterTop : 3;
@@ -973,7 +1143,24 @@ export function Tank({
         stroke={brick ? '#5e4b49' : '#687780'}
       />
       <Hit id={id} label={label}>
-        <Water x={8} y={waterTop} w={w - 16} h={sideHeight} id={id} />
+        <Water
+          ports={ports}
+          x={8}
+          y={waterTop}
+          w={w - 16}
+          h={sideHeight - mediaHeight}
+          id={id}
+        />
+        {!!mediaHeight && (
+          <svg
+            x={8}
+            y={fasciaTop - mediaHeight}
+            width={w - 16}
+            height={mediaHeight}
+          >
+            <FilterMedia />
+          </svg>
+        )}
         <rect
           y={fasciaTop}
           width={w}
@@ -1160,6 +1347,14 @@ export function Pump({
             strokeWidth="1.5"
           />
         </g>
+        {running && (
+          <ImpellerWindow
+            x={vertical ? 0 : motorOnLeft ? 24 : -24}
+            y={vertical ? 34 : 1}
+            r={vertical ? 5 : 9}
+            chemical={/chlorine|alum|lime/.test(id)}
+          />
+        )}
         <text
           x={vertical ? 0 : motorOnLeft ? -12 : 12}
           y={vertical ? 27 : 3}

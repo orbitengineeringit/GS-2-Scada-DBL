@@ -494,12 +494,33 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(0);
 
-    // Out-of-range LT_level (>110) must be rejected as bad quality (null)
+    // Saturate display values, retaining the diagnostic for values outside RTU tolerance.
+    for (const [raw, expected] of [[-12, 100], [-1, 100], [25.25, 74.75], [101, 0], [110, 0], [111, 0]]) {
+      for (const payload of [
+        { params: { r_data: [{ name: 'LT_level', value: String(raw), err: '0' }] } },
+        { LT_level: raw },
+      ]) {
+        expect(mqttGateway.normalizeTopicPayload(env.MQTT_OHT01_TOPIC, payload).metrics.level_pct).toBe(expected);
+      }
+      for (const payload of [
+        { params: { r_data: [{ name: 'level_pct', value: raw, err: '0' }] } },
+        { level_pct: raw },
+      ]) {
+        expect(mqttGateway.normalizeTopicPayload(env.MQTT_OHT01_TOPIC, payload).metrics.level_pct)
+          .toBe(Math.max(0, Math.min(100, raw)));
+      }
+    }
     const outOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT01_TOPIC, {
       params: { dir: 'up', id: 'rtu-range', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(outOfRange.metrics.level_pct).toBeNull();
-    expect(outOfRange.quality.level_pct).toBe('bad');
+    expect(outOfRange.metrics.level_pct).toBe(0);
+    expect(outOfRange.quality.level_pct).toBe('uncertain');
+    for (const [raw, expected] of [['150', 0], [null, null], ['-12', 100], ['42', 58]] as const) {
+      mqttGateway.handleMessage(env.MQTT_OHT01_TOPIC, Buffer.from(JSON.stringify({
+        params: { dir: 'up', id: '00601924123100031414', r_data: [{ name: 'LT_level', value: raw, err: '0' }] },
+      })));
+      expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(expected);
+    }
 
     // 2. Legacy inverted air-gap / ullage calibration (meters_ullage mode)
     expect(convertMetersToLevelPct(1.5)).toBe(100);
@@ -745,12 +766,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-02')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level and err="1" stay null with bad quality
+    // Out-of-range LT_level saturates, while err="1" remains invalid
     const khimlaOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT02_TOPIC, {
       params: { dir: 'up', id: '00601924123100049472', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(khimlaOutOfRange.metrics.level_pct).toBeNull();
-    expect(khimlaOutOfRange.quality.level_pct).toBe('bad');
+    expect(khimlaOutOfRange.metrics.level_pct).toBe(0);
+    expect(khimlaOutOfRange.quality.level_pct).toBe('uncertain');
 
     // Verify OHT-01 retains 10x totalizer alongside OHT-02 1x totalizer
     const hanspurNormalized = mqttGateway.normalizeTopicPayload(env.MQTT_OHT01_TOPIC, {
@@ -1100,12 +1121,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-04')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const khetpaliyaOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT04_TOPIC, {
       params: { dir: 'up', id: '00601924123100035178', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(khetpaliyaOutOfRange.metrics.level_pct).toBeNull();
-    expect(khetpaliyaOutOfRange.quality.level_pct).toBe('bad');
+    expect(khetpaliyaOutOfRange.metrics.level_pct).toBe(0);
+    expect(khetpaliyaOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-OHT05: OHT-05 (OHT N08-02 Jodmi) converts inverted LT_level % and 1x totalizer on dbl/oht/n08-02/jodmi', () => {
@@ -1164,12 +1185,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-05')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const jodmiOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT05_TOPIC, {
       params: { dir: 'up', id: '00601924123100050123', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(jodmiOutOfRange.metrics.level_pct).toBeNull();
-    expect(jodmiOutOfRange.quality.level_pct).toBe('bad');
+    expect(jodmiOutOfRange.metrics.level_pct).toBe(0);
+    expect(jodmiOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-OHT06: OHT-06 (OHT N14-1 Kundaliya) converts inverted LT_level %, 1x totalizer, and keeps faulted chlorine null/bad (never 0) on dbl/oht/n14-1/kundaliya', () => {
@@ -1230,12 +1251,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-06')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const kundaliyaOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT06_TOPIC, {
       params: { dir: 'up', id: '00601924123100054082', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(kundaliyaOutOfRange.metrics.level_pct).toBeNull();
-    expect(kundaliyaOutOfRange.quality.level_pct).toBe('bad');
+    expect(kundaliyaOutOfRange.metrics.level_pct).toBe(0);
+    expect(kundaliyaOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-OHT07: OHT-07 (OHT N18 Amarpura) converts inverted LT_level % and 1x totalizer on dbl/oht/n18/amarpura', () => {
@@ -1294,12 +1315,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-07')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const amarpuraOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT07_TOPIC, {
       params: { dir: 'up', id: '00601924123100037124', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(amarpuraOutOfRange.metrics.level_pct).toBeNull();
-    expect(amarpuraOutOfRange.quality.level_pct).toBe('bad');
+    expect(amarpuraOutOfRange.metrics.level_pct).toBe(0);
+    expect(amarpuraOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-OHT08: OHT-08 (OHT N19 Kadikhurd) converts inverted LT_level % and 1x totalizer on dbl/oht/n19/kadikhurd', () => {
@@ -1358,12 +1379,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-08')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const kadikhurdOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT08_TOPIC, {
       params: { dir: 'up', id: '00601924123100046847', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(kadikhurdOutOfRange.metrics.level_pct).toBeNull();
-    expect(kadikhurdOutOfRange.quality.level_pct).toBe('bad');
+    expect(kadikhurdOutOfRange.metrics.level_pct).toBe(0);
+    expect(kadikhurdOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-OHT09: OHT-09 (OHT N28 Ratanpura) converts inverted LT_level % and 1x totalizer on dbl/oht/n28/ratanpura', () => {
@@ -1426,12 +1447,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-09')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const ratanpuraOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT09_TOPIC, {
       params: { dir: 'up', id: '00601924123100054292', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(ratanpuraOutOfRange.metrics.level_pct).toBeNull();
-    expect(ratanpuraOutOfRange.quality.level_pct).toBe('bad');
+    expect(ratanpuraOutOfRange.metrics.level_pct).toBe(0);
+    expect(ratanpuraOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-02: Freshness watchdog defaults to 180s/600s, keeps 60s cadence LIVE, and preserves cached metrics on STALE and OFFLINE', () => {

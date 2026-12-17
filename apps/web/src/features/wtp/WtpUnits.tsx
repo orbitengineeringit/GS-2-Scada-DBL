@@ -1,3 +1,4 @@
+import { FilterMedia } from './FilterMedia.js';
 import { WaterRoute } from '../process/WaterMotion.js';
 import { Agitator } from './WtpSections.js';
 import { useId } from 'react';
@@ -285,7 +286,7 @@ export function Clarifier({
                     height="109"
                     preserveAspectRatio="xMidYMid slice"
                   />
-                  <rect width="132" height="109" fill="#1ec7e8" opacity=".25" />
+                  <rect width="132" height="109" fill="#609c87" opacity=".52" />
                   <rect
                     width="132"
                     height="109"
@@ -309,6 +310,9 @@ export function Clarifier({
                   />
                   {running && number !== null && (
                     <g transform="translate(66 55) scale(1 .80)">
+                      {[0,1,2].map(j=><g key={j} className="floc-settle" style={{animationDelay:-j*2.65+'s'}} pointerEvents="none">
+                        {Array.from({length:18},(_,i)=><circle key={i} cx={((i*31+j*9)%85)-42} cy={((i*17+j*7)%61)-31} r={.6+(i%4)*.25} fill={i%2?'#f4dbab':'#8d643f'}/>)}
+                      </g>)}
                       <g
                         className="wtp-clarifier-motion"
                         fill="none"
@@ -571,6 +575,9 @@ export function Blower({
             height="34.8"
             href="/assets/wtp-fan.webp"
           />
+          {running && <g className="process-eddy" fill="none" stroke="#d4f7ff" strokeWidth="1.3" opacity=".85">
+            <path d="M-15 0Q-13 -13 0 -15M15 0Q13 13 0 15"/>
+          </g>}
           <circle
             r="18.2"
             fill="none"
@@ -894,10 +901,11 @@ export function FilterBank() {
                 x={x + 3}
                 y={306}
                 w={72}
-                h={57}
+                h={43}
                 id={unit + '_inlet_level_pct'}
               />
             </Hit>
+            <svg x={x+3} y={349} width={72} height={14}><FilterMedia/></svg>
             <FilterWindowFrame
               x={x}
               y={303}
@@ -1071,10 +1079,11 @@ export function FilterBank() {
                 x={x + 7}
                 y={515}
                 w={66}
-                h={25}
+                h={17}
                 id={lower + '_inlet_level_pct'}
               />
             </Hit>
+            <svg x={x+7} y={532} width={66} height={9}><FilterMedia/></svg>
             <FilterWindowFrame
               x={x}
               y={511}

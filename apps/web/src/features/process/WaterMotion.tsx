@@ -45,34 +45,52 @@ export function Ripples({
 
 // Sample once per geometry change. Each subpath stops at its fitting or pump.
 function waveFrames(d: string, width: number, distance: number) {
-  const frames = Array<string>(9).fill('');
+  // Two filled bands share the sampled centreline. Keep both edges inside
+  // the bore and restart at each disconnected fitting.
+  const layers = [Array<string>(9).fill(''), Array<string>(9).fill('')];
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  const wavelength = Math.max(38, width * 5);
+  const wavelength = Math.max(46, width * 6);
   for (const segment of d.split(/(?=M)/)) {
     path.setAttribute('d', segment);
     const length = path.getTotalLength();
     if (!length) continue;
-    const count = Math.ceil(length / 4);
-    for (let i = 0; i <= count; i++) {
+    const count = Math.ceil(length / 5);
+    const samples = Array.from({ length: count + 1 }, (_, i) => {
       const t = (length * i) / count;
       const a = path.getPointAtLength(Math.max(0, t - 1));
       const b = path.getPointAtLength(Math.min(length, t + 1));
       const point = path.getPointAtLength(t);
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
-      for (let j = 0; j < frames.length; j++) {
-        const phase = 2 * Math.PI * ((distance + t) / wavelength - j / 8);
-        const offset =
-          width * (0.18 * Math.sin(phase) + 0.035 * Math.sin(phase * 2));
-        frames[j] +=
-          (i ? 'L' : 'M') +
-          (point.x - offset * Math.sin(angle)).toFixed(2) +
+      return {
+        t,
+        at: (offset: number) =>
+          (point.x - width * offset * Math.sin(angle)).toFixed(2) +
           ' ' +
-          (point.y + offset * Math.cos(angle)).toFixed(2);
+          (point.y + width * offset * Math.cos(angle)).toFixed(2),
+      };
+    });
+    layers.forEach((frames, k) => {
+      for (let j = 0; j < frames.length; j++) {
+        const near: string[] = [],
+          far: string[] = [];
+        for (const { t, at } of samples) {
+          const phase =
+            2 *
+              Math.PI *
+              ((distance + t) / (wavelength * (k ? 1.34 : 1)) - j / 8) +
+            k * 1.9;
+          const swell = Math.sin(phase) + 0.22 * Math.sin(2 * phase + 0.4);
+          near.push(at(k ? -0.29 + 0.09 * swell : -0.06 + 0.16 * swell));
+          far.push(at(k ? 0.035 + 0.15 * Math.sin(phase - 0.94) : 0.405));
+        }
+        frames[j] += 'M' + near.join('L') + 'L' + far.reverse().join('L') + 'Z';
       }
-    }
+    });
     distance += length;
   }
-  return frames.map((line) => ({ d: 'path("' + line + '")' }));
+  return layers.map((frames) =>
+    frames.map((line) => ({ d: 'path("' + line + '")' })),
+  );
 }
 
 function Wave({
@@ -88,38 +106,46 @@ function Wave({
   distance: number;
   marker: string;
 }) {
-  const ref = useRef<SVGPathElement>(null);
+  const ref = useRef<SVGGElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el || !el.animate || !window.matchMedia) return;
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let animation: Animation | undefined;
+    let animations: Animation[] = [];
+    function stop() {
+      animations.forEach((animation) => animation.cancel());
+      animations = [];
+    }
     function update() {
-      animation?.cancel();
+      stop();
       if (media.matches || !el) return;
-      animation = el.animate(waveFrames(d, size, distance), {
-        duration: 1350,
-        iterations: Infinity,
-        direction: reverse ? 'reverse' : 'normal',
+      animations = waveFrames(d, size, distance).map((frames, i) => {
+        const animation = el.children[i].animate(frames, {
+          duration: i ? 2460 : 1690,
+          iterations: Infinity,
+          direction: reverse ? 'reverse' : 'normal',
+        });
+        animation.startTime = 0;
+        return animation;
       });
-      animation.startTime = 0;
     }
     update();
     media.addEventListener('change', update);
     return () => {
       media.removeEventListener('change', update);
-      animation?.cancel();
+      stop();
     };
   }, [d, size, reverse, distance]);
   return (
-    <path
-      ref={ref}
-      className={marker}
-      style={{ animation: 'none' }}
-      stroke="#baffff"
-      strokeOpacity=".84"
-      strokeWidth={size * 0.24}
-    />
+    <g ref={ref} stroke="none" data-water-layers="2">
+      <path
+        className={marker}
+        style={{ animation: 'none' }}
+        fill="#006fb2"
+        fillOpacity=".49"
+      />
+      <path className="water-reflection" fill="#bbfaff" fillOpacity=".51" />
+    </g>
   );
 }
 
@@ -131,11 +157,20 @@ export function WaterRoute({
   reverse = false,
   distance = 0,
   marker = 'water-pulse',
+  waveOnly = false,
 }: {
   d: string;
   size?: number;
   moving?: boolean;
-  evidence?: 'pump' | 'filter' | 'meter' | 'header';
+  waveOnly?: boolean;
+  evidence?:
+    | 'pump'
+    | 'filter'
+    | 'meter'
+    | 'header'
+    | 'level'
+    | 'impeller'
+    | 'simulation';
   reverse?: boolean;
   distance?: number;
   marker?: string;
@@ -151,21 +186,82 @@ export function WaterRoute({
       <title>
         {!moving
           ? 'Illustrative pipe fill'
-          : evidence === 'meter'
-            ? 'Measured flow'
-            : evidence === 'filter'
-              ? 'Filter discharge · positive ROF'
-              : 'Pump RUN · illustrative route, not measured flow'}
+          : evidence === 'simulation'
+            ? 'Filter simulation'
+            : evidence === 'impeller'
+              ? 'Illustrative impeller flow'
+              : evidence === 'level'
+                ? 'Illustrative outlet · falling tank level'
+                : evidence === 'meter'
+                  ? 'Measured flow'
+                  : evidence === 'filter'
+                    ? 'Filter discharge · positive ROF'
+                    : 'Pump RUN · illustrative route, not measured flow'}
       </title>
-      <path d={d} stroke="#007ab6" strokeWidth={size} strokeOpacity=".88" />
-      <path d={d} stroke="#13bbe8" strokeWidth={size * 0.8} />
-      <path
-        d={d}
-        stroke="#56e1f8"
-        strokeWidth={size * 0.54}
-        strokeOpacity=".72"
-      />
+      {!waveOnly && (
+        <>
+          <path d={d} stroke="#007ab6" strokeWidth={size} strokeOpacity=".88" />
+          <path d={d} stroke="#13bbe8" strokeWidth={size * 0.8} />
+          <path
+            d={d}
+            stroke="#56e1f8"
+            strokeWidth={size * 0.54}
+            strokeOpacity=".72"
+          />
+        </>
+      )}
       {moving && <Wave {...{ d, size, reverse, distance, marker }} />}
+    </g>
+  );
+}
+
+// A cutaway illustrates rotation only. No speed or delivered volume is implied.
+export function ImpellerWindow({
+  x,
+  y,
+  r,
+  chemical = false,
+}: {
+  x: number;
+  y: number;
+  r: number;
+  chemical?: boolean;
+}) {
+  return (
+    <g
+      data-pump-window={chemical ? 'dosing' : 'water'}
+      pointerEvents="none"
+      transform={`translate(${x} ${y}) scale(${r / 16})`}
+    >
+      <circle
+        r="16"
+        fill={chemical ? '#855213' : '#005683'}
+        stroke="#d1e6ee"
+        strokeWidth="1.6"
+      />
+      <circle r="13" fill={chemical ? '#d79329' : '#06a8d6'} />
+      <g className="process-eddy" fill={chemical ? '#ffe6a6' : '#91fbff'}>
+        {[0, 120, 240].map((a) => (
+          <path
+            key={a}
+            transform={`rotate(${a})`}
+            d="M-2 -4C15 -9 18 7 6 13Q16 0 -2 -4"
+          />
+        ))}
+      </g>
+      <g className="process-vanes">
+        {[0, 72, 144, 216, 288].map((a) => (
+          <path
+            key={a}
+            transform={`rotate(${a})`}
+            d="M-2 -2Q-11 -9 -3 -14Q-6 -8 3 -3Z"
+            fill="#effcff"
+            stroke="#285479"
+            strokeWidth=".8"
+          />
+        ))}
+      </g>
+      <circle r="3.3" fill="#dce9f4" stroke="#184665" />
     </g>
   );
 }

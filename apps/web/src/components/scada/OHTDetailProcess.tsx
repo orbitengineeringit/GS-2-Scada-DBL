@@ -1,3 +1,5 @@
+import { SurfaceWake } from '../../features/process/FluidDetails.js';
+import { WaterRoute } from '../../features/process/WaterMotion.js';
 import { DiagramFocus, useDiagramFocus } from '../../features/process/DiagramFocus.js';
 import { useMimicFit } from '../layout/useMimicFit.js';
 import React, { useId, useRef, useState, useEffect, useCallback } from 'react';
@@ -548,7 +550,6 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
   const isInletFlowing = hasFlowMeter && pipeAnim.isInletFlowing;
   const isOutletFlowing = hasFlowMeter && pipeAnim.isOutletFlowing;
 
-  const flowAnimDuration = Math.max(0.6, Math.min(1.8, 18 / Math.max(1, flowVal ?? 0))).toFixed(2);
 
   const formattedDate = state.sampledAt
     ? formatIstDateTime(new Date(state.sampledAt).toISOString())
@@ -1029,6 +1030,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                         opacity="0.9"
                       />
                     </g>
+                    {isWaveAnimated && isInletFlowing && <SurfaceWake x={702} scale={1.22} />}
                   </g>
 
                   {/* 3D cylindrical specular highlights and side shading */}
@@ -1198,7 +1200,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                   : 'bg-slate-100/95 text-slate-600 border-slate-300 dark:bg-slate-800/95 dark:text-slate-200 dark:border-slate-600'
               }`}
             >
-              {state.quality?.level_pct === 'bad' ? 'Sensor Fault' : 'Level Unknown'}
+              {state.quality?.level_pct === 'bad' ? 'Sensor Fault' : 'Level —'}
             </span>
           </div>
         )}
@@ -1411,55 +1413,6 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           fill="none"
           aria-hidden="true"
         >
-          <defs>
-            <filter id={`waterStreamGlow_${uniqueId}`} x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="2.5" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-
-          <style>{`
-            @keyframes pipeWaterFlow {
-              0% {
-                stroke-dashoffset: 32;
-              }
-              100% {
-                stroke-dashoffset: 0;
-              }
-            }
-            @keyframes outletWaterFlow {
-              0% {
-                stroke-dashoffset: 24;
-              }
-              100% {
-                stroke-dashoffset: 0;
-              }
-            }
-            .animate-water-flow-stream {
-              animation: pipeWaterFlow ${flowAnimDuration}s linear infinite;
-            }
-            .animate-outlet-flow-stream {
-              animation: outletWaterFlow 1.25s linear infinite;
-            }
-            @keyframes waterPulseGlow {
-              0%, 100% { opacity: 0.85; filter: drop-shadow(0 0 3px #00e5ff); }
-              50% { opacity: 1; filter: drop-shadow(0 0 6px #38bdf8); }
-            }
-            .animate-water-glow {
-              animation: waterPulseGlow 2.5s ease-in-out infinite;
-            }
-            @media (prefers-reduced-motion: reduce) {
-              .animate-water-flow-stream,
-              .animate-outlet-flow-stream,
-              .animate-water-glow {
-                animation: none !important;
-              }
-            }
-          `}</style>
-
           {/* LT-01 TOP DOME SENSOR LEADER LINE (connects dome pipe end x=776, y=11.5 cleanly to LT-01 top at x=998, y=88) */}
           <path
             d="M 776 11.5 L 990 11.5 Q 998 11.5 998 19.5 L 998 88"
@@ -1473,29 +1426,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
 
           {/* INLET PIPE STREAM (Active when LIVE/DEMO, flow_m3h > 0.1, totalizer valid/advancing) */}
           {isInletFlowing ? (
-            <g
-              filter={`url(#waterStreamGlow_${uniqueId})`}
-              className="animate-water-glow"
-              data-testid="inlet-pipe-flow-active"
-            >
-              <path
-                d="M 24 320 L 690 320 Q 702 320 702 308 L 702 186"
-                stroke="#00e5ff"
-                strokeWidth="5"
-                strokeLinecap="round"
-                fill="none"
-                opacity="0.45"
-              />
-              <path
-                d="M 24 320 L 690 320 Q 702 320 702 308 L 702 186"
-                stroke="#ffffff"
-                strokeWidth="3.5"
-                strokeDasharray="14 18"
-                strokeLinecap="round"
-                fill="none"
-                opacity="0.95"
-                className="animate-water-flow-stream"
-              />
+            <g data-testid="inlet-pipe-flow-active">
+              <WaterRoute d="M 24 320 L 690 320 Q 702 320 702 308 L 702 186" size={10} moving evidence="meter" marker="oht-inlet-wave" />
               <ellipse
                 cx="702"
                 cy="186"
@@ -1520,29 +1452,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
 
           {/* OUTLET PIPE STREAM (Active when LIVE/DEMO & LT level_pct is decreasing) */}
           {isOutletFlowing ? (
-            <g
-              filter={`url(#waterStreamGlow_${uniqueId})`}
-              className="animate-water-glow"
-              data-testid="outlet-pipe-flow-active"
-            >
-              <path
-                d="M 740 186 L 740 308 Q 740 320 752 320 L 1370 320"
-                stroke="#2dd4bf"
-                strokeWidth="5"
-                strokeLinecap="round"
-                fill="none"
-                opacity="0.45"
-              />
-              <path
-                d="M 740 186 L 740 308 Q 740 320 752 320 L 1370 320"
-                stroke="#ccfbf1"
-                strokeWidth="3.2"
-                strokeDasharray="10 14"
-                strokeLinecap="round"
-                fill="none"
-                opacity="0.95"
-                className="animate-outlet-flow-stream"
-              />
+            <g data-testid="outlet-pipe-flow-active">
+              <WaterRoute d="M 740 186 L 740 308 Q 740 320 752 320 L 1370 320" size={10} moving evidence="level" marker="oht-outlet-wave" />
               <ellipse
                 cx="740"
                 cy="186"

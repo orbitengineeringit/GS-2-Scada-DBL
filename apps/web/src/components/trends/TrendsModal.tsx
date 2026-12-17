@@ -863,7 +863,7 @@ export const TrendsModal: React.FC<TrendsModalProps> = ({
                     ? 'Loading trend observations...'
                     : mode === 'rate'
                     ? 'At least two valid ordered samples required for Rate of Change'
-                    : 'No valid observations recorded for the selected window'}
+                    : 'No readings for this period'}
                 </p>
               </div>
             )}

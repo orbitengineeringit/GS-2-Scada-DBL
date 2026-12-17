@@ -1,3 +1,5 @@
+import { WaterRoute } from '../process/WaterMotion.js';
+import { displayStatus } from '../process/displayStatus.js';
 import { memo, useId, useSyncExternalStore, type CSSProperties } from 'react';
 import type { IntakeLiveState, IntakeSignalId } from '@dbl-scada/contracts';
 import { VerticalTurbinePump } from './VerticalTurbinePump.js';
@@ -25,6 +27,7 @@ const concrete = 'var(--intake-concrete)';
 const leftWellFace = 'M0 495h241l-42 31-12 154H0Z';
 const wetWellRearWall = { x: 241, y: 493.7, width: 1142.4, height: 49.6 };
 const headerShellOffset = 1.6;
+const headerAxis = 192.5;
 const flowMeterCenter = 1327;
 const flowMeterJoints = {
   inlet: flowMeterCenter - 44,
@@ -745,7 +748,7 @@ function Rails() {
   const railPaths = [
     'M0 431l19 1 25-46 54 5M44 386v85m29-83v76m26-73v79M44 428l54 1',
     'M0 449l16-13h27M14 437v36m2-3 25-26',
-    'M238 389h12m31 0h44m-19-1v80m19-80v79M238 426h13m31 0h43m-54 41h54',
+    'M238 389H325M306 388V468M325 388V467M238 426H325M271 467H325',
     'M587 470v-75m0 30h76m-76 39h76',
     'M850 470v-78q0-6 6-6h65m-71 39h71m-71 39h71',
     'M1113 470v-76m0 31h68m-68 39h68',
@@ -1089,7 +1092,7 @@ function InstrumentFace({
   const fresh = available(reading);
   const display = fresh
     ? pressureValue(reading, signalUnit(id))
-    : (reading?.status ?? 'UNKNOWN');
+    : displayStatus(reading?.status);
   const isFlow = id === 'flow_m3h';
   const width = isFlow ? 29 : 18;
   const height = isFlow ? 13 : 9;
@@ -1227,16 +1230,6 @@ function FlowMeter({ reading }: { reading: Reading }) {
       data-select-signal="flow_m3h"
     >
       <image
-        href="/assets/intake-meter-spools.webp"
-        x="-88"
-        y="-22.5"
-        width="173.65"
-        height="56.1"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        pointerEvents="none"
-      />
-      <image
         href="/assets/intake-flow-meter-housing.webp"
         x="-54"
         y="-37"
@@ -1263,18 +1256,10 @@ function FlowMeter({ reading }: { reading: Reading }) {
     </g>
   );
 }
-const deckEntryY = 459;
-const dischargeBends = {
-  'P-01': { downlegX: 350, y: 380, radius: 11.5 },
-  'P-02': { downlegX: 633, y: 380, radius: 11 },
-  'P-03': { downlegX: 873, y: 381, radius: 10 },
-};
-const eastCollarY = 407;
-const dischargeTees = {
-  'P-02': { asset: 'intake-discharge-tee.webp', x: 566.83, width: 42.93 },
-  'P-03': { asset: 'intake-discharge-tee-p03.webp', x: 829.27, width: 48.78 },
-  'P-04': { asset: 'intake-discharge-tee-p04.webp', x: 1092.68, width: 46.83 },
-};
+const outletY = 414;
+const elbowRadius = 22;
+const headerBore = 29;
+const branchBore = 17;
 
 const branchTaps = {
   'P-02': 'M8.2 251q4.6-8 14.4-7.8l12.5-.6q7.8-.3 14 2.8l17 2.3',
@@ -1282,176 +1267,58 @@ const branchTaps = {
   'P-04': 'M8.2 252q4.6-8 13.1-7.4l6.8 1.8q6.4 1.9 16.8 1.9',
 };
 
-function branchDischargeBend(slot: PumpSlot) {
-  if (slot.name === 'P-04') return `M${slot.x} ${eastCollarY}H${slot.riserX}`;
-  const { downlegX, y, radius: r } = dischargeBends[slot.name];
-  return `M${slot.x} ${y}H${downlegX + r}a${r} ${r} 0 0 0 -${r} ${r}V${deckEntryY}`;
-}
+// The side port is centred on the cast discharge head of every VT pump.
+// Both the steel casing and the liquid use this single continuous centreline.
+const headerTurn = 36;
+const headerStart = pumpSlots[0].riserX + headerTurn;
+const isLead = (slot: PumpSlot) => slot === pumpSlots[0];
+const bore = (slot: PumpSlot) => isLead(slot) ? headerBore : branchBore;
 
 function branchCenterline(slot: PumpSlot) {
-  if (slot.name === 'P-04') return `${branchDischargeBend(slot)}V189`;
-  // The hidden span only carries dash phase between the two visible legs.
-  const span = dischargeBends[slot.name].downlegX - slot.riserX;
-  const r = span / 2;
-  return `${branchDischargeBend(slot)}a${r} ${r} 0 0 1 -${span} 0V189`;
-}
-
-function DischargeBend({
-  slot,
-  deckClip,
-}: {
-  slot: PumpSlot;
-  deckClip: string;
-}) {
-  const fitting = branchDischargeBend(slot);
-  if (slot.name === 'P-04') {
-    return (
-      <g fill="none">
-        <path d={fitting} stroke="#393635" strokeWidth="8" />
-        <path d={fitting} stroke="#956637" strokeWidth="4.8" />
-        <path
-          d={fitting}
-          transform="translate(0 -2)"
-          stroke="#edd7b2"
-          strokeWidth="2"
-        />
-        <path
-          d={`M${slot.riserX + 11} ${eastCollarY - 5}v10`}
-          stroke="#514b40"
-          strokeWidth="3"
-        />
-        <PipeInterior path={branchCenterline(slot)} />
-      </g>
-    );
-  }
-  return (
-    <g fill="none">
-      <path d={fitting} stroke="#1d2321" strokeWidth="8" />
-      <path d={fitting} stroke="#39423f" strokeWidth="4.9" />
-      <path
-        d={fitting}
-        transform="translate(.95 -.9)"
-        stroke="#a4a896"
-        strokeWidth="1.05"
-        opacity=".86"
-      />
-      <g clipPath={deckClip} opacity=".65">
-        <PipeInterior path={branchCenterline(slot)} />
-      </g>
-    </g>
-  );
-}
-
-function PipeInterior({ path }: { path: string }) {
-  return (
-    <g
-      data-pipe-interior=""
-      fill="none"
-      pointerEvents="none"
-      strokeLinejoin="round"
-    >
-      <path d={path} stroke="#264753" strokeWidth="8" opacity=".16" />
-      <path d={path} stroke="#9ac9cd" strokeWidth="4.5" opacity=".23" />
-      <path d={path} stroke="#d1e8e7" strokeWidth="1.1" opacity=".25" />
-    </g>
-  );
-}
-
-function DischargePipe({
-  slot,
-  deckClip,
-}: {
-  slot: PumpSlot;
-  deckClip: string;
-}) {
-  const { riserX } = slot;
-  if (slot.name === 'P-01') {
-    return (
-      <g aria-hidden="true" pointerEvents="none" fill="none">
-        <path
-          d={`M${riserX - 4.9} 207h9.8v254l2 5.2q-6.9 3.2-13.8 0l2-5.2Z`}
-          fill="var(--intake-branch-steel)"
-          stroke="#514e49"
-          strokeWidth=".8"
-        />
-        <path
-          d={`M${riserX - 5} 211v250m1.8-53h6.4m-5.7 24q4 .8 8 0`}
-          stroke="#3b3b38"
-          strokeWidth="1.15"
-        />
-        <path
-          d={`M${riserX - 4.8} 207h9.6l-.55 20q-4.25 3-8.5 0Z`}
-          fill="var(--intake-riser-face)"
-          stroke="#535650"
-          strokeWidth=".65"
-        />
-        <path
-          d={`M${riserX - 6.3} 405q6.3 2.2 12.6 0m-12.6 3q6.3 1.8 12.6 0m-10.1 54.4q3.8 1.1 8 0`}
-          stroke="#b4b0a4"
-          strokeWidth="1.2"
-        />
-        <DischargeBend slot={slot} deckClip={deckClip} />
-        <BranchPressureTube slot={slot} />
-      </g>
-    );
-  }
-  const riserRadius = 9.5;
-  const riserTop = 228;
-  const deckFoot = 468;
-  const tee = dischargeTees[slot.name];
-  return (
-    <g aria-hidden="true" pointerEvents="none">
-      <g transform={`translate(${riserX} 0)`}>
-        <path
-          d={`M${-riserRadius} ${riserTop}h${2 * riserRadius}V${deckFoot - 4}l2.4 3.6q-${riserRadius + 2.4} 3.1 -${2 * riserRadius + 4.8} 0l2.4-3.6Z`}
-          fill={slot.name === 'P-04' ? post : 'var(--intake-branch-steel)'}
-          stroke="#62635d"
-          strokeWidth=".75"
-        />
-        <path
-          d={`M${riserRadius * 0.34} ${riserTop + 8}v${deckFoot - riserTop - 13}`}
-          fill="none"
-          stroke="#eef0e9"
-          strokeWidth="1.05"
-          opacity=".59"
-        />
-        {[405, 435].map((y) => (
-          <g key={y} transform={`translate(0 ${y})`}>
-            <path
-              d={`M${-riserRadius - 2.6} -1.8q${riserRadius + 2.6} 2.3 ${2 * riserRadius + 5.2} 0v3.2q-${riserRadius + 2.6} 2.4 -${2 * riserRadius + 5.2} 0Z`}
-              fill={post}
-              stroke="#655e51"
-              strokeWidth=".6"
-            />
-            <path
-              d={`M${-riserRadius - 1.6} -1.4q${riserRadius + 1.6} 2.3 ${2 * riserRadius + 3.2} 0`}
-              fill="none"
-              stroke="#eee7d8"
-              strokeWidth=".8"
-            />
-          </g>
-        ))}
-      </g>
-      <image
-        href={`/assets/${tee.asset}`}
-        x={tee.x}
-        y="186.8"
-        width={tee.width}
-        height="75.54"
-        preserveAspectRatio="none"
-      />
-      <DischargeBend slot={slot} deckClip={deckClip} />
-    </g>
-  );
+  const elbow = `M${slot.x - 30} ${outletY}H${slot.riserX + elbowRadius}a${elbowRadius} ${elbowRadius} 0 0 1 -${elbowRadius} -${elbowRadius}`;
+  return elbow + (isLead(slot)
+    ? `V${headerAxis + headerTurn}a${headerTurn} ${headerTurn} 0 0 1 ${headerTurn} -${headerTurn}`
+    : `V${headerAxis}`);
 }
 
 function branchLength(slot: PumpSlot) {
-  if (slot.name === 'P-04') return slot.x - slot.riserX + eastCollarY - 189;
-  const { downlegX, y, radius } = dischargeBends[slot.name];
-  const head = slot.x - downlegX - radius;
-  const downleg = deckEntryY - y - radius;
-  const turns = (Math.PI * (radius + downlegX - slot.riserX)) / 2;
-  return head + turns + downleg + (deckEntryY - 189);
+  const turn = isLead(slot) ? headerTurn : 0;
+  return slot.x - 30 - slot.riserX + outletY - headerAxis +
+    elbowRadius * (Math.PI / 2 - 2) + turn * (Math.PI / 2 - 1);
+}
+
+function DischargePipe({ slot }: { slot: PumpSlot }) {
+  const path = branchCenterline(slot);
+  const lead = isLead(slot);
+  const width = bore(slot);
+  return (
+    <g pointerEvents="none" data-intake-bend={slot.name}>
+      <g fill="none">
+        <path d={path} stroke="#354754" strokeWidth={width + 10} />
+        <path d={path} stroke="#87959e" strokeWidth={width + 8} />
+        <path d={path} stroke="#d4dce0" strokeWidth={width + 5} />
+        <path d={path} stroke="#fff" strokeWidth={width + 2} transform="translate(-1 -1)" />
+      </g>
+      <g transform={`translate(${slot.riserX} 211)`} data-intake-socket={slot.name}>
+        {!lead && (
+          <path d="M-23 -4Q0 -7 23 -4Q13 -2 13 8V14H-13V8Q-13 -2 -23 -4Z"
+            fill="var(--intake-branch-steel)" stroke="#515659" />
+        )}
+        {[lead ? 20 : 9, 164].map(y => (
+          <rect key={y} x={-(width + 15) / 2} y={y} width={width + 15} height="7" rx="2"
+            fill="var(--intake-branch-steel)" stroke="#454f53" />
+        ))}
+      </g>
+      <g transform={`translate(${slot.x - 41} ${outletY}) scale(1 ${lead ? 1.3 : 1})`}>
+        <rect x="-5" y="-17" width="10" height="34" rx="2"
+          fill="var(--intake-header-collar)" stroke="#344553" />
+        <path d="M0 -17V17" stroke="#284151" strokeWidth="2" />
+        {[-14, 14].map(y => (
+          <rect key={y} x="-7" y={y - 1.5} width="14" height="3" rx="1" fill="#536472" />
+        ))}
+      </g>
+    </g>
+  );
 }
 
 function BranchPressureTube({ slot }: { slot: PumpSlot }) {
@@ -1496,11 +1363,13 @@ function BranchPressureTube({ slot }: { slot: PumpSlot }) {
 }
 
 function FlowPath({
+  size = headerBore,
   path,
   rate,
   arrow,
   distance,
 }: {
+  size?: number;
   distance: number;
   path: string;
   rate: number | null;
@@ -1513,7 +1382,7 @@ function FlowPath({
       pointerEvents="none"
       data-flow-direction={rate > 0 ? 'forward' : 'reverse'}
     >
-      <WaterRoute d={path} size={10} moving evidence="meter" reverse={rate<0} distance={-distance} marker="intake-flow-motion"/>
+      <WaterRoute waveOnly d={path} size={size} moving evidence="meter" reverse={rate<0} distance={distance} marker="intake-flow-motion"/>
       <path
         className="intake-flow-chevron"
         d="M-5 -4 0 0-5 4"
@@ -1564,8 +1433,6 @@ export function IntakeScene({
   onSelect?: (id: IntakeSignalId) => void;
 }) {
   const prefix = 'station-' + useId().replace(/:/g, '');
-  const deckClipId = prefix + '-deck-entry';
-  const deckClip = `url(#${deckClipId})`;
   const animateImpeller = useSyncExternalStore(
     subscribeToMotionPreference,
     () => window.matchMedia(motionQuery).matches,
@@ -1632,13 +1499,19 @@ export function IntakeScene({
         ? sample.value
         : null;
     const end = index === 0 ? flowMeterJoints.inlet : slots[index - 1].riserX;
-    const start = slot.riserX;
+    const start = isLead(slot) ? headerStart : slot.riserX;
     const header = state?.manifoldConfirmed ? segmentRate : null;
     segmentRate =
       header !== null && rate !== null && sample?.sampledAt === flow?.sampledAt
         ? header - rate
         : null;
-    return { slot, rate, start, end, header };
+    // With no individual flow meters, show a RUN-based illustrative route
+    // only along the confirmed forward manifold downstream of a running pump.
+    const inferredHeader = header === null && state?.manifoldConfirmed &&
+      (headerRate ?? 0) > 0 && slots.slice(index).some(pump =>
+        state.signals[pump.flow]?.status === 'UNMAPPED' && pumpState(state, pump) === 'RUN'
+      );
+    return { slot, rate, start, end, header, inferredHeader };
   });
   return (
     <svg
@@ -1661,88 +1534,14 @@ export function IntakeScene({
       preserveAspectRatio={focus ? 'xMidYMid meet' : 'none'}
     >
       <Materials prefix={prefix} />
-      <clipPath id={deckClipId}>
-        <rect width="1600" height={deckEntryY} />
-      </clipPath>
       <StationShell />
       <IntakeWater state={state} layer="surface" />
       <Foreground />
-      <path
-        d="M277 413V242.5q0-50 47-50h1290"
-        fill="none"
-        stroke="#545d5e"
-        strokeWidth="39"
-      />
-      <image
-        href="/assets/intake-header-riser-steel.webp"
-        x="256.5"
-        y="239"
-        width="43"
-        height="179"
-        preserveAspectRatio="none"
-      />
-      <image
-        href="/assets/intake-gallery-return-elbow.webp"
-        x="247.8"
-        y="396"
-        width="67.2"
-        height="74"
-        preserveAspectRatio="none"
-      />
-      <g transform={`translate(0 ${headerShellOffset})`}>
-        <path
-          d="M277 241q0-52 48-52h1288"
-          fill="none"
-          stroke={metal}
-          strokeWidth="36"
-        />
-        <image
-          href="/assets/intake-header-steel.webp"
-          x="324"
-          y="173"
-          width="1276"
-          height="35"
-          preserveAspectRatio="none"
-        />
-        <path
-          d="M325 191h1275v17H325Z"
-          fill="var(--intake-header-reflection)"
-        />
-        <path
-          d="M346 194q201 3 429 1t441 0q221-1 384 3v7q-197-3-384-1t-457-1q-176 3-413 0Z"
-          fill="var(--intake-header-bounce)"
-        />
-        <path
-          d="M1374 200q57 1 113-2t103 0l12 2v5q-69-3-115 .3t-113-.3Z"
-          fill="var(--intake-outlet-reflection)"
-        />
-        {[503, 824, 1437].map((x) => (
-          <g key={x} fill="none">
-            <path d={`M${x} 174q3 16 0 33`} stroke="#504d42" opacity=".42" />
-            <path
-              d={`M${x + 1.4} 174q3 16 0 33`}
-              stroke="#eeebe0"
-              opacity=".65"
-            />
-          </g>
-        ))}
-        <image
-          href="/assets/intake-header-elbow.webp"
-          x="243.5"
-          y="159"
-          width="116"
-          height="113.4"
-          preserveAspectRatio="none"
-        />
-      </g>
-      <path
-        d="M277 404V251"
-        fill="none"
-        stroke="#f5f8fb"
-        strokeWidth="3"
-        opacity=".42"
-      />
-      <PipeInterior path="M309 452H294Q277 452 277 435V239Q277 189 324 189H1600" />
+      <path d={`M${headerStart} ${headerAxis}H1600`} stroke="#545d5e" strokeWidth="39" />
+      <image href="/assets/intake-header-steel.webp"
+        x={headerStart} y={headerAxis - 18} width={1600 - headerStart} height="36"
+        preserveAspectRatio="none" />
+      <HeaderCollar x={headerStart + 6} widthScale={1} />
       <HeaderCollar x={655} widthScale={0.74} />
       <HeaderCollar x={1027} widthScale={1.04} />
       <HeaderCollar x={1149} widthScale={0.9} />
@@ -1758,8 +1557,8 @@ export function IntakeScene({
       />
       {pumpSlots.map((slot) => (
         <g key={slot.name}>
-          {slot.name !== 'P-01' && <BranchPressureTube slot={slot} />}
-          <DischargePipe slot={slot} deckClip={deckClip} />
+          <DischargePipe slot={slot} />
+          <BranchPressureTube slot={slot} />
           <g data-select-signal={slot.pressure}>
             <Gauge
               x={slot.pressureX}
@@ -1778,33 +1577,70 @@ export function IntakeScene({
           reading={state?.signals.header_pressure_bar}
         />
       </g>
-      <FlowMeter reading={flow} />
-      {routes.map(({ slot, rate, start, end, header }) => (
+      <image
+        href="/assets/intake-meter-spools.webp"
+        x={flowMeterCenter - 88}
+        y="166.5"
+        width="173.65"
+        height="56.1"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        pointerEvents="none"
+      />
+      {/* Paint each shade across the whole manifold before the next one.
+          This keeps the dark bore outline outside the three tee openings. */}
+      <g fill="none" pointerEvents="none" data-intake-fill="illustrative">
+        <title>Illustrative pipe fill</title>
+        {(['#007ab6', '#13bbe8', '#56e1f8'] as const).map((stroke, i) => {
+          const ratio = [1, 0.8, 0.54][i];
+          return (
+            <g key={stroke} stroke={stroke} opacity={i === 2 ? 0.72 : 1}>
+              {pumpSlots.map(pump => (
+                <path key={pump.name} d={branchCenterline(pump)} strokeWidth={bore(pump) * ratio} />
+              ))}
+              <path
+                d={`M${headerStart - 1} ${headerAxis}H${flowMeterJoints.inlet}M${flowMeterJoints.outlet} ${headerAxis}H1600`}
+                strokeWidth={headerBore * ratio}
+              />
+            </g>
+          );
+        })}
+      </g>
+      {routes.map(({ slot, rate, start, end, header, inferredHeader }) => (
         <g key={slot.name} data-branch={slot.name}>
-          <g clipPath={deckClip}>
-            {pumpState(state,slot)==='RUN' && state?.signals[slot.flow]?.status==='UNMAPPED' &&
-              <WaterRoute moving d={branchCenterline(slot)} size={10}/>}
-            <FlowPath
-              path={branchCenterline(slot)}
-              distance={start - branchLength(slot)}
-              rate={rate}
-              arrow={[start, 300, -90]}
-            />
-          </g>
+          {inferredHeader && (
+            <WaterRoute waveOnly moving d={`M${start} ${headerAxis}H${end}`} size={headerBore} distance={start} />
+          )}
+          {pumpState(state, slot) === 'RUN' && state?.signals[slot.flow]?.status === 'UNMAPPED' && (
+            <WaterRoute waveOnly moving d={branchCenterline(slot)} size={bore(slot)} />
+          )}
           <FlowPath
-            path={'M' + start + ' 189H' + end}
+            size={bore(slot)}
+            path={branchCenterline(slot)}
+            distance={start - branchLength(slot)}
+            rate={rate}
+            arrow={[slot.riserX, 300, -90]}
+          />
+          <FlowPath
+            path={'M' + start + ' ' + headerAxis + 'H' + end}
             distance={start}
             rate={header}
-            arrow={[(start + end) / 2, 189, 0]}
+            arrow={[(start + end) / 2, headerAxis, 0]}
           />
         </g>
       ))}
       <FlowPath
-        path={`M${flowMeterJoints.outlet} 189H1600`}
+        path={`M${flowMeterJoints.outlet} ${headerAxis}H1600`}
         distance={flowMeterJoints.outlet}
         rate={headerRate}
-        arrow={[1450, 189, 0]}
+        arrow={[1450, headerAxis, 0]}
       />
+      <FlowMeter reading={flow} />
+      {!!headerRate && (
+        <g transform={`translate(${flowMeterCenter} 200) scale(${headerRate < 0 ? -1 : 1} 1)`}>
+          <path className="process-meter-glint" d="M-5 0H5" stroke="#94fbff" strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+      )}
       <Rails />
       {pumpSlots.map((pump) => (
         <g key={pump.name} data-select-signal={pump.run}>
@@ -1812,6 +1648,7 @@ export function IntakeScene({
             x={pump.x}
             strainerXOffset={pump.strainerXOffset}
             running={pumpState(state, pump) === 'RUN'}
+            hydraulic={state?.signals[pump.flow]?.status==='UNMAPPED' || (routes.find(item=>item.slot.name===pump.name)?.rate??0)>0}
             animateImpeller={animateImpeller}
             detail={slot?.name === pump.name}
           />
@@ -1829,5 +1666,3 @@ export function IntakeScene({
     </svg>
   );
 }
-
-import { WaterRoute } from "../process/WaterMotion.js";
