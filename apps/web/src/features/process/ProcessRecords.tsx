@@ -1,4 +1,4 @@
-import { displayQuality } from './displayStatus.js';
+import { formatOnOff } from './displayStatus.js';
 import { ProcessTrends } from './ProcessTrends.js';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
 import { ProcessReport } from './ProcessReport.js';
@@ -43,13 +43,21 @@ function displayValue<Id extends string>(
   signalUnit: (signal: Id) => string,
 ) {
   if (row.value === null) return '—';
-  if (typeof row.value === 'boolean') {
+  const v: unknown = row.value;
+  if (
+    typeof v === 'boolean' ||
+    v === 'ON' ||
+    v === 'OFF' ||
+    v === 'TRIP' ||
+    v === 'CLEAR'
+  ) {
     if (row.signal.endsWith('_trip'))
-      return row.value ? 'Trip asserted' : 'Trip cleared';
-    return row.value ? 'RUN' : 'OFF';
+      return v === true || v === 'TRIP' ? 'Trip asserted' : 'Trip cleared';
+    return formatOnOff(v);
   }
+  if (typeof v !== 'number') return String(v);
   return (
-    row.value.toLocaleString('en-IN', { maximumFractionDigits: 3 }) +
+    v.toLocaleString('en-IN', { maximumFractionDigits: 3 }) +
     ' ' +
     signalUnit(row.signal)
   );
@@ -345,7 +353,7 @@ function TripSamples<Id extends string>({
             <caption className="sr-only">{name} alarm records</caption>
             <thead>
               <tr>
-                {['Sample time (IST)', 'Signal', 'Value', 'Quality'].map(
+                {['Sample time (IST)', 'Signal', 'Value'].map(
                   (s) => (
                     <th scope="col" key={s}>
                       {s}
@@ -360,7 +368,6 @@ function TripSamples<Id extends string>({
                   <td>{formatIst(row.sampledAt)}</td>
                   <td>{signalLabel(row.signal)}</td>
                   <td>{displayValue(row, signalUnit)}</td>
-                  <td>{displayQuality(row.quality)}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,4 +1,4 @@
-import { displayStatus } from '../process/displayStatus.js';
+import { displayStatus, formatOnOff } from '../process/displayStatus.js';
 import type {
   IntakeSignal,
   WtpLiveState,
@@ -81,17 +81,23 @@ export function signalLabel(id: WtpSignalId) {
     .replace(/^postchlorine/, 'Post-chlorine')
     .replace(/_p(\d+)/, ' pump $1')
     .replace(/_ph$/, ' pH')
-    .replace(/_run$/, ' run feedback')
-    .replace(/_trip$/, ' trip feedback')
+    .replace(/_run$/, '')
+    .replace(/_trip$/, ' trip')
     .replaceAll('_', ' ');
   const label = name[0].toUpperCase() + name.slice(1);
   return /_level_pct$/.test(id) ? label + ' (%)' : label;
 }
 export function readingText(id: WtpSignalId, sample: IntakeSignal | undefined) {
   if (!sample || !available(sample)) return '—';
-  if (typeof sample.value === 'boolean') {
-    if (id.endsWith('_trip')) return sample.value ? 'TRIP' : 'CLEAR';
-    return sample.value ? 'RUN' : 'OFF';
+  const v: unknown = sample.value;
+  if (
+    typeof v === 'boolean' ||
+    v === 'ON' ||
+    v === 'OFF' ||
+    v === 'TRIP' ||
+    v === 'CLEAR'
+  ) {
+    return formatOnOff(v, id.endsWith('_trip'));
   }
   const unit = signalUnit(id);
   return (
@@ -120,8 +126,23 @@ export function groupReading(id: string, state: WtpLiveState | null) {
         (key + (id.endsWith('_trip') ? '_trip' : '_run')) as WtpSignalId
       ],
   );
-  if (samples.some((s) => available(s) && s?.value === true)) return true;
-  return samples.every((s) => available(s) && s?.value === false)
+  if (
+    samples.some(
+      (s) =>
+        available(s) &&
+        ((s?.value as unknown) === true ||
+          (s?.value as unknown) === 'ON' ||
+          (s?.value as unknown) === 'TRIP'),
+    )
+  )
+    return true;
+  return samples.every(
+    (s) =>
+      available(s) &&
+      ((s?.value as unknown) === false ||
+        (s?.value as unknown) === 'OFF' ||
+        (s?.value as unknown) === 'CLEAR'),
+  )
     ? false
     : null;
 }

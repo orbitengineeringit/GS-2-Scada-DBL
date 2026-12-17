@@ -67,5 +67,16 @@ describe('Process trend comparison', () => {
     expect(next.get('a')?.at(-1)).toEqual([5000, 0]);
     expect(next.get('b')).toEqual([[5000, null]]);
     expect(appendReadings(next, ['b'], state).has('a')).toBe(false);
+
+    const stringState = {
+      isDemo: false,
+      signals: {
+        onSig: { ...reading, value: 'ON' as unknown as boolean },
+        offSig: { ...reading, value: 'OFF' as unknown as boolean },
+      },
+    };
+    const stringNext = appendReadings(new Map(), ['onSig', 'offSig'], stringState);
+    expect(stringNext.get('onSig')).toEqual([[5000, 1]]);
+    expect(stringNext.get('offSig')).toEqual([[5000, 0]]);
   });
 });

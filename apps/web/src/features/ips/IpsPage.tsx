@@ -1,4 +1,4 @@
-import { displayStatus } from '../process/displayStatus.js';
+import { displayStatus, formatOnOff } from '../process/displayStatus.js';
 import { DiagramFocus, useDiagramFocus } from '../process/DiagramFocus.js';
 import {
   DetailViews,
@@ -168,14 +168,15 @@ function Station({ id }: { id: IpsStationId }) {
       return '—';
     if (value == null)
       return connected ? displayStatus(state?.signals[key]?.status) : 'OFFLINE';
-    if (typeof value === 'boolean')
-      return key.endsWith('_trip')
-        ? value
-          ? 'TRIP'
-          : 'CLEAR'
-        : value
-          ? 'RUN'
-          : 'OFF';
+    const rawValue: unknown = value;
+    if (
+      typeof rawValue === 'boolean' ||
+      rawValue === 'ON' ||
+      rawValue === 'OFF' ||
+      rawValue === 'TRIP' ||
+      rawValue === 'CLEAR'
+    )
+      return formatOnOff(rawValue, key.endsWith('_trip'));
     return (
       value.toLocaleString('en-US', {
         minimumFractionDigits: key === 'flow_m3h' || key === 'level_m' ? 2 : 0,
@@ -186,11 +187,14 @@ function Station({ id }: { id: IpsStationId }) {
     );
   }
   const running = pumps.map((n) => {
-    const run = sample(`p${n}_run`),
-      trip = sample(`p${n}_trip`);
-    return typeof run === 'boolean' &&
-      (trip === false || state?.signals[`p${n}_trip`]?.status === 'UNMAPPED')
-      ? run
+    const run: unknown = sample(`p${n}_run`),
+      trip: unknown = sample(`p${n}_trip`);
+    const isRunOn = run === true || run === 'ON';
+    const isRunOff = run === false || run === 'OFF';
+    const isTripClear = trip === false || trip === 'CLEAR';
+    return (isRunOn || isRunOff) &&
+      (isTripClear || state?.signals[`p${n}_trip`]?.status === 'UNMAPPED')
+      ? isRunOn
       : null;
   });
   const levelPct = number('level_pct');
@@ -331,12 +335,13 @@ function Station({ id }: { id: IpsStationId }) {
                     >
                       <span>
                         P-{n} ·{' '}
-                        {sample(`p${n}_trip`) === true
+                        {(sample(`p${n}_trip`) as unknown) === true ||
+                        (sample(`p${n}_trip`) as unknown) === 'TRIP'
                           ? 'TRIP'
                           : running[i] === null
                             ? '—'
                             : running[i]
-                              ? 'RUN'
+                              ? 'ON'
                               : 'OFF'}
                       </span>
                     </button>

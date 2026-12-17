@@ -1,4 +1,4 @@
-import { displayStatus, displayQuality } from '../process/displayStatus.js';
+import { displayStatus } from '../process/displayStatus.js';
 import { DetailViews, useDetailView } from '../process/DetailViews.js';
 import { useMimicFit } from '../../components/layout/useMimicFit.js';
 import { useEffect, useRef, useState } from 'react';
@@ -284,11 +284,16 @@ export function IntakePage() {
       return displayStatus(pumpState(state, pumpSlots.find((slot) => slot.run === id)!));
     if (id.endsWith('_trip'))
       return available(reading)
-        ? reading?.value
+        ? (reading?.value as unknown) === true ||
+          (reading?.value as unknown) === 'TRIP'
           ? 'TRIP'
           : 'Clear'
         : displayStatus(reading?.status);
     return pressureValue(reading, signalUnit(id));
+  };
+  const detailValue = (id: IntakeSignalId) => {
+    const v = value(id);
+    return v === 'RUN' ? 'ON' : v;
   };
   const select = (id: IntakeSignalId) => {
     setNow(Date.now());
@@ -538,7 +543,9 @@ export function IntakePage() {
               {pumpSlots.map((slot, i) => (
                 <button key={slot.run} onClick={() => select(slot.run)}>
                   <span>{slot.name}</span>
-                  <b data-state={displayStatus(states[i])}>{displayStatus(states[i])}</b>
+                  <b data-state={displayStatus(states[i])}>
+                    {states[i] === 'RUN' ? 'ON' : displayStatus(states[i])}
+                  </b>
                 </button>
               ))}
             </div>
@@ -619,7 +626,7 @@ export function IntakePage() {
                     .map((id) => (
                       <div key={id}>
                         <dt>{signalLabel(id)}</dt>
-                        <dd>{value(id)}</dd>
+                        <dd>{detailValue(id)}</dd>
                         <dd className="intake-closeup-source">
                           {connected
                             ? notInstalled(id)
@@ -635,12 +642,11 @@ export function IntakePage() {
                 className="intake-closeup-meta"
                 aria-label="Instrument telemetry"
               >
-                <p className="intake-detail-value">{value(selected)}</p>
+                <p className="intake-detail-value">{detailValue(selected)}</p>
                 <dl>
                   {Object.entries({
                     Signal: selected,
                     Status: detailStatus,
-                    Quality: displayQuality(detail?.quality),
                     'Sample (IST)': formatIst(detail?.sampledAt),
                     'Received (IST)': formatIst(detail?.receivedAt),
                     Age: detail?.sampledAt

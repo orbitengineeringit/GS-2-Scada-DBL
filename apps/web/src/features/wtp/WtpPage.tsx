@@ -1,4 +1,4 @@
-import { displayStatus, displayQuality } from '../process/displayStatus.js';
+import { displayStatus } from '../process/displayStatus.js';
 import { FilterGuide } from './FilterMedia.js';
 import { DiagramFocus, useDiagramFocus } from '../process/DiagramFocus.js';
 import { DetailViews, useDetailView } from '../process/DetailViews.js';
@@ -332,7 +332,7 @@ function Detail({
                   ))}
                   {trip && (
                     <p>
-                      Trip feedback ·{' '}
+                      Trip Status ·{' '}
                       {groupReading(trip, state) === null
                         ? '—'
                         : groupReading(trip, state)
@@ -350,11 +350,11 @@ function Detail({
                     {trip && (
                       <>
                         <div>
-                          <dt>Run feedback</dt>
+                          <dt>Pump / Drive</dt>
                           <dd>{readingText(signal, sample)}</dd>
                         </div>
                         <div>
-                          <dt>Trip feedback</dt>
+                          <dt>Trip Status</dt>
                           <dd>
                             {readingText(trip, state?.signals[trip])} ·{' '}
                             {displayStatus(state?.signals[trip]?.status)}
@@ -365,7 +365,6 @@ function Detail({
                     {[
                       ['Signal', signalLabel(signal)],
                       ['Status', displayStatus(sample?.status)],
-                      ['Quality', displayQuality(sample?.quality)],
                       ['Sample (IST)', formatIst(sample?.sampledAt)],
                       ['Received (IST)', formatIst(sample?.receivedAt)],
                       ['Age', <SampleAge sampledAt={sample?.sampledAt} />],

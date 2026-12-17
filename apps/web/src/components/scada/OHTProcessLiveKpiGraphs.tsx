@@ -106,28 +106,30 @@ export function getQualityBadge(quality: string | undefined, ohtStatus: string) 
       className: 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60',
     };
   }
-  if (quality === 'bad') {
+  if (ohtStatus === 'FAULT' || quality === 'bad') {
     return {
-      label: 'Bad',
+      label: 'Fault',
       className: 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/60',
     };
   }
   if (quality === 'uncertain') {
     return {
-      label: 'Uncertain',
+      label: 'Out of Range',
       className: 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800/60',
     };
   }
   if (quality === 'missing') {
     return {
-      label: 'Missing',
+      label: 'Unavailable',
       className: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700',
     };
   }
-  // Normal / Good quality
   return {
-    label: 'Good',
-    className: 'bg-[#dcfce7] dark:bg-emerald-950/50 text-[#16a34a] dark:text-emerald-400 border-[#bbf7d0] dark:border-emerald-800/60',
+    label: ohtStatus === 'DEMO' ? 'Demo' : 'Live',
+    className:
+      ohtStatus === 'DEMO'
+        ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
+        : 'bg-[#dcfce7] dark:bg-emerald-950/50 text-[#16a34a] dark:text-emerald-400 border-[#bbf7d0] dark:border-emerald-800/60',
   };
 }
 

@@ -47,8 +47,8 @@ const metrics: Record<string, string> = {
   kVAr: 'Reactive Power',
   Hz: 'Frequency',
   pf: 'Power Factor',
-  run: 'Run feedback',
-  trip: 'Trip feedback',
+  run: 'Pump / Motor State (ON / OFF)',
+  trip: 'Trip Status',
 };
 const primary = ['m³/h', 'm³', 'bar', '%', 'm', 'run', 'trip'];
 const field =

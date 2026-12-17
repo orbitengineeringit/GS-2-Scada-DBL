@@ -61,14 +61,14 @@ function getQualityPill(quality: SensorQuality | undefined, status: OhtLiveState
   }
   if (quality === 'uncertain') {
     return {
-      label: 'Uncertain',
+      label: 'Out of Range',
       className:
         'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800',
     };
   }
   if (quality === 'missing') {
     return {
-      label: 'Missing',
+      label: 'Unavailable',
       className:
         'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
     };
@@ -81,7 +81,7 @@ function getQualityPill(quality: SensorQuality | undefined, status: OhtLiveState
     };
   }
   return {
-    label: status === 'DEMO' ? 'Demo' : 'Good',
+    label: status === 'DEMO' ? 'Demo' : 'Live',
     className:
       status === 'DEMO'
         ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800'
@@ -1299,7 +1299,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-1">
                     <div className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">CL-01</div>
-                    {clPill.label !== 'Good' && clPill.label !== 'Demo' && (
+                    {clPill.label !== 'Live' && clPill.label !== 'Demo' && (
                       <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none ${clPill.className}`}>
                         {clPill.label}
                       </span>
@@ -1343,7 +1343,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                     <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Level Transmitter</div>
                   </div>
                 </div>
-                {ltPill.label !== 'Good' && ltPill.label !== 'Demo' ? (
+                {ltPill.label !== 'Live' && ltPill.label !== 'Demo' ? (
                   <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none shrink-0 whitespace-nowrap ${ltPill.className}`}>
                     {ltPill.label}
                   </span>
@@ -1357,7 +1357,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 <div className="text-[20px] font-bold font-sans text-[#0084ff] tracking-tight leading-none whitespace-nowrap tabular-nums">
                   {validLevel ? clampedLevel.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff]">%</span>
                 </div>
-                {ltPill.label !== 'Good' && ltPill.label !== 'Demo' && levelConditionBadge && (
+                {ltPill.label !== 'Live' && ltPill.label !== 'Demo' && levelConditionBadge && (
                   <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold leading-none border shrink-0 whitespace-nowrap ${levelConditionBadge.className}`}>
                     {levelConditionBadge.label}
                   </span>

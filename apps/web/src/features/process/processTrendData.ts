@@ -1,3 +1,4 @@
+import { toNumericProcessValue } from './displayStatus.js';
 import type { IntakeSignal } from '@dbl-scada/contracts';
 import { apiFetch } from '../../lib/apiFetch.js';
 import { available } from '../intake/readings.js';
@@ -70,7 +71,7 @@ export async function readTrendHistory<Id extends string>(
       const points = samples.get(row.signal) ?? [];
       points.push([
         Date.parse(row.sampledAt),
-        row.quality === 'good' && row.value !== null ? Number(row.value) : null,
+        row.quality === 'good' ? toNumericProcessValue(row.value) : null,
       ]);
       samples.set(row.signal, points);
     }
@@ -94,7 +95,9 @@ export function appendReadings<Id extends string>(
       continue;
     }
     const time = Date.parse(reading.sampledAt);
-    const value = available(reading) ? Number(reading.value) : null;
+    const value = available(reading)
+      ? toNumericProcessValue(reading.value)
+      : null;
     const last = points.at(-1);
     if (last && last[0] >= time) {
       next.set(id, points);
