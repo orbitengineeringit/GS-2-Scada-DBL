@@ -38,6 +38,8 @@ mkdir -p "${BUNDLE_ROOT}/initdb/migrations" "${BUNDLE_ROOT}/initdb/seed" "${BUND
 cp "${SCRIPT_DIR}/docker-compose.handover.yml" "${BUNDLE_ROOT}/docker-compose.yml"
 cp "${SCRIPT_DIR}/.env.handover.example" "${BUNDLE_ROOT}/.env.example"
 cp "${SCRIPT_DIR}/app.env.handover.example" "${BUNDLE_ROOT}/app.env.example"
+cp "${SCRIPT_DIR}/generate-pg-certs.sh" "${BUNDLE_ROOT}/generate-pg-certs.sh"
+chmod 755 "${BUNDLE_ROOT}/generate-pg-certs.sh"
 cp "${SCRIPT_DIR}/Caddyfile" "${BUNDLE_ROOT}/Caddyfile"
 cp "${SCRIPT_DIR}/README_HANDOVER.md" "${BUNDLE_ROOT}/README_HANDOVER.md"
 

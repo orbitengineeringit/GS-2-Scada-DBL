@@ -12,7 +12,7 @@ Each WebSCADA deployment runs in an isolated directory `/srv/scadas/<slug>/` (fo
 | Component | Container / Path | Isolation & Resource Caps |
 |---|---|---|
 | **App + Static SPA** | `<slug>-app` (`dbl-scada-app:latest`) | `read_only: true`, `tmpfs /tmp (64m, noexec, nosuid)`, `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit: 128`, `mem_limit: 512m`, `cpus: 0.75`, `NODE_OPTIONS=--max-old-space-size=320`, `stop_grace_period: 30s`, bound strictly to `127.0.0.1:${APP_PORT}:3001`. |
-| **PostgreSQL 17 + pgBackRest** | `<slug>-db` (`dbl-scada-pg17:latest`) | Attached **only** to `internal: true` Docker network (`db_internal`), zero host ports, zero internet egress; `mem_limit: 1g`, `cpus: 1.5`, `pids_limit: 128`, `stop_grace_period: 30s`. |
+| **PostgreSQL 17 + pgBackRest** | `<slug>-db` (`dbl-scada-pg17:latest`) | Attached **only** to `internal: true` Docker network (`db_internal`), zero host ports, zero internet egress; internal TLS (`./certs/pg-server.{crt,key}` staged to `/var/lib/postgresql/certs` with `0600` key, verified by `<slug>-app` via `DATABASE_SSL_CA=/etc/scada/certs/pg-ca.crt`); `mem_limit: 1g`, `cpus: 1.5`, `pids_limit: 128`, `stop_grace_period: 30s`. |
 | **Durable Spool & Exports** | `./data/spool`, `./data/exports` | `fsync` NDJSON disk WAL spool (`SPOOL_MAX_BYTES=536870912`, 256 MiB free-disk guard) protects live telemetry during DB maintenance or outages. |
 | **pgBackRest Repository** | `./backups/pgbackrest` | Local `zstd`-compressed PITR archive (`repo1-retention-full=1`, `repo1-retention-diff=7`). |
 | **Global Log Caps** | `infra/docker/daemon.json` | `/etc/docker/daemon.json` + per-service `json-file` caps (`max-size: 10m`, `max-file: 3`). |
@@ -24,7 +24,7 @@ Each WebSCADA deployment runs in an isolated directory `/srv/scadas/<slug>/` (fo
 
 1. **Zero Auto-Delete of Live DB Rows:**
    - `infra/scripts/backup-scada-db.sh` **never** runs `DELETE FROM telemetry_minute`, `DELETE FROM telemetry_hour`, `DELETE FROM alarm_events`, or `DELETE FROM audit_log`.
-   - `telemetry_minute` and `telemetry_hour` use UTC monthly `RANGE (bucket_at)` partitions (`db/migrations/004_partition_telemetry.sql`) maintained 6 months ahead by `infra/scripts/ensure-partitions.sh`.
+   - `telemetry_minute` and `telemetry_hour` use UTC monthly `RANGE (bucket_at)` partitions (`db/migrations/004_partition_telemetry.sql`); `intake_observations`, `wtp_observations`, and all 10 `ips*_observations` (`ips01`, `ips03`, `ips04`, `ips06`, `ips071`, `ips08`, `ips12`, `ips17`, `ips18`, `ips20`) use UTC monthly `RANGE (sampled_at)` partitions (`db/migrations/011_partition_process_observations.sql`), all maintained +6 months ahead by `infra/scripts/ensure-partitions.sh` with zero auto-delete.
 2. **Disk-Capped pgBackRest + Fallback Dumps:**
    - **Full backup:** Weekly on Sunday (or on first run if no full backup exists).
    - **Differential backup:** Daily Monday–Saturday.
@@ -71,7 +71,7 @@ sudo /opt/dbl-scada/infra/scripts/scada-ops-status.sh
 ```bash
 sudo /opt/dbl-scada/infra/scripts/provision-client.sh <client-slug> <domain> <app-port> /opt/dbl-scada
 ```
-This creates `/srv/scadas/<client-slug>/` with freshly generated `POSTGRES_PASSWORD` (`.env`) and `SESSION_SECRET` / `DATABASE_URL` (`app.env`), isolated `db_internal` networking, and an isolated Nginx vhost. Replace `SCADA_USERNAME`, `SCADA_PASSWORD_HASH`, and `MQTT_*` in `/srv/scadas/<client-slug>/app.env`, issue TLS via `certbot`, and run `docker compose up -d`.
+This creates `/srv/scadas/<client-slug>/` with freshly generated `POSTGRES_PASSWORD` (`.env`), `SESSION_SECRET` / `DATABASE_URL` (`app.env`, no `?sslmode=disable`), internal PostgreSQL TLS CA + server cert (`./certs/pg-ca.crt`, `pg-server.crt`, `pg-server.key` with `DATABASE_SSL_CA=/etc/scada/certs/pg-ca.crt`), isolated `db_internal` networking, and an isolated Nginx vhost. Replace `SCADA_USERNAME`, `SCADA_PASSWORD_HASH`, and `MQTT_*` in `/srv/scadas/<client-slug>/app.env`, issue TLS via `certbot`, and run `docker compose up -d`.
 
 ### Export a Standalone Client Handover Bundle
 Build the images and export a secret-free `.tar.gz` bundle (zero DBL `.env` files, certs, or live data):
@@ -137,6 +137,9 @@ Hand the resulting `webscada-handover-bundle-*.tar.gz` (and `.sha256`) to the cl
    docker exec -u postgres <slug>-db psql -h /var/run/postgresql -U scada -d scada -c "
      SELECT COUNT(*) AS ohts FROM ohts;
      SELECT COUNT(*) AS minute_rows, MAX(bucket_at) AS latest_minute FROM telemetry_minute;
+     SELECT COUNT(*) AS intake_rows FROM intake_observations;
+     SELECT COUNT(*) AS wtp_rows FROM wtp_observations;
+     SELECT COUNT(*) AS trip_rows FROM process_trip_events;
      SELECT COUNT(*) AS alarm_rows FROM alarm_events;
      SELECT COUNT(*) AS audit_rows FROM audit_log;
    "

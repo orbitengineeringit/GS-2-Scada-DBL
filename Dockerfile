@@ -47,9 +47,10 @@ FROM node:20-alpine AS runtime
 
 WORKDIR /app
 
-# Create writable runtime directories for non-root user before switching to node
-RUN mkdir -p /var/lib/dbl-scada/spool /var/lib/dbl-scada/exports /app/apps/api/temp_exports \
-  && chown -R node:node /var/lib/dbl-scada /app
+# Create writable runtime directories (and read-only cert mountpoint) for non-root user before switching to node
+RUN mkdir -p /var/lib/dbl-scada/spool /var/lib/dbl-scada/exports /app/apps/api/temp_exports /etc/scada/certs \
+  && chown -R node:node /var/lib/dbl-scada /app \
+  && chmod 755 /etc/scada/certs
 
 # Copy production dependencies only (zero devDependencies)
 COPY --from=prod-deps --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./

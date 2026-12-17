@@ -71,13 +71,45 @@ bootstrap_stanza() {
   echo "[entrypoint-pg] WARNING: Timed out waiting for PostgreSQL readiness during stanza check." >&2
 }
 
+# Stage internal TLS certificates into writable runtime directory with postgres:postgres + 0600 key
+SSL_ARGS=()
+SRC_CERT=""
+SRC_KEY=""
+if [ -f /etc/postgresql/certs/server.crt ] && [ -f /etc/postgresql/certs/server.key ]; then
+  SRC_CERT="/etc/postgresql/certs/server.crt"
+  SRC_KEY="/etc/postgresql/certs/server.key"
+elif [ -f /etc/postgresql/certs/pg-server.crt ] && [ -f /etc/postgresql/certs/pg-server.key ]; then
+  SRC_CERT="/etc/postgresql/certs/pg-server.crt"
+  SRC_KEY="/etc/postgresql/certs/pg-server.key"
+fi
+
+if [ -n "${SRC_CERT}" ] && [ -n "${SRC_KEY}" ]; then
+  mkdir -p /var/lib/postgresql/certs
+  cp "${SRC_CERT}" /var/lib/postgresql/certs/server.crt
+  cp "${SRC_KEY}" /var/lib/postgresql/certs/server.key
+  if [ "$(id -u)" = "0" ]; then
+    chown -R postgres:postgres /var/lib/postgresql/certs
+  fi
+  chmod 700 /var/lib/postgresql/certs
+  chmod 644 /var/lib/postgresql/certs/server.crt
+  chmod 600 /var/lib/postgresql/certs/server.key
+  SSL_ARGS=(
+    -c "ssl=on"
+    -c "ssl_cert_file=/var/lib/postgresql/certs/server.crt"
+    -c "ssl_key_file=/var/lib/postgresql/certs/server.key"
+    -c "ssl_min_protocol_version=TLSv1.2"
+  )
+  echo "[entrypoint-pg] PostgreSQL TLS enabled from ${SRC_CERT} (staged in /var/lib/postgresql/certs)."
+fi
+
 if [ "${1:-postgres}" = "postgres" ]; then
   bootstrap_stanza &
   exec /usr/local/bin/docker-entrypoint.sh "$@" \
     -c "archive_command=pgbackrest --stanza=${STANZA} archive-push %p" \
     -c "shared_buffers=${PG_SHARED_BUFFERS:-256MB}" \
     -c "effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1GB}" \
-    -c "work_mem=${PG_WORK_MEM:-8MB}"
+    -c "work_mem=${PG_WORK_MEM:-8MB}" \
+    ${SSL_ARGS[@]+"${SSL_ARGS[@]}"}
 fi
 
 exec /usr/local/bin/docker-entrypoint.sh "$@"

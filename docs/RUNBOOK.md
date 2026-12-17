@@ -6,11 +6,11 @@
 
 - **Isolated Client Pods (`/srv/scadas/<slug>/`)**: Each deployment runs a dedicated 2-container pod (`<slug>-app` + `<slug>-db`) defined by `infra/scada-template/docker-compose.client.yml`.
 - **Unified App + Static SPA (`<slug>-app`)**: Built from root `Dockerfile` (`node:20-alpine`, non-root `USER node`, `read_only: true`, `cap_drop: [ALL]`, `mem_limit: 512m`, `cpus: 0.75`, `NODE_OPTIONS=--max-old-space-size=320`, `stop_grace_period: 30s`). Fastify serves `apps/web/dist` (`SERVE_STATIC_WEB=true`, `WEB_DIST_DIR=/app/apps/web/dist`) and listens exclusively on `127.0.0.1:${APP_PORT}:3001`.
-- **Database (`<slug>-db`)**: Built from `infra/postgres/Dockerfile` (`postgres:17-bookworm` + `pgbackrest` + `zstd`), attached **only** to an `internal: true` Docker network (`db_internal`) with zero host ports and zero external egress (`mem_limit: 1g`, `cpus: 1.5`). RLS (`002_enable_rls.sql`, `003_scada_sessions.sql`) and monthly `RANGE (bucket_at)` partitions (`004_partition_telemetry.sql`) are applied on initialization.
-- **Durable Disk Spool**: If Postgres is temporarily unavailable or paused via `DB_MAINTENANCE_PAUSE_FILE`, `<slug>-app` persists incoming minute/hour/alarm/audit records to `/var/lib/dbl-scada/spool` (`fsync` NDJSON, `SPOOL_MAX_BYTES=536870912`) and replays them FIFO upon recovery.
+- **Database (`<slug>-db`)**: Built from `infra/postgres/Dockerfile` (`postgres:17-bookworm` + `pgbackrest` + `zstd`), attached **only** to an `internal: true` Docker network (`db_internal`) with zero host ports and zero external egress (`mem_limit: 1g`, `cpus: 1.5`). `infra/postgres/entrypoint-pg.sh` copies read-only mounted `./certs/pg-server.{crt,key}` (or `server.{crt,key}`) into writable `/var/lib/postgresql/certs` (`postgres:postgres`, `0600` key) and enables TLS (`ssl=on`, `TLSv1.2+`); `<slug>-app` validates the connection via `DATABASE_SSL_CA=/etc/scada/certs/pg-ca.crt` (no `?sslmode=disable`). RLS (`002_enable_rls.sql`, `003_scada_sessions.sql`), monthly `RANGE (bucket_at)` partitions (`004_partition_telemetry.sql`), and monthly `RANGE (sampled_at)` partitions (`011_partition_process_observations.sql` across `intake_observations`, `wtp_observations`, and all 10 `ips*_observations`, zero auto-delete) are applied cleanly.
+- **Durable Disk Spool**: If Postgres is temporarily unavailable or paused via `DB_MAINTENANCE_PAUSE_FILE`, `<slug>-app` persists incoming minute/hour/alarm/audit and process observation records to `/var/lib/dbl-scada/spool` (`fsync` NDJSON, `SPOOL_MAX_BYTES=536870912`) and replays them FIFO upon recovery.
 - **Reverse Proxy & TLS**: Host **Nginx** (`infra/scada-template/nginx-client.conf.tmpl` or `infra/nginx/dbl-scada.conf`) terminates HTTPS (`443`) with Let's Encrypt TLS and proxies `/`, `/api/`, `/api/v1/live` (WebSocket), and `/health/` to `127.0.0.1:${APP_PORT}`.
-- **MQTT Gateway**: Local authenticated TLS Mosquitto (`mqtts://127.0.0.1:8883`, `allow_anonymous false`) with read-only upstream bridge from `mqtt.orbitengineerings.com:1883` (`dbl/oht/n25/hanspur`, `dbl/oht/n03-01/khimla`, `dbl/oht/OHMBR-01`, `dbl/oht/n07/khetpaliya`, `dbl/oht/n08-02/jodmi`, `dbl/oht/n14-1/kundaliya`, `dbl/oht/n18/amarpura`, `dbl/oht/n19/kadikhurd`).
-- **Auto-Deploy (`infra/scripts/deploy-dbl-scada.sh`)**: Rebuilds hardened container images, ensures monthly partitions, and performs a graceful rolling swap (`30s` SIGTERM drain) of `/srv/scadas/dbl/` (with legacy systemd fallback if `dbl-scada-api.service` is still active).
+- **MQTT Gateway**: Local authenticated TLS Mosquitto (`mqtts://127.0.0.1:8883`, `allow_anonymous false`) with read-only upstream bridge from `mqtt.orbitengineerings.com:1883` (`dbl/oht/n25/hanspur`, `dbl/oht/n03-01/khimla`, `dbl/oht/OHMBR-01`, `dbl/oht/n07/khetpaliya`, `dbl/oht/n08-02/jodmi`, `dbl/oht/n14-1/kundaliya`, `dbl/oht/n18/amarpura`, `dbl/oht/n19/kadikhurd`, `dbl/oht/n28/ratanpura`, plus `dbl/gandhisagar/intake/#`, `dbl/gandhisagar/wtp/#`, `dbl/gandhisagar/ips/#`).
+- **Auto-Deploy (`infra/scripts/deploy-dbl-scada.sh`)**: Rebuilds hardened container images, ensures internal PostgreSQL TLS CA certs exist, applies idempotent SQL migrations (`db/migrations/*.sql`) and `db/seed/001_seed_ohts.sql` against `<slug>-db` (zero drop/truncate/delete), runs `ensure-partitions.sh` (+6m ahead), performs a graceful rolling swap (`30s` SIGTERM drain) of `/srv/scadas/dbl/`, and verifies both `/health/live` and `/health/ready`.
 - **Single-KVM Protection**: Global `10m × 3` container log caps (`infra/docker/daemon.json`), zero external cloud buckets (no S3/R2/B2), zero Slack/Email alerting, **zero auto-delete of live DB rows**, and an **80% disk watermark circuit breaker**.
 
 ---
@@ -21,7 +21,7 @@
 ```bash
 sudo /opt/dbl-scada/infra/scripts/scada-ops-status.sh
 ```
-Reports CPU load, RAM/Swap, Root Disk %, container status & memory, pending/quarantined spool chunks, DB size, latest `telemetry_minute.bucket_at`, latest `pgBackRest`/dump status, and latest Sunday restore drill result.
+Reports CPU load, RAM/Swap, Root Disk %, container status & memory, pending/quarantined spool chunks, `DATABASE_SSL_CA` & `DATABASE_URL` TLS check, DB size & row counts across `ohts`, `telemetry_minute`, `intake_observations`, `wtp_observations`, all 10 `ips*_observations`, and `process_trip_events`, latest `pgBackRest`/dump status, and latest Sunday restore drill result.
 
 ### Check Live Services & Logs
 ```bash
@@ -50,10 +50,11 @@ docker exec -u postgres dbl-db psql -h /var/run/postgresql -U scada -d scada -c 
   sudo /opt/dbl-scada/infra/scripts/sunday-restore-drill.sh
   tail -n 10 /var/log/scada-restore-drill.log
   ```
-- **Pre-create next 6 monthly partitions** (idempotent):
+- **Pre-create next 6 monthly partitions** (idempotent across `telemetry_minute`, `telemetry_hour`, `intake_observations`, `wtp_observations`, and all 10 `ips*_observations` when partitioned via `004` / `011`, zero auto-delete):
   ```bash
   sudo /opt/dbl-scada/infra/scripts/ensure-partitions.sh
   ```
+- **Internal PostgreSQL TLS CA (`DATABASE_SSL_CA`)**: `infra/scada-template/provision-client.sh` (and `infra/handover-kit/generate-pg-certs.sh`) generates `./certs/pg-ca.crt`, `./certs/pg-server.crt`, and `./certs/pg-server.key` (`0600` key, SAN `DNS:db,DNS:${SLUG}-db,DNS:localhost,IP:127.0.0.1`), mounts `./certs` read-only into `db` (`/etc/postgresql/certs`) and `app` (`/etc/scada/certs`), omits `?sslmode=disable` from `DATABASE_URL`, and sets `DATABASE_SSL_CA=/etc/scada/certs/pg-ca.crt`.
 - For full bare-metal and PITR recovery steps, see [DISASTER_RECOVERY_RUNBOOK.md](./DISASTER_RECOVERY_RUNBOOK.md).
 
 ### Provision a New Isolated Client Pod or Handover Bundle
@@ -78,7 +79,7 @@ cd /srv/scadas/dbl && docker compose up -d --no-deps --force-recreate app
 ```
 
 ### Telemetry Freshness Thresholds (`LIVE` / `STALE` / `OFFLINE`)
-Field RTUs (Hanspur, Khimla, Besala, Khetpaliya, Jodmi, Kundaliya, Amarpura, Kadikhurd) publish telemetry roughly every **30–60 seconds**. Backend defaults:
+Field RTUs (Hanspur, Khimla, Besala, Khetpaliya, Jodmi, Kundaliya, Amarpura, Kadikhurd, Ratanpura — `OHT-09`, `130 KL`, pending GPS) publish telemetry roughly every **30–60 seconds**. Backend defaults:
 - `FRESHNESS_STALE_SECONDS=180` (3 minutes)
 - `FRESHNESS_OFFLINE_SECONDS=600` (10 minutes)
 

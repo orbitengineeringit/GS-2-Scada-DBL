@@ -73,6 +73,68 @@ check_disk_circuit_breaker() {
   return 0
 }
 
+check_pod_tls_config() {
+  local slug="$1"
+  local pod_dir="$2"
+  local app_env="${pod_dir}/app.env"
+  [ -f "${app_env}" ] || return 0
+
+  local ssl_ca
+  ssl_ca="$(read_env_var "${app_env}" "DATABASE_SSL_CA" "")"
+  if [ -z "${ssl_ca}" ]; then
+    log "WARNING ${slug}: DATABASE_SSL_CA is not set in ${app_env}."
+  else
+    local host_ca="${pod_dir}/certs/$(basename "${ssl_ca}")"
+    if [ ! -r "${host_ca}" ]; then
+      log "WARNING ${slug}: Configured DATABASE_SSL_CA (${ssl_ca}) missing at ${host_ca}."
+    fi
+  fi
+  if grep -Eq '^DATABASE_URL=.*sslmode=' "${app_env}"; then
+    log "WARNING ${slug}: DATABASE_URL in ${app_env} contains forbidden sslmode override."
+  fi
+}
+
+log_table_counts() {
+  local slug="$1"
+  local db_container="$2"
+  local pg_user="$3"
+  local pg_db="$4"
+  local phase="$5"
+  local counts
+  counts="$(docker exec -i -u postgres "${db_container}" psql \
+    -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' 2>/dev/null || echo "ERROR"
+CREATE TEMP TABLE _bk_counts (tbl TEXT, cnt BIGINT);
+DO $$
+DECLARE
+  t TEXT;
+  c BIGINT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'ohts', 'telemetry_minute', 'intake_observations', 'wtp_observations',
+    'ips01_observations', 'ips03_observations', 'ips04_observations', 'ips06_observations',
+    'ips071_observations', 'ips08_observations', 'ips12_observations', 'ips17_observations',
+    'ips18_observations', 'ips20_observations', 'process_trip_events'
+  ] LOOP
+    IF to_regclass('public.' || t) IS NULL THEN
+      INSERT INTO _bk_counts VALUES (t, -1);
+    ELSE
+      EXECUTE format('SELECT COUNT(*) FROM public.%I', t) INTO c;
+      INSERT INTO _bk_counts VALUES (t, c);
+    END IF;
+  END LOOP;
+END $$;
+SELECT
+  'ohts=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'ohts') ||
+  ' telemetry_minute=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'telemetry_minute') ||
+  ' intake=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'intake_observations') ||
+  ' wtp=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'wtp_observations') ||
+  ' ips_total=' || (SELECT COALESCE(SUM(GREATEST(cnt, 0)), 0) FROM _bk_counts WHERE tbl LIKE 'ips%_observations') ||
+  ' process_trip_events=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'process_trip_events');
+SQL
+)"
+  log "INFO ${slug} (${phase}, zero-auto-delete): ${counts}"
+}
+
 backup_pod() {
   local slug="$1"
   local db_container="$2"
@@ -87,6 +149,11 @@ backup_pod() {
     log "SKIP ${slug}: container '${db_container}' is not running."
     return 0
   fi
+
+  if [ -n "${pod_dir}" ]; then
+    check_pod_tls_config "${slug}" "${pod_dir}"
+  fi
+  log_table_counts "${slug}" "${db_container}" "${pg_user}" "${pg_db}" "pre-backup"
 
   # Prune superseded local dump artifacts first (never touches live DB tables)
   prune_old_dumps_only "${pod_backup_dir}"
@@ -121,6 +188,10 @@ backup_pod() {
     log "INFO ${slug}: Running pgBackRest --type=${backup_type} (zstd) on ${db_container}..."
     docker exec -u postgres "${db_container}" pgbackrest --stanza=scada --type="${backup_type}" backup
     docker exec -u postgres "${db_container}" pgbackrest --stanza=scada expire
+    if ! docker exec -u postgres "${db_container}" pgbackrest --stanza=scada info | grep -Eq 'status: ok'; then
+      log "ERROR ${slug}: pgBackRest stanza verification failed after backup."
+      return 1
+    fi
   else
     log "INFO ${slug}: pgbackrest not present in ${db_container}; relying on pg_dump -Fc fallback."
   fi
@@ -155,6 +226,7 @@ backup_pod() {
     done
   fi
 
+  log_table_counts "${slug}" "${db_container}" "${pg_user}" "${pg_db}" "post-backup"
   log "PASS ${slug}: Backup completed cleanly (disk usage: $(disk_usage_pct "${BACKUP_BASE}")%)."
 }
 

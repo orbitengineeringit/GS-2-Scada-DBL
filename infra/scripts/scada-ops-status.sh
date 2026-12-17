@@ -87,18 +87,92 @@ if [ -d "${SCADAS_BASE}" ]; then
     echo "  Pod: ${slug}"
     echo "    Spool        : pending_chunks=${pending_count}, quarantine_lines=${quarantine_count}"
 
+    # Verify PostgreSQL TLS CA configuration in app.env (without printing secrets)
+    app_env_file="${pod_dir}/app.env"
+    if [ -f "${app_env_file}" ]; then
+      ssl_ca_path="$(read_env_var "${app_env_file}" "DATABASE_SSL_CA" "")"
+      has_sslmode="$(grep -E '^DATABASE_URL=.*sslmode=' "${app_env_file}" || true)"
+      if [ -n "${ssl_ca_path}" ]; then
+        ca_filename="$(basename "${ssl_ca_path}")"
+        host_ca_file="${pod_dir}/certs/${ca_filename}"
+        if [ -r "${host_ca_file}" ]; then
+          ca_exp=""
+          if command -v openssl >/dev/null 2>&1; then
+            ca_exp="$(openssl x509 -in "${host_ca_file}" -noout -enddate 2>/dev/null | cut -d '=' -f 2- || true)"
+          fi
+          echo "    PG TLS CA    : ${ssl_ca_path} (host=${host_ca_file}, readable=yes${ca_exp:+, expires=${ca_exp}})"
+        else
+          echo "    PG TLS CA    : WARNING ${ssl_ca_path} (host=${host_ca_file} MISSING/UNREADABLE)"
+        fi
+      else
+        echo "    PG TLS CA    : WARNING DATABASE_SSL_CA not configured in app.env"
+      fi
+      if [ -n "${has_sslmode}" ]; then
+        echo "    PG URL Check : WARNING DATABASE_URL contains sslmode override (forbidden in production)"
+      fi
+    fi
+
     if docker ps --format '{{.Names}}' | grep -Fxq "${db_container}"; then
-      db_stats="$(docker exec -u postgres "${db_container}" psql \
-        -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" -t -A -F '|' \
-        -c "SELECT pg_size_pretty(pg_database_size('${pg_db}')), COALESCE((SELECT MAX(bucket_at)::text FROM telemetry_minute), 'NONE'), COALESCE((SELECT COUNT(*)::text FROM telemetry_minute), '0');" 2>/dev/null || echo "ERROR|ERROR|ERROR")"
+      db_stats="$(docker exec -i -u postgres "${db_container}" psql \
+        -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' 2>/dev/null || echo "ERROR|ERROR|ERROR|0|0|0|0|0|NONE"
+CREATE TEMP TABLE _ops_counts (tbl TEXT, cnt BIGINT, latest TEXT);
+DO $$
+DECLARE
+  t TEXT;
+  c BIGINT;
+  mx TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'ohts', 'telemetry_minute', 'intake_observations', 'wtp_observations',
+    'ips01_observations', 'ips03_observations', 'ips04_observations', 'ips06_observations',
+    'ips071_observations', 'ips08_observations', 'ips12_observations', 'ips17_observations',
+    'ips18_observations', 'ips20_observations', 'process_trip_events'
+  ] LOOP
+    IF to_regclass('public.' || t) IS NULL THEN
+      INSERT INTO _ops_counts VALUES (t, -1, 'MISSING');
+    ELSIF t = 'ohts' THEN
+      EXECUTE 'SELECT COUNT(*) FROM public.ohts' INTO c;
+      INSERT INTO _ops_counts VALUES (t, c, '-');
+    ELSIF t = 'telemetry_minute' THEN
+      EXECUTE 'SELECT COUNT(*), COALESCE(MAX(bucket_at)::text, ''NONE'') FROM public.telemetry_minute' INTO c, mx;
+      INSERT INTO _ops_counts VALUES (t, c, mx);
+    ELSIF t = 'process_trip_events' THEN
+      EXECUTE 'SELECT COUNT(*), COALESCE(MAX(raised_at)::text, ''NONE'') FROM public.process_trip_events' INTO c, mx;
+      INSERT INTO _ops_counts VALUES (t, c, mx);
+    ELSE
+      EXECUTE format('SELECT COUNT(*), COALESCE(MAX(sampled_at)::text, ''NONE'') FROM public.%I', t) INTO c, mx;
+      INSERT INTO _ops_counts VALUES (t, c, mx);
+    END IF;
+  END LOOP;
+END $$;
+SELECT
+  pg_size_pretty(pg_database_size(current_database())),
+  (SELECT latest FROM _ops_counts WHERE tbl = 'telemetry_minute'),
+  (SELECT cnt FROM _ops_counts WHERE tbl = 'telemetry_minute'),
+  (SELECT cnt FROM _ops_counts WHERE tbl = 'ohts'),
+  (SELECT cnt FROM _ops_counts WHERE tbl = 'intake_observations'),
+  (SELECT cnt FROM _ops_counts WHERE tbl = 'wtp_observations'),
+  (SELECT COALESCE(SUM(GREATEST(cnt, 0)), 0) FROM _ops_counts WHERE tbl LIKE 'ips%_observations'),
+  (SELECT cnt FROM _ops_counts WHERE tbl = 'process_trip_events'),
+  (SELECT string_agg(replace(tbl, '_observations', '') || '=' || CASE WHEN cnt < 0 THEN 'missing' ELSE cnt::text END, ', ' ORDER BY tbl) FROM _ops_counts WHERE tbl LIKE 'ips%_observations');
+SQL
+)"
       db_size="$(echo "${db_stats}" | cut -d '|' -f 1)"
       latest_ts="$(echo "${db_stats}" | cut -d '|' -f 2)"
       row_count="$(echo "${db_stats}" | cut -d '|' -f 3)"
-      echo "    Database     : size=${db_size}, telemetry_minute_rows=${row_count}, latest_bucket_at=${latest_ts}"
+      ohts_count="$(echo "${db_stats}" | cut -d '|' -f 4)"
+      intake_count="$(echo "${db_stats}" | cut -d '|' -f 5)"
+      wtp_count="$(echo "${db_stats}" | cut -d '|' -f 6)"
+      ips_total="$(echo "${db_stats}" | cut -d '|' -f 7)"
+      trips_count="$(echo "${db_stats}" | cut -d '|' -f 8)"
+      ips_breakdown="$(echo "${db_stats}" | cut -d '|' -f 9)"
+      echo "    Database     : size=${db_size}, ohts=${ohts_count}, telemetry_minute=${row_count}, latest_bucket_at=${latest_ts}"
+      echo "    Process Rows : intake=${intake_count}, wtp=${wtp_count}, ips_total=${ips_total}, process_trip_events=${trips_count}"
+      echo "    IPS Detail   : ${ips_breakdown}"
 
       if docker exec "${db_container}" sh -c 'command -v pgbackrest >/dev/null 2>&1'; then
         latest_pgb="$(docker exec -u postgres "${db_container}" pgbackrest --stanza=scada info 2>/dev/null | grep -E 'full backup:|diff backup:|wal archive min/max' | tail -n 3 | tr '\n' '; ' || true)"
-        echo "    pgBackRest   : ${latest_pgb:-no backups recorded}"
+        echo "    pgBackRest   : ${latest_pgb:-no backups recorded} (zero auto-delete policy active)"
       fi
     else
       echo "    Database     : container '${db_container}' not running"
