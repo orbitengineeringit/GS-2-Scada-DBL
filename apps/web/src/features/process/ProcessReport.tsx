@@ -1,3 +1,4 @@
+import { displayQuality } from './displayStatus.js';
 import { useState, useRef, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -546,7 +547,7 @@ export function ProcessReport<Id extends string>({
               <option value="">All qualities</option>
               {['good', 'uncertain', 'bad', 'missing'].map((q) => (
                 <option key={q} value={q}>
-                  {q.toUpperCase()}
+                  {displayQuality(q).toUpperCase()}
                 </option>
               ))}
             </ScadaSelect>
@@ -573,7 +574,7 @@ export function ProcessReport<Id extends string>({
           <p role="status">Loading records…</p>
         ) : query.isError ? (
           <p role="alert" className="text-sm">
-            {query.error.message}{' '}
+            Data temporarily unavailable.{' '}
             <button onClick={refresh} className={input}>
               Retry
             </button>
@@ -624,7 +625,7 @@ export function ProcessReport<Id extends string>({
                           : 'bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-300')
                       }
                     >
-                      {r.quality}
+                      {displayQuality(r.quality)}
                     </span>
                   </td>
                 </tr>
@@ -732,7 +733,7 @@ export function ProcessReport<Id extends string>({
           <strong>{scope}</strong>
           <p>{period}</p>
           <p>
-            {interval} · {quality || 'All qualities'} · All pages ·{' '}
+            {interval} · {quality ? displayQuality(quality) : 'All qualities'} · All pages ·{' '}
             {total?.toLocaleString('en-IN') ?? '—'} records{' '}
             {query.data?.isDemo && '· DEMO / SIMULATION'}
           </p>
@@ -764,7 +765,7 @@ export function ProcessReport<Id extends string>({
             sheets at one million rows.
           </p>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">Export unavailable. Please retry.</p>}
         {!rows.length && (
           <p className="text-sm">No records available to export.</p>
         )}

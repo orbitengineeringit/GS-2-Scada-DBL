@@ -20,6 +20,9 @@ type ProcessObservation<Id extends string> = Pick<
 > & { signal: Id };
 
 export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
+  // Three nominal 5 s publish periods. Omitted numeric channels keep their
+  // original timestamp only in live state. Never carry a drive or trip bit.
+  private readonly omittedUntil = new Map<Id, number>();
   private boot = '';
   private seq = -1;
   private retiredBoots = new Set<string>();
@@ -58,6 +61,21 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
 
   refresh(now = Date.now()) {
     let changed = false;
+    for (const [id, deadline] of this.omittedUntil) {
+      const signal = this.state.signals[id];
+      if (signal.status === 'OFFLINE' || signal.status === 'STALE') {
+        this.omittedUntil.delete(id);
+      } else if (now >= deadline) {
+        this.omittedUntil.delete(id);
+        this.state.signals[id] = {
+          ...signal,
+          value: null,
+          quality: 'missing',
+          status: 'UNKNOWN',
+        };
+        changed = true;
+      }
+    }
     for (const signal of Object.values<IntakeSignal>(this.state.signals)) {
       if (!signal.sampledAt || signal.status === 'OFFLINE') continue;
       const age = (now - Date.parse(signal.sampledAt)) / 1000;
@@ -100,6 +118,7 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
     raw: unknown,
     retained = false,
     now = Date.now(),
+    omitted?: ReadonlySet<string>,
   ): ProcessObservation<Id>[] {
     if (retained || (!this.connected && !this.demo)) return [];
     const packet = this.packetSchema.safeParse(raw);
@@ -124,15 +143,42 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
       if (!tag || !Object.hasOwn(signals, tag)) continue;
       if (this.state.signals[id].sampledAt === sampledAt) continue;
       const observation = IntakeObservationSchema.safeParse(signals[tag]);
-      let value = observation.success ? observation.data.value : null;
+      let rawValue = observation.success ? observation.data.value : null;
+      if (id.endsWith('_run') && (rawValue === 'ON' || rawValue === 'OFF')) {
+        rawValue = rawValue === 'ON';
+      }
+      let value: number | boolean | null =
+        typeof rawValue === 'string' ? null : rawValue;
       let quality = observation.success
         ? observation.data.quality
         : ('bad' as const);
-      if (value !== null && !this.validValue(id, value)) {
+      if (typeof rawValue === 'string' || (value !== null && !this.validValue(id, value))) {
         quality = 'bad';
       }
       if (quality !== 'good') value = null;
       if (value === null && quality === 'good') quality = 'missing';
+      const previous = this.state.signals[id];
+      const deadline = previous.sampledAt
+        ? Date.parse(previous.sampledAt) + 15_000
+        : 0;
+      if (
+        omitted?.has(tag) &&
+        previous.status === 'LIVE' &&
+        previous.quality === 'good' &&
+        typeof previous.value === 'number' &&
+        boot_id === this.boot &&
+        now < deadline
+      ) {
+        this.omittedUntil.set(id, deadline);
+        records.push({
+          signal: id,
+          sampledAt,
+          value: null,
+          quality: 'missing',
+        });
+        continue;
+      }
+      this.omittedUntil.delete(id);
       this.state.signals[id] = {
         value,
         quality,

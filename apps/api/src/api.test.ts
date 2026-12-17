@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -21,6 +21,8 @@ import {
   getConfiguredRtuTopics,
 } from './ingest/mqttGateway.js';
 import { exportWorker, sanitizeCsvCell, sanitizeSpreadsheetText } from './exports/exportWorker.js';
+import { intakeHistory } from './history/intakeHistory.js';
+import { intakeStore } from './telemetry/intakeStore.js';
 
 describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
   let server: FastifyInstance;
@@ -494,12 +496,33 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(0);
 
-    // Out-of-range LT_level (>110) must be rejected as bad quality (null)
+    // Saturate display values, retaining the diagnostic for values outside RTU tolerance.
+    for (const [raw, expected] of [[-12, 100], [-1, 100], [25.25, 74.75], [101, 0], [110, 0], [111, 0]]) {
+      for (const payload of [
+        { params: { r_data: [{ name: 'LT_level', value: String(raw), err: '0' }] } },
+        { LT_level: raw },
+      ]) {
+        expect(mqttGateway.normalizeTopicPayload(env.MQTT_OHT01_TOPIC, payload).metrics.level_pct).toBe(expected);
+      }
+      for (const payload of [
+        { params: { r_data: [{ name: 'level_pct', value: raw, err: '0' }] } },
+        { level_pct: raw },
+      ]) {
+        expect(mqttGateway.normalizeTopicPayload(env.MQTT_OHT01_TOPIC, payload).metrics.level_pct)
+          .toBe(Math.max(0, Math.min(100, raw)));
+      }
+    }
     const outOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT01_TOPIC, {
       params: { dir: 'up', id: 'rtu-range', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(outOfRange.metrics.level_pct).toBeNull();
-    expect(outOfRange.quality.level_pct).toBe('bad');
+    expect(outOfRange.metrics.level_pct).toBe(0);
+    expect(outOfRange.quality.level_pct).toBe('uncertain');
+    for (const [raw, expected] of [['150', 0], [null, null], ['-12', 100], ['42', 58]] as const) {
+      mqttGateway.handleMessage(env.MQTT_OHT01_TOPIC, Buffer.from(JSON.stringify({
+        params: { dir: 'up', id: '00601924123100031414', r_data: [{ name: 'LT_level', value: raw, err: '0' }] },
+      })));
+      expect(liveTelemetryStore.getOhtState('OHT-01')?.metrics.level_pct).toBe(expected);
+    }
 
     // 2. Legacy inverted air-gap / ullage calibration (meters_ullage mode)
     expect(convertMetersToLevelPct(1.5)).toBe(100);
@@ -745,12 +768,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-02')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level and err="1" stay null with bad quality
+    // Out-of-range LT_level saturates, while err="1" remains invalid
     const khimlaOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT02_TOPIC, {
       params: { dir: 'up', id: '00601924123100049472', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(khimlaOutOfRange.metrics.level_pct).toBeNull();
-    expect(khimlaOutOfRange.quality.level_pct).toBe('bad');
+    expect(khimlaOutOfRange.metrics.level_pct).toBe(0);
+    expect(khimlaOutOfRange.quality.level_pct).toBe('uncertain');
 
     // Verify OHT-01 retains 10x totalizer alongside OHT-02 1x totalizer
     const hanspurNormalized = mqttGateway.normalizeTopicPayload(env.MQTT_OHT01_TOPIC, {
@@ -985,7 +1008,8 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(csvPath).toBeTruthy();
     const csvContent = fs.readFileSync(csvPath!, 'utf8');
     const csvHeader = csvContent.split('\n')[0].trim();
-    expect(csvHeader).toBe('DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,SampleCount,Quality');
+    expect(csvHeader).toBe('DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,SampleCount');
+    expect(csvHeader).not.toContain('Quality');
     expect(csvHeader).not.toContain('Flow_m3h');
     expect(csvHeader).not.toContain('Totalizer_m3');
 
@@ -1012,7 +1036,6 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       'Water Level (%)',
       'Residual Chlorine (mg/L)',
       'Samples',
-      'Data Quality',
     ]);
     const defSheet = wb.getWorksheet('Definitions & Units');
     expect(defSheet).toBeDefined();
@@ -1040,7 +1063,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       .split('\n')[0]
       .trim();
     expect(multiCsvHeader).toBe(
-      'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount,Quality'
+      'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount'
     );
   });
 
@@ -1100,12 +1123,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-04')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const khetpaliyaOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT04_TOPIC, {
       params: { dir: 'up', id: '00601924123100035178', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(khetpaliyaOutOfRange.metrics.level_pct).toBeNull();
-    expect(khetpaliyaOutOfRange.quality.level_pct).toBe('bad');
+    expect(khetpaliyaOutOfRange.metrics.level_pct).toBe(0);
+    expect(khetpaliyaOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-OHT05: OHT-05 (OHT N08-02 Jodmi) converts inverted LT_level % and 1x totalizer on dbl/oht/n08-02/jodmi', () => {
@@ -1164,12 +1187,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-05')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const jodmiOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT05_TOPIC, {
       params: { dir: 'up', id: '00601924123100050123', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(jodmiOutOfRange.metrics.level_pct).toBeNull();
-    expect(jodmiOutOfRange.quality.level_pct).toBe('bad');
+    expect(jodmiOutOfRange.metrics.level_pct).toBe(0);
+    expect(jodmiOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-OHT06: OHT-06 (OHT N14-1 Kundaliya) converts inverted LT_level %, 1x totalizer, and keeps faulted chlorine null/bad (never 0) on dbl/oht/n14-1/kundaliya', () => {
@@ -1230,12 +1253,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-06')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const kundaliyaOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT06_TOPIC, {
       params: { dir: 'up', id: '00601924123100054082', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(kundaliyaOutOfRange.metrics.level_pct).toBeNull();
-    expect(kundaliyaOutOfRange.quality.level_pct).toBe('bad');
+    expect(kundaliyaOutOfRange.metrics.level_pct).toBe(0);
+    expect(kundaliyaOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-OHT07: OHT-07 (OHT N18 Amarpura) converts inverted LT_level % and 1x totalizer on dbl/oht/n18/amarpura', () => {
@@ -1294,12 +1317,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-07')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const amarpuraOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT07_TOPIC, {
       params: { dir: 'up', id: '00601924123100037124', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(amarpuraOutOfRange.metrics.level_pct).toBeNull();
-    expect(amarpuraOutOfRange.quality.level_pct).toBe('bad');
+    expect(amarpuraOutOfRange.metrics.level_pct).toBe(0);
+    expect(amarpuraOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-OHT08: OHT-08 (OHT N19 Kadikhurd) converts inverted LT_level % and 1x totalizer on dbl/oht/n19/kadikhurd', () => {
@@ -1358,12 +1381,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-08')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const kadikhurdOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT08_TOPIC, {
       params: { dir: 'up', id: '00601924123100046847', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(kadikhurdOutOfRange.metrics.level_pct).toBeNull();
-    expect(kadikhurdOutOfRange.quality.level_pct).toBe('bad');
+    expect(kadikhurdOutOfRange.metrics.level_pct).toBe(0);
+    expect(kadikhurdOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-OHT09: OHT-09 (OHT N28 Ratanpura) converts inverted LT_level % and 1x totalizer on dbl/oht/n28/ratanpura', () => {
@@ -1426,12 +1449,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     );
     expect(liveTelemetryStore.getOhtState('OHT-09')?.metrics.level_pct).toBe(100);
 
-    // Out-of-range LT_level stays null with bad quality
+    // Out-of-range LT_level saturates with uncertain quality
     const ratanpuraOutOfRange = mqttGateway.normalizeTopicPayload(env.MQTT_OHT09_TOPIC, {
       params: { dir: 'up', id: '00601924123100054292', r_data: [{ name: 'LT_level', value: '150', err: '0' }] },
     });
-    expect(ratanpuraOutOfRange.metrics.level_pct).toBeNull();
-    expect(ratanpuraOutOfRange.quality.level_pct).toBe('bad');
+    expect(ratanpuraOutOfRange.metrics.level_pct).toBe(0);
+    expect(ratanpuraOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
   it('RTU-02: Freshness watchdog defaults to 180s/600s, keeps 60s cadence LIVE, and preserves cached metrics on STALE and OFFLINE', () => {
@@ -1941,6 +1964,154 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       expect(executedOrder).toEqual([0.31, 0.42]);
     } finally {
       dbAny.pool = origPool;
+    }
+  });
+
+  it('PROCESS-EXPORT & 10YR-CONFIG: Exports human-readable labels and ON/OFF without Quality, enforces concurrency guard, and validates PROCESS_PERSIST_INTERVAL_MS', async () => {
+    const prodEnv = parseEnv({
+      NODE_ENV: 'production',
+      STORAGE_MODE: 'postgres',
+      DATABASE_URL: 'postgresql://user:pass@db.example.com:5432/postgres',
+      SCADA_USERNAME: 'operator1',
+      SCADA_PASSWORD_HASH:
+        '$argon2id$v=19$m=65536,t=3,p=4$c29tZXJhbmRvbXNhbHQxMjM$abcdefghijklmnopqrstuvwxyz1234567890ABCDEFG',
+      SESSION_SECRET: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2',
+      CORS_ORIGIN: 'https://scada.example.com',
+      COOKIE_SECURE: 'true',
+      MQTT_BROKER_URL: 'mqtts://broker.example.com:8883',
+      MQTT_USERNAME: 'mqttuser',
+      MQTT_PASSWORD: 'mqttpassword',
+    });
+    expect(prodEnv.PROCESS_PERSIST_INTERVAL_MS).toBe(60000);
+
+    loginRateLimiter.recordSuccessfulLogin('127.0.0.1', env.SCADA_USERNAME);
+    const loginRes = await server.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { username: env.SCADA_USERNAME, password: testPassword },
+    });
+    const sessionCookie = (
+      Array.isArray(loginRes.headers['set-cookie'])
+        ? loginRes.headers['set-cookie'][0]
+        : (loginRes.headers['set-cookie'] as string)
+    ).split(';')[0];
+
+    const now = Date.now();
+    const fromIso = new Date(now - 60_000).toISOString();
+    const toIso = new Date(now + 60_000).toISOString();
+    const sampleIso = new Date(now).toISOString();
+
+    intakeHistory.append(
+      [
+        { signal: 'p01_run', value: true, sampledAt: sampleIso, quality: 'good' },
+        { signal: 'p01_trip', value: false, sampledAt: sampleIso, quality: 'good' },
+        { signal: 'flow_m3h', value: 145.5, sampledAt: sampleIso, quality: 'good' },
+      ],
+      intakeStore.state.isDemo,
+    );
+
+    const csvRes = await server.inject({
+      method: 'GET',
+      url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw`,
+      headers: { cookie: sessionCookie },
+    });
+    expect(csvRes.statusCode).toBe(200);
+    const csvLines = csvRes.payload.trim().split('\r\n');
+    expect(csvLines[0]).toBe(
+      'Sample/bucket UTC,Signal,Value,Resolution,Source,Plant,Unit,Sample/bucket IST',
+    );
+    expect(csvLines[0]).not.toContain('Quality');
+    expect(csvRes.payload).toContain('Pump 01,ON,');
+    expect(csvRes.payload).toContain('Pump 01 Trip,CLEAR,');
+    expect(csvRes.payload).toContain('Flow,145.5,');
+    expect(csvRes.payload).not.toContain('run feedback');
+    expect(csvRes.payload).not.toContain('trip feedback');
+    expect(csvRes.payload).not.toContain(',true,');
+    expect(csvRes.payload).not.toContain(',false,');
+
+    const xlsxRes = await server.inject({
+      method: 'GET',
+      url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw&format=xlsx`,
+      headers: { cookie: sessionCookie },
+    });
+    expect(xlsxRes.statusCode).toBe(200);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(xlsxRes.rawPayload as unknown as ArrayBuffer);
+    const summarySheet = wb.getWorksheet('Summary')!;
+    const summaryKeys: unknown[] = [];
+    summarySheet.eachRow((row, rowNumber) => {
+      if (rowNumber > 1) summaryKeys.push(String(row.getCell(1).value).toLowerCase());
+    });
+    expect(summaryKeys).not.toContain('quality');
+
+    const dataSheet = wb.getWorksheet('Data')!;
+    const dataHeader = (dataSheet.getRow(1).values as unknown[]).filter(Boolean);
+    expect(dataHeader).toEqual([
+      'Time (IST)',
+      'Signal',
+      'Value',
+      'Unit',
+      'Time (UTC)',
+      'Plant',
+      'Source',
+    ]);
+    const dataRows: Array<[unknown, unknown]> = [];
+    dataSheet.eachRow((row, rowNumber) => {
+      if (rowNumber > 1) dataRows.push([row.getCell(2).value, row.getCell(3).value]);
+    });
+    expect(dataRows).toContainEqual(['Pump 01', 'ON']);
+    expect(dataRows).toContainEqual(['Pump 01 Trip', 'CLEAR']);
+    expect(dataRows).toContainEqual(['Flow', 145.5]);
+
+    const defSheet = wb.getWorksheet('Definitions')!;
+    const defRows: Array<[unknown, unknown]> = [];
+    defSheet.eachRow((row, rowNumber) => {
+      if (rowNumber > 1) defRows.push([row.getCell(1).value, row.getCell(2).value]);
+    });
+    expect(defRows).toContainEqual(['Pump 01', 'ON / OFF']);
+    expect(defRows).toContainEqual(['Pump 01 Trip', 'TRIP / CLEAR']);
+
+    // Concurrency guard: 3rd concurrent export returns 429 while 2 streams are active
+    let releaseHold!: () => void;
+    const holdPromise = new Promise<void>((resolve) => {
+      releaseHold = resolve;
+    });
+    const exportSpy = vi.spyOn(intakeHistory, 'exportRows').mockImplementation(async function* () {
+      yield { signal: 'flow_m3h', value: 10, sampledAt: sampleIso, quality: 'good' };
+      await holdPromise;
+    });
+    try {
+      const p1 = server.inject({
+        method: 'GET',
+        url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw`,
+        headers: { cookie: sessionCookie },
+      });
+      const p2 = server.inject({
+        method: 'GET',
+        url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw`,
+        headers: { cookie: sessionCookie },
+      });
+      await new Promise((r) => setTimeout(r, 30));
+      const busy = await server.inject({
+        method: 'GET',
+        url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw`,
+        headers: { cookie: sessionCookie },
+      });
+      expect(busy.statusCode).toBe(429);
+      releaseHold();
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(r1.statusCode).toBe(200);
+      expect(r2.statusCode).toBe(200);
+      // Slot released after completion
+      const after = await server.inject({
+        method: 'GET',
+        url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw`,
+        headers: { cookie: sessionCookie },
+      });
+      expect(after.statusCode).toBe(200);
+    } finally {
+      exportSpy.mockRestore();
+      releaseHold?.();
     }
   });
 });

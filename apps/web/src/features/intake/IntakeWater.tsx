@@ -1,3 +1,4 @@
+import { displayStatus } from '../process/displayStatus.js';
 import { WELL_ART_FILL } from './wellVisual.js';
 import { useEffect, useId, useState, type CSSProperties } from 'react';
 import type { IntakeLiveState } from '@dbl-scada/contracts';
@@ -164,7 +165,7 @@ function LevelCaption({
           : value.toLocaleString('en-IN', { maximumFractionDigits: 1 }) + '%'}
       </text>
       <text x="8" y="37" fill="#354956" fontSize="14">
-        {status}
+        {displayStatus(status)}
         {age ? ' · ' + age : ''}
       </text>
     </g>
@@ -966,14 +967,14 @@ export function IntakeWater({ state, layer }: WaterProps) {
                       >
                         <g mask={`url(#${id}caustic)`}>
                           <image
-                            href="/assets/intake-ref-water.webp"
+                            href="/assets/intake-ref-water.webp" style={{filter:"hue-rotate(-19deg) saturate(.72)"}}
                             x={-index * 87}
                             width="348"
                             height="118"
                             opacity=".29"
                           />
                           <image
-                            href="/assets/intake-ref-water.webp"
+                            href="/assets/intake-ref-water.webp" style={{filter:"hue-rotate(-19deg) saturate(.72)"}}
                             x={-index * 87}
                             width="348"
                             height="118"

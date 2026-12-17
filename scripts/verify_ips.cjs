@@ -105,10 +105,7 @@ async function verifyStation(browser, engine, number) {
     await expectStation(deviceId);
     await expectScene('unknown', 'unknown', unavailable);
     assert.equal(await nav.locator('a[href*="IPS-02"]').count(), 0);
-    const unbuilt = nav.locator('button[title="Not built"]').first();
-    await unbuilt.waitFor();
-    assert.ok(await unbuilt.isDisabled());
-    assert.match(await unbuilt.textContent(), /^IPS-2\s*Not built$/i);
+    assert.equal(await nav.locator('button[title="Not built"]').count(), 0);
     checks.push('Unknown before telemetry, IPS-2 unavailable');
     const samples = {
       flow_m3h: 0,

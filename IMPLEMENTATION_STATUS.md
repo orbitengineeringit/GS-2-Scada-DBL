@@ -348,3 +348,49 @@ Web build, lint and test passed (34 tests including IPS zero inlet and unknown l
 
 ### IPS connected header and pipe waves
 IPS shared discharge fill covers the connected idle branches while the active route carries a continuous wave. Separate IPS-04 headers are gated independently. Static water is illustrative, not a pressure or valve reading. WTP and Intake use the same wave component. Web build, lint and 34 tests passed. Local Chrome DEMO verification passed at 1440 and 360 widths, including IPS-07.1 changing wave geometry and reduced motion. No hosted deployment.
+
+### 2026-12-18 Layered pipe water
+Two filled SVG bands with differing travel speeds replace the bright trace in shared routes and OHT detail pipes. Existing flow eligibility retained. Web build, lint, 34 tests and scripts/verify_water_motion.cjs passed (1440/360, reduced motion, changing filled geometry). Local simulated video water-layered-demo.mp4 covers IPS-07.1, WTP and Intake. OHT demo stations offline, active OHT motion not visually verified. No deployment.
+
+### IPS impeller cutaway
+Added illustrative animated water through the suction port, rotating blades and discharge port when RUN and a branch route are active. Web build, lint and 34 tests passed including measured zero and stopped rotor exclusions. Local Chrome scripts/verify_water_motion.cjs passed all 10 configured IPS stations (1440/360 layout checks, desktop impeller animations and reduced motion), plus WTP and Intake. Close-up demo docs/evidence/ips-impeller.mp4. Production telemetry and deployment outside this check.
+
+### WTP and Intake pump cutaways
+RUN-driven WTP rotor windows, Intake vertical column and bowl movement, flow LCD highlights and blower air highlights. Illustrative only. No inferred electrical readings. Web build, lint and 34 tests passed. Local Chrome verify_water_motion.cjs passed 1440/360 layout and desktop OFF/reduced-motion checks. Local demo plant-pumps.mp4 shows CWR, Intake, Chemical, Blower and Sludge. Filter checked separately. No production deployment.
+
+### Filter process and water colours
+Illustrative media in 16 filters and representative stage tints. Separate labelled filtration/backwash simulation under Filter demo. No per-bed wash status inferred. Local Chrome 1440 and 360 checks, 16 rendered beds, web build, lint and 35 tests passed. Preview docs/evidence/filter-guide.mp4. No deployment.
+
+### Full-width WTP process sections
+Default full-width mimic for CLF, Chemical, Filter, Blower, CWR and Sludge. Optional readings index and signal details retained. Portrait overview plus scrollable close-up. Web build, lint and 35 tests passed. Local Chrome demo checked six sections at 1440x760, 768x1024, 568x320, 360x800 and 320x568 with zero outer dialog overflow. Zoom/Fit and index/detail/back exercised. Preview gallery docs/evidence/wtp-layouts.html. No hosted deployment.
+
+### WTP pipe fitting refinement
+Added tee and socket geometry for chemical, filter, wash, CWR, inlet and sludge pipework. Corrected overlapping sludge header and last bed return. Local demo screenshots for overview and six sections, desktop 1440 and mobile 360, no outer dialog overflow. Web build, lint and 35 tests passed including filter joint counts. No deployment.
+
+### WTP mixer visuals (18 Dec 2026)
+Four chemical mixer drives and twelve CLF impellers updated. Representative geometry, site model unconfirmed. Web lint, build (chunk size warning), 36 tests and diff check passed. Chrome simulation captures at desktop and 360px in docs/evidence/gear-*.png and mixer-drive.mp4. No deployment.
+
+### WTP circulation visuals, 18 Dec 2026
+Chemical plumes, flash mixing, CLF floc and pump-local sump currents are schematic RUN effects. No concentration or velocity measurement. Web build, lint and 36 tests passed. Chrome demo captured all six effect types at runtime, 1440 and 360 screenshots in docs/evidence/plume-*.png. Mobile detail uses existing pan view. Video process-motion.mp4. Production untested.
+
+### 18 Dec 2026 - process illustration follow-up
+Local web build and lint passed. 36 tests passed including positive and zero OHT inlet wake and missing IPS level assertions. Build chunk warning and React server-render layout effect warnings remain. Isolated simulator Chrome checks at 1440, 768 and 360 on Chemical, Blower, Sludge, CLF, CWR, Filter, Intake, IPS-07.1 and OHT-01 had no document overflow. See docs/evidence/plant-effects.mp4 and plant-*.png. The recording did not show OHT inlet wake. Positive OHT-04 fixture verified in SSR. No deployment or site validation. Per-bed wash and air scour are simulation-only. Branch motion illustrates drive feedback and does not establish measured delivery or valve positions.
+
+### 18 Dec 2026 - client labels and process continuity
+Display formatting covers main SCADA views, retaining actual alarm, fault, stale, demo and offline indications. OHT timing unchanged. For Intake/WTP/IPS, omitted numeric bridge tags retain the preceding valid sample for at most 15 s from its source timestamp, without filling history. Explicit null, invalid readings, motor/trip bits and loss of source are not held. No-packet timeouts unchanged.
+Local API and web builds/lint passed. 37 web tests and 21 focused API tests passed. Chrome scripts/verify_client_display.cjs checked 36 routes at 1440 and 360px using a local fixture, no banned labels or horizontal document overflow. Intake retained flow for 6.6 s before replacement. Evidence docs/evidence/labels-review.png. Not a production or every dialog/export verification. Existing web bundle size and SSR warnings remain.
+
+### OHT percentage boundaries (2026-12-18)
+Preserved configured scaling. Bounded percentage display and cleared explicit empty samples. Uncertain endpoints excluded from alarm evaluation and minute samples. API lint, build and all 80 API tests passed locally. Production and browser verification pending.
+
+### IPS pipe joints — 18 Dec 2026
+Added 33 suction and discharge tees across ten station configurations and fixed water layering at risers. Web lint, 37 tests and build passed. Local component previews with test data at ips-joints-{360,768,1440}.png. No production verification or deployment.
+
+### Intake discharge joints — 18 Dec 2026
+Aligned four sockets, discharge bends, deck collars and the animated header axis in IntakeScene. Local Web lint, 38 tests and build passed. Isolated simulation screenshots intake-demo-{1600,768,360}.png and 120-frame intake-joints-demo.mp4 with P-02 and P-04 running. Production not checked or deployed.
+
+### Intake VT outlet routing — 18 Dec 2026
+Continuous illustrative side outlets replacing deck loops, 17-unit branch and 29-unit header fill. Wave-only overlay on active spans, including RUN inference for unmapped branch meters on confirmed positive forward manifold. Web lint, 39 tests and build passed. Local simulated P-02 component previews vt-port-{360,768,1600}.png and vt-port.mp4. Physical routing and production not verified.
+
+### Intake direct P-01 header — 18 Dec 2026
+Removed left return loop, connected first VT discharge through a continuous elbow and blended the other three tees. Local simulated intake-direct.mp4 and intake-direct-{1600,768,360}.png. Web lint, 39 tests and build passed. No deployment or physical route validation.

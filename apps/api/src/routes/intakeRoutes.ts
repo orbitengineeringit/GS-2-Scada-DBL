@@ -6,7 +6,13 @@ import {
 } from '../auth/session.js';
 import { verifyCsrfToken } from '../auth/csrf.js';
 import { processWorkbook } from '../exports/processWorkbook.js';
-import { processSignalUnit, ipsStationSignals } from '@dbl-scada/contracts';
+import { sanitizeCsvCell } from '../exports/exportWorker.js';
+import {
+  formatProcessDisplayValue,
+  formatProcessSignalLabel,
+  processSignalUnit,
+  ipsStationSignals,
+} from '@dbl-scada/contracts';
 import type { FastifyPluginAsync } from 'fastify';
 import { Readable } from 'node:stream';
 import {
@@ -23,6 +29,9 @@ import { intakeStore } from '../telemetry/intakeStore.js';
 import { wtpStore } from '../telemetry/wtpStore.js';
 
 import { ipsStations } from '../telemetry/ipsStore.js';
+
+const MAX_CONCURRENT_PROCESS_EXPORTS = 2;
+let activeProcessExports = 0;
 
 export function processRoutes(
   process: 'wtp' | 'intake' | keyof typeof ipsStations,
@@ -195,80 +204,125 @@ export function processRoutes(
             const first = await history.read(filter, demo, tripHistory);
             return tripHistory ? { ...first, configured } : first;
           }
-          const rows = history.exportRows(filter, demo, tripHistory);
-          // Fetch before sending headers so storage errors remain HTTP errors.
-          const first = await rows.next();
-          async function* records() {
-            try {
-              if (!first.done) yield first.value;
-              for await (const row of rows) {
-                if (request.raw.socket.destroyed) break;
-                yield row;
-              }
-            } finally {
-              await rows.return(undefined);
-            }
+          if (activeProcessExports >= MAX_CONCURRENT_PROCESS_EXPORTS) {
+            return reply.code(429).send({
+              code: 'EXPORT_BUSY',
+              message:
+                'Too many concurrent process exports in progress; please retry shortly.',
+            });
           }
-          reply.raw.once('close', () => {
-            void rows.return(undefined).catch(() => {});
-          });
-          const xlsx = query.format === 'xlsx';
-          const filename =
-            process +
-            (demo ? '-demo' : '') +
-            (tripHistory ? '-trips' : '-history');
-          if (xlsx) {
+          activeProcessExports++;
+          let released = false;
+          const releaseExportSlot = () => {
+            if (!released) {
+              released = true;
+              activeProcessExports = Math.max(0, activeProcessExports - 1);
+            }
+          };
+          const rows = history.exportRows(filter, demo, tripHistory);
+          try {
+            // Fetch before sending headers so storage errors remain HTTP errors.
+            const first = await rows.next();
+            async function* records() {
+              try {
+                if (!first.done) yield first.value;
+                for await (const row of rows) {
+                  if (request.raw.socket.destroyed) break;
+                  yield row;
+                }
+              } finally {
+                try {
+                  await rows.return(undefined);
+                } finally {
+                  releaseExportSlot();
+                }
+              }
+            }
+            reply.raw.once('close', () => {
+              void rows
+                .return(undefined)
+                .catch(() => {})
+                .finally(releaseExportSlot);
+            });
+            const xlsx = query.format === 'xlsx';
+            const filename =
+              process +
+              (demo ? '-demo' : '') +
+              (tripHistory ? '-trips' : '-history');
+            if (xlsx) {
+              reply.header(
+                'Content-Disposition',
+                'attachment; filename="' + filename + '.xlsx"',
+              );
+              const workbookStream = processWorkbook(records(), {
+                plant: process.toUpperCase(),
+                source: demo ? 'DEMO / SIMULATION' : 'RTU',
+                from: filter.from,
+                to: filter.to,
+                hours:
+                  (filter.timeOfDayStart ?? '00:00') +
+                  ' – ' +
+                  (filter.timeOfDayEnd ?? '23:59'),
+                resolution: filter.resolution,
+                signals: filter.signal
+                  ? formatProcessSignalLabel(process, filter.signal)
+                  : filter.signals
+                    ? filter.signals
+                        .map((s) => formatProcessSignalLabel(process, s))
+                        .join(', ')
+                    : 'All',
+              });
+              workbookStream.once('close', releaseExportSlot);
+              workbookStream.once('error', releaseExportSlot);
+              return reply
+                .type(
+                  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                )
+                .send(workbookStream);
+            }
+            async function* csv() {
+              yield 'Sample/bucket UTC,Signal,Value,Resolution,Source,Plant,Unit,Sample/bucket IST\r\n';
+              for await (const row of records()) {
+                const csvValue =
+                  typeof row.value === 'boolean' ||
+                  row.value === 'ON' ||
+                  row.value === 'OFF'
+                    ? formatProcessDisplayValue(row.value, '', row.signal)
+                    : typeof row.value === 'number' && Number.isFinite(row.value)
+                      ? row.value
+                      : '';
+                yield [
+                  sanitizeCsvCell(row.sampledAt),
+                  sanitizeCsvCell(formatProcessSignalLabel(process, row.signal)),
+                  sanitizeCsvCell(csvValue),
+                  sanitizeCsvCell(filter.resolution),
+                  demo ? 'DEMO' : 'RTU',
+                  sanitizeCsvCell(process.toUpperCase()),
+                  sanitizeCsvCell(processSignalUnit(row.signal)),
+                  new Date(Date.parse(row.sampledAt) + 19800000)
+                    .toISOString()
+                    .slice(0, -1),
+                ].join(',') + '\r\n';
+              }
+            }
             reply.header(
               'Content-Disposition',
-              'attachment; filename="' + filename + '.xlsx"',
+              'attachment; filename="' +
+                process +
+                (tripHistory ? '-trips' : '-history') +
+                '.csv"',
             );
+            const csvStream = Readable.from(csv());
+            csvStream.once('close', releaseExportSlot);
+            csvStream.once('error', releaseExportSlot);
             return reply
-              .type(
-                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-              )
-              .send(
-                processWorkbook(records(), {
-                  plant: process.toUpperCase(),
-                  source: demo ? 'DEMO / SIMULATION' : 'RTU',
-                  from: filter.from,
-                  to: filter.to,
-                  hours:
-                    (filter.timeOfDayStart ?? '00:00') +
-                    ' – ' +
-                    (filter.timeOfDayEnd ?? '23:59'),
-                  resolution: filter.resolution,
-                  quality: filter.quality ?? 'All',
-                  signals: filter.signal ?? filter.signals?.join(', ') ?? 'All',
-                }),
-              );
+              .type('text/csv; charset=utf-8')
+              .send(csvStream);
+          } catch (err) {
+            await rows.return(undefined).catch(() => {});
+            releaseExportSlot();
+            throw err;
           }
-          async function* csv() {
-            yield 'Sample/bucket UTC,Signal,Value,Quality,Resolution,Source,Plant,Unit,Sample/bucket IST\r\n';
-            for await (const row of records())
-              yield [
-                row.sampledAt,
-                row.signal,
-                row.value ?? '',
-                row.quality,
-                filter.resolution,
-                demo ? 'DEMO' : 'RTU',
-                process.toUpperCase(),
-                processSignalUnit(row.signal),
-                new Date(Date.parse(row.sampledAt) + 19800000)
-                  .toISOString()
-                  .slice(0, -1),
-              ].join(',') + '\r\n';
-          }
-          reply.header(
-            'Content-Disposition',
-            'attachment; filename="' +
-              process +
-              (tripHistory ? '-trips' : '-history') +
-              '.csv"',
-          );
-          return reply
-            .type('text/csv; charset=utf-8')
-            .send(Readable.from(csv()));
         } catch {
           return reply.code(503).send({
             code: process.toUpperCase() + '_HISTORY_UNAVAILABLE',

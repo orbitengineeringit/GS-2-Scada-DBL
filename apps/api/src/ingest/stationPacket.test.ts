@@ -1,3 +1,5 @@
+import { IntakeStore } from '../telemetry/intakeStore.js';
+import { WtpStore } from '../telemetry/wtpStore.js';
 import { it, expect } from 'vitest';
 import { IpsStore } from '../telemetry/ipsStore.js';
 import { siteTags } from '../config/siteTags.js';
@@ -105,4 +107,78 @@ it('binds recovered motor feedback and keeps the two sludge pump pairs separate'
   expect(w.sludge_p02_run).toMatch(/SLUDGE_P2_ON_FB$/);
   expect(w.drying_p01_trip).toMatch(/SLUDGE_P3_TRIP_FB$/);
   expect(w.drying_p02_run).toMatch(/SLUDGE_P4_ON_FB$/);
+});
+it('keeps the original numeric sample through delayed packets and omitted tags without manufacturing history', () => {
+  const s = setup();
+  const send = (offset: number, data: Record<string, unknown>) =>
+    ingestStation(
+      s,
+      'IPS-03',
+      { ...packet(offset), data },
+      false,
+      undefined,
+      now + offset,
+    );
+  send(0, { IPS_3_Level: 0, IPS3_P_1_RUN_FB: true });
+  const original = { ...s.state.signals.level_m };
+  s.refresh(now + 7000);
+  expect(s.state.signals.level_m).toEqual(original);
+  const rows = send(8000, { IPS_3_P1_PT: 1 });
+  expect(rows.find((r) => r.signal === 'level_m')).toMatchObject({
+    quality: 'missing',
+    value: null,
+  });
+  expect(s.state.signals.level_m).toEqual(original);
+  expect(s.state.signals.p01_run.status).toBe('UNKNOWN');
+  send(10000, { IPS_3_Level: 2.3 });
+  expect(s.state.signals.level_m.value).toBe(2.3);
+  send(15000, { IPS_3_P1_PT: 1 });
+  send(20000, { IPS_3_P1_PT: 2 });
+  expect(s.state.signals.level_m.value).toBe(2.3);
+  s.refresh(now + 23500);
+  expect(s.state.signals.level_m.status).toBe('UNKNOWN');
+  send(24000, { IPS_3_Level: 3 });
+  send(25000, { IPS_3_Level: null });
+  expect(s.state.signals.level_m.value).toBeNull();
+});
+
+it('holds only absent readings on Intake and WTP and never hides explicit source failure', () => {
+  const intake = new IntakeStore({ flow_m3h: 'flow' }, 'toward_wtp');
+  const wtp = new WtpStore({ inlet_flow_m3h: 'flow' });
+  for (const store of [intake, wtp]) {
+    const isWtp = store === wtp;
+    const station_id = isWtp ? 'WTP-01' : 'INTAKE-01';
+    const get = () =>
+      isWtp ? wtp.state.signals.inlet_flow_m3h : intake.state.signals.flow_m3h;
+    store.setConnected(true);
+    function send(
+      offset: number,
+      data: Record<string, number>,
+      status = 'live',
+    ) {
+      const frame = {
+        ...packet(offset),
+        station_id,
+        station_type: isWtp ? 'wtp' : 'intake',
+        source: isWtp ? 'opcua_direct' : 'passive_npcap',
+        data,
+        status,
+      };
+      if (store instanceof WtpStore)
+        ingestStation(store, station_id, frame, false, undefined, now + offset);
+      else
+        ingestStation(store, station_id, frame, false, undefined, now + offset);
+    }
+    send(0, { flow: 3 });
+    const ts = get().sampledAt;
+    send(5000, { other: 4 });
+    expect(get()).toMatchObject({ status: 'LIVE', value: 3, sampledAt: ts });
+    send(9000, { flow: 0 });
+    expect(get()).toMatchObject({ status: 'LIVE', value: 0 });
+    send(10000, { other: 4 });
+    send(11000, {}, 'offline');
+    expect(get().status).toBe('STALE');
+    store.refresh(now + 26000);
+    expect(get().status).toBe('STALE');
+  }
 });

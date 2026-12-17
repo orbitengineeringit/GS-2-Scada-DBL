@@ -1,3 +1,4 @@
+import { displayStatus } from '../process/displayStatus.js';
 import { DiagramFocus, useDiagramFocus } from '../process/DiagramFocus.js';
 import {
   DetailViews,
@@ -158,7 +159,7 @@ function Station({ id }: { id: IpsStationId }) {
   function display(key: IpsSignalId) {
     const value = sample(key);
     const signal = state?.signals[key];
-    if (key.endsWith('_trip') && signal?.status === 'UNMAPPED') return 'N/A';
+    if (key.endsWith('_trip') && signal?.status === 'UNMAPPED') return '—';
     if (
       connected &&
       signal?.status === 'UNKNOWN' &&
@@ -166,7 +167,7 @@ function Station({ id }: { id: IpsStationId }) {
     )
       return '—';
     if (value == null)
-      return connected ? (state?.signals[key]?.status ?? '—') : 'OFFLINE';
+      return connected ? displayStatus(state?.signals[key]?.status) : 'OFFLINE';
     if (typeof value === 'boolean')
       return key.endsWith('_trip')
         ? value
@@ -259,7 +260,7 @@ function Station({ id }: { id: IpsStationId }) {
             <h1>
               {title(id)}{' '}
               <span data-live={status === 'LIVE'} data-testid="ips-status">
-                {status}
+                {displayStatus(status)}
               </span>
             </h1>
             <p className="ips-route">{meta.routeName}</p>
@@ -278,7 +279,7 @@ function Station({ id }: { id: IpsStationId }) {
         </header>
         {panel === 'process' ? (
           <>
-            <DiagramFocus focus={diagram} title={title(id) + ' · ' + meta.routeName + ' · ' + status}>
+            <DiagramFocus focus={diagram} title={title(id) + ' · ' + meta.routeName + ' · ' + displayStatus(status)}>
               <div ref={mimic} className="ips-stage" data-count={pumps.length}>
                 <IpsScene {...scene} />
                 {meta.inletFrom === 'OHMBR-1' ? (
@@ -373,12 +374,7 @@ function Station({ id }: { id: IpsStationId }) {
               >
                 {name}
               </Link>
-            ) : (
-              <button key={name} disabled title="Not built">
-                {name}
-                <small>Not built</small>
-              </button>
-            );
+            ) : null;
           })}
         </nav>
       </section>
@@ -397,7 +393,7 @@ function Station({ id }: { id: IpsStationId }) {
             </button>
           </header>
           <IpsScene {...scene} focus={focus} />
-          {details.map((k) => (
+          {details.filter(k=>state?.signals[k]?.status!=='UNMAPPED').map((k) => (
             <div key={k}>
               <span>{label(k)}</span>
               <b>{display(k)}</b>

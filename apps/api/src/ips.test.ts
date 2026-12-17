@@ -121,5 +121,19 @@ describe('IPS telemetry', () => {
       (await new ProcessHistory('ips01', IpsRecordSchema).read(query, true))
         .records,
     ).toEqual([]);
+
+    const runQuery = resolveIntakeBounds(
+      {
+        resolution: 'raw',
+        signal: 'p01_run',
+        limit: 10,
+        from: new Date(now - 5000).toISOString(),
+      },
+      now,
+    );
+    const runRows = (await history.read(runQuery, true)).records;
+    expect(runRows).toHaveLength(1);
+    expect(['ON', 'OFF']).toContain(runRows[0].value);
+    expect(typeof store.state.signals.p01_run.value).toBe('boolean');
   });
 });

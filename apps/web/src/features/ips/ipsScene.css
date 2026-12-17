@@ -53,3 +53,10 @@
     animation: none;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ips-water-swirl {
+    transform-origin: 0 0;
+    animation: ips-spin 1.65s linear infinite;
+  }
+}

@@ -48,7 +48,7 @@ async function main() {
         if (!demo) {
           await cell(meter)
             .filter({
-              hasText: /UNKNOWN|WAITING|OFFLINE|MISSING|UNMAPPED|NO_DATA/,
+              hasText: /—|Connecting|OFFLINE/,
             })
             .waitFor();
           const ids =

@@ -1,3 +1,4 @@
+import { displayStatus } from '../features/process/displayStatus.js';
 import { PlantPicker } from '../features/process/TrendSources.js';
 import { ScadaSelect } from '../components/ScadaSelect.js';
 import { usePlantScope } from '../features/process/usePlantScope.js';
@@ -289,7 +290,7 @@ function Bars({
               title={
                 label +
                 ' · ' +
-                (v === null ? (r?.status ?? 'Waiting') : fmt(v) + ' ' + unit)
+                (v === null ? displayStatus(r?.status) : fmt(v) + ' ' + unit)
               }
             >
               <span>{label}</span>
@@ -462,7 +463,7 @@ export function PlantSummary({
         <h2>{title} Overview</h2>
         {children}
         <span className="network-state" data-status={status}>
-          {status}
+          {displayStatus(status)}
         </span>
         <Link to={oht ? '/oht/' + oht : link(plant)}>
           Explore {plant === '/oht' && !oht ? '12 OHTs' : title}{' '}

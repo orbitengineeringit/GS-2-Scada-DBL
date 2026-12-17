@@ -1,3 +1,4 @@
+import { displayStatus } from './displayStatus.js';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
 import { useState, type ReactNode } from 'react';
 import type { IntakeSignal } from '@dbl-scada/contracts';
@@ -189,7 +190,7 @@ export function TripFeedback<Id extends string>({
                       : '')
                   }
                 >
-                  <b>{status}</b>
+                  <b>{displayStatus(status)}</b>
                   {trip?.sampledAt && (
                     <>
                       {' '}

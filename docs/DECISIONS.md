@@ -73,3 +73,5 @@ Supersedes the earlier missing ROF and sludge assignment notes. Use IO_FB1_ROF t
 
 ### Local WTP overview and detail references, 17 Dec 2026
 The blower detail shows blower 2 above 1, while the overview retains 1 above 2. The dedicated sludge view uses the local sump names with the same pump pairs and sensor IDs. The CWR drawing follows the 5.25 m scale. Filter, chemical and backwash artwork uses approximate 3.5, 2.25 and 4.5 m drawing spans respectively. These are visual guides only. Uninstrumented aeration, flash mixer, clarifier and well surfaces are illustrative. No percentage is generated for history, control or alarms. MLD remains unbound without a confirmed time basis.
+
+Filter graphics use representative sand, gravel and underdrains. Media composition, dimensions and water colours are illustrative. Current contract lacks verified per-bed wash phase signals. Pump RUN alone cannot identify a washing bed. Keep backwash animation isolated in the labelled process simulation pending PLC mapping.

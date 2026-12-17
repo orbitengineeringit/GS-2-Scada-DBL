@@ -1,3 +1,4 @@
+import { displayQuality } from './displayStatus.js';
 import { ProcessTrends } from './ProcessTrends.js';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
 import { ProcessReport } from './ProcessReport.js';
@@ -312,7 +313,7 @@ function TripSamples<Id extends string>({
           <Download size={16} /> {exporting ? 'Exporting…' : 'Export CSV'}
         </button>
       </div>
-      {exportError && <p role="alert">{exportError}</p>}
+      {exportError && <p role="alert">Export unavailable. Please retry.</p>}
       {validRange && (
         <p className="intake-period">
           {formatIst(new Date(validRange ? from : end).toISOString())} –{' '}
@@ -328,7 +329,7 @@ function TripSamples<Id extends string>({
         <p className="intake-empty">Loading {name} records…</p>
       ) : query.isError ? (
         <p role="alert" className="intake-empty">
-          {query.error.message}{' '}
+          Data temporarily unavailable.{' '}
           <button onClick={() => void query.refetch()}>Retry</button>
         </p>
       ) : query.data?.configured === false ? (
@@ -337,7 +338,7 @@ function TripSamples<Id extends string>({
           {signalFilter ? signalLabel(signalFilter) : name}.
         </p>
       ) : rows.length === 0 ? (
-        <p className="intake-empty">No asserted trip signals in this window.</p>
+        <p className="intake-empty">No trips recorded for this period.</p>
       ) : (
         <div className="intake-record-table">
           <table>
@@ -359,7 +360,7 @@ function TripSamples<Id extends string>({
                   <td>{formatIst(row.sampledAt)}</td>
                   <td>{signalLabel(row.signal)}</td>
                   <td>{displayValue(row, signalUnit)}</td>
-                  <td>{row.quality}</td>
+                  <td>{displayQuality(row.quality)}</td>
                 </tr>
               ))}
             </tbody>

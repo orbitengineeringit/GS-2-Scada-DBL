@@ -109,7 +109,8 @@ class LiveTelemetryStore {
     receivedAt: string,
     seq: number,
     bootId: string,
-    isDemo: boolean
+    isDemo: boolean,
+    explicitEmptyLevel = false
   ): OhtLiveState {
     const existing = this.states.get(ohtId);
     const now = Date.now();
@@ -156,7 +157,9 @@ class LiveTelemetryStore {
     };
 
     const supportsFlowMeter = ohtHasFlowMeter(ohtId);
-    const levelResolved = resolveMetric(metrics.level_pct, quality.level_pct, existing?.metrics.level_pct, existing?.quality.level_pct);
+    const levelResolved = explicitEmptyLevel
+      ? { value: null, quality: 'missing' as const }
+      : resolveMetric(metrics.level_pct, quality.level_pct, existing?.metrics.level_pct, existing?.quality.level_pct);
     const chlorineResolved = resolveMetric(metrics.chlorine_mg_l, quality.chlorine_mg_l, existing?.metrics.chlorine_mg_l, existing?.quality.chlorine_mg_l);
     const flowResolved = supportsFlowMeter
       ? resolveMetric(metrics.flow_m3h, quality.flow_m3h, existing?.metrics.flow_m3h, existing?.quality.flow_m3h)

@@ -33,6 +33,7 @@ export const IntakeDirectionSchema = z.enum([
 export const IntakeValueSchema = z.union([
   z.number().finite(),
   z.boolean(),
+  z.enum(['ON', 'OFF']),
   z.null(),
 ]);
 export const IntakeSignalSchema = z.object({

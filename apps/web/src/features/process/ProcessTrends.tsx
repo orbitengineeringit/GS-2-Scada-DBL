@@ -1,3 +1,4 @@
+import { displayStatus } from './displayStatus.js';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -237,7 +238,7 @@ export function ProcessTrends<Id extends string>({
           ? 'DEMO / SIMULATION'
           : selected.some(isLive)
             ? 'Live'
-            : 'Waiting for telemetry';
+            : 'Waiting for readings';
   return (
     <section className="process-trends space-y-5 min-w-0">
       <TrendControls
@@ -414,7 +415,7 @@ export function ProcessTrends<Id extends string>({
                     {source.label(id)}
                   </span>
                   <span className="block text-[10px] font-mono mt-0.5">
-                    {reading?.status ?? 'UNKNOWN'}
+                    {displayStatus(reading?.status)}
                   </span>
                 </span>
               </button>
@@ -472,7 +473,7 @@ export function ProcessTrends<Id extends string>({
         )}
         {(history.error || mismatch) && (
           <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
-            {history.error?.message ?? 'History source changed.'}{' '}
+            {history.error ? 'Trend data temporarily unavailable.' : 'History source changed.'}{' '}
             {live && 'Showing only samples observed here.'}{' '}
             <button
               className="font-semibold underline"
@@ -495,7 +496,7 @@ export function ProcessTrends<Id extends string>({
           empty={
             history.isFetching
               ? 'Loading historical observations…'
-              : 'No valid samples for the selected signals and time range.'
+              : 'No readings for this period.'
           }
         />
       </div>

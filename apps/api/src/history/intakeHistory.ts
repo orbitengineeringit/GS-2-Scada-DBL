@@ -11,6 +11,8 @@ import {
   IntakeRecordSchema,
   WtpRecordSchema,
   WtpSignalIdSchema,
+  normalizeProcessStoredValue,
+  toProcessNumericValue,
   type WtpRecord,
   type IntakeRecord,
 } from '@dbl-scada/contracts';
@@ -105,6 +107,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
       | 'ips18'
       | 'ips20',
     private recordSchema: z.ZodType<R>,
+    private readonly persistIntervalOverrideMs?: number,
   ) {
     this.trips = new ProcessTrips(process);
   }
@@ -112,25 +115,83 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
   private memory: R[] = [];
   private demoMemory: R[] = [];
   private pending = new Set<Promise<void>>();
+  private lastPersisted = new Map<
+    string,
+    { sampledMs: number; value: R['value']; quality: R['quality'] }
+  >();
   async drain() {
     await Promise.allSettled([...this.pending]);
+  }
+
+  private selectRecordsForPersistence(records: R[], intervalMs: number): R[] {
+    const out: R[] = [];
+    const nullHeartbeatMs = Math.max(intervalMs, 900_000);
+    for (const r of records) {
+      const sampledMs = Date.parse(r.sampledAt);
+      const prev = this.lastPersisted.get(r.signal);
+      if (!prev) {
+        out.push(r);
+        this.lastPersisted.set(r.signal, {
+          sampledMs: Number.isFinite(sampledMs) ? sampledMs : Date.now(),
+          value: r.value,
+          quality: r.quality,
+        });
+        continue;
+      }
+      const currentMs = Number.isFinite(sampledMs) ? sampledMs : prev.sampledMs;
+      const elapsed = currentMs - prev.sampledMs;
+      const isStateSignal = r.signal.endsWith('_run') || r.signal.endsWith('_trip');
+      const valueChanged = r.value !== prev.value;
+      const qualityChanged = r.quality !== prev.quality;
+      const isNullOrMissing = r.value === null || r.quality === 'missing';
+      const shouldPersist =
+        (isStateSignal && (valueChanged || qualityChanged)) ||
+        qualityChanged ||
+        (!isNullOrMissing && elapsed >= intervalMs) ||
+        (isNullOrMissing && elapsed >= nullHeartbeatMs);
+      if (shouldPersist) {
+        out.push(r);
+        if (currentMs >= prev.sampledMs) {
+          this.lastPersisted.set(r.signal, {
+            sampledMs: currentMs,
+            value: r.value,
+            quality: r.quality,
+          });
+        }
+      }
+    }
+    return out;
   }
 
   append(records: R[], demo: boolean) {
     if (!records.length) return;
     this.trips.append(records, demo);
+    const normalized = records.map((r) => ({
+      ...r,
+      value: normalizeProcessStoredValue(r.signal, r.value),
+    })) as R[];
     if (demo || env.STORAGE_MODE === 'memory') {
       const target = demo ? this.demoMemory : this.memory;
-      target.push(...records);
+      target.push(...normalized);
       if (target.length > 24_000) target.splice(0, target.length - 24_000);
       return;
     }
+    const persistIntervalMs =
+      this.persistIntervalOverrideMs ??
+      (env.NODE_ENV === 'test' && process.env.PROCESS_PERSIST_INTERVAL_MS === undefined
+        ? 0
+        : env.PROCESS_PERSIST_INTERVAL_MS);
+    const batch =
+      persistIntervalMs > 0
+        ? this.selectRecordsForPersistence(normalized, persistIntervalMs)
+        : normalized;
+    if (!batch.length) return;
     if (this.pending.size >= 32) {
-      if (!scadaDb.getSpool()?.append(this.process, records))
+      if (!scadaDb.getSpool()?.append(this.process, batch))
         console.error(this.process + ' observation queue exceeded');
       return;
     }
-    const write = scadaDb.saveProcessBatch(this.process, records);
+    const write = scadaDb.saveProcessBatch(this.process, batch);
     this.pending.add(write);
     void write.finally(() => this.pending.delete(write));
   }
@@ -150,7 +211,9 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
         : start <= end
           ? minute + ' BETWEEN $5 AND $6'
           : '(' + minute + ' >= $5 OR ' + minute + ' <= $6)';
-    const base = `SELECT sampled_at,signal,value,quality,${timeBucket} AS bucket FROM ${this.process}_observations
+    const normalizeValueSql = (col: string, sigCol: string) =>
+      `CASE WHEN right(${sigCol},4)='_run' THEN CASE WHEN ${col}='true'::jsonb THEN '"ON"'::jsonb WHEN ${col}='false'::jsonb THEN '"OFF"'::jsonb ELSE ${col} END ELSE ${col} END`;
+    const base = `SELECT sampled_at,signal,${normalizeValueSql('value', 'signal')} AS value,quality,${timeBucket} AS bucket FROM ${this.process}_observations
       WHERE sampled_at >= $1 AND sampled_at < $2 AND ($3::text[] IS NULL OR signal=ANY($3))
         AND ($4::boolean = false OR (right(signal,5)='_trip' AND value='true'::jsonb AND quality='good'))
         AND ($5::text IS NULL AND $6::text IS NULL OR ${hours})`;
@@ -163,7 +226,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
     const daily = step === 86400;
     const indexed =
       !tripsOnly &&
-      (daily || (step >= 300 && !query.timeOfDayStart && !query.timeOfDayEnd));
+      (daily || (step >= 60 && !query.timeOfDayStart && !query.timeOfDayEnd));
     const dayWindow =
       !daily || (start === '00:00' && end === '23:59')
         ? 'TRUE'
@@ -176,10 +239,14 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
       SELECT n.signal FROM keys k CROSS JOIN LATERAL
         (SELECT signal FROM ${table} WHERE signal > k.signal ORDER BY signal LIMIT 1) n
     ), bounds AS (
-      SELECT greatest($1::timestamptz,(SELECT min(sampled_at) FROM ${table})) AS lo,
-             least($2::timestamptz - interval '1 microsecond',(SELECT max(sampled_at) FROM ${table})) AS hi
+      SELECT CASE WHEN mn IS NOT NULL THEN greatest($1::timestamptz, mn) END AS lo,
+             CASE WHEN mx IS NOT NULL THEN least($2::timestamptz - interval '1 microsecond', mx) END AS hi
+      FROM (
+        SELECT (SELECT min(sampled_at) FROM ${table} WHERE sampled_at >= $1 AND sampled_at < $2) AS mn,
+               (SELECT max(sampled_at) FROM ${table} WHERE sampled_at >= $1 AND sampled_at < $2) AS mx
+      ) b
     ), latest AS (
-      SELECT d.bucket,k.signal,r.value,r.quality FROM bounds
+      SELECT d.bucket,k.signal,${normalizeValueSql('r.value', 'k.signal')} AS value,r.quality FROM bounds
       CROSS JOIN LATERAL generate_series(
         date_bin(interval '${step} seconds', lo, timestamptz '2000-01-01 00:00:00+05:30'),
         hi, interval '${step} seconds') d(bucket)
@@ -233,6 +300,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
       await client.query(
         "SET LOCAL idle_in_transaction_session_timeout = '60s'",
       );
+      await client.query("SET LOCAL statement_timeout = '120000'");
       const order = query.order === 'asc' ? 'ASC' : 'DESC';
       await client.query(
         'DECLARE report_rows NO SCROLL CURSOR FOR ' +
@@ -333,12 +401,13 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
           r.count++;
           if (row.quality === 'good' && row.value !== null) {
             r.valid++;
-            if (typeof row.value === 'number') {
-              if (r.count <= 16) r.trend.unshift(row.value);
+            const num = toProcessNumericValue(row.value);
+            if (num !== null) {
+              if (r.count <= 16) r.trend.unshift(num);
               r.average =
-                (r.average ?? 0) + (row.value - (r.average ?? 0)) / r.valid;
-              r.minimum = Math.min(r.minimum ?? row.value, row.value);
-              r.maximum = Math.max(r.maximum ?? row.value, row.value);
+                (r.average ?? 0) + (num - (r.average ?? 0)) / r.valid;
+              r.minimum = Math.min(r.minimum ?? num, num);
+              r.maximum = Math.max(r.maximum ?? num, num);
             }
           } else if (r.count === 1) r.latest = null;
           stats.set(row.signal, r);
@@ -359,38 +428,55 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
     } else {
       const [cursorDate, cursorId] = query.cursor?.split('|') ?? [];
       const { cte, args } = this.buildSql(query, tripsOnly);
-      const pool = scadaDb.getIntakePool();
-      if (query.summary) {
-        const stats = await pool.query(
+      const client = await scadaDb.getIntakePool().connect();
+      try {
+        await client.query('BEGIN READ ONLY');
+        await client.query("SET LOCAL statement_timeout = '30000'");
+        if (query.summary) {
+          const stats = await client.query(
+            cte +
+              `, measured AS (
+            SELECT *, row_number() OVER(PARTITION BY signal ORDER BY bucket DESC) AS position,
+              CASE
+                WHEN quality='good' AND jsonb_typeof(value)='number' THEN value::text::float8
+                WHEN quality='good' AND value IN ('true'::jsonb, '"ON"'::jsonb) THEN 1::float8
+                WHEN quality='good' AND value IN ('false'::jsonb, '"OFF"'::jsonb) THEN 0::float8
+              END AS reading FROM filtered
+          ), totals AS (
+            SELECT signal,count(*)::int AS count, (count(*) FILTER(WHERE quality='good' AND value <> 'null'::jsonb))::int AS valid,
+              avg(reading) AS average,min(reading) AS minimum,max(reading) AS maximum,max(bucket) AS stamp,
+              COALESCE(array_agg(reading ORDER BY bucket) FILTER(WHERE position<=16 AND reading IS NOT NULL), '{}'::float8[]) AS trend
+            FROM measured GROUP BY signal
+          ) SELECT t.signal,t.count,t.valid,t.trend,t.average,t.minimum,t.maximum,CASE WHEN f.quality='good' THEN f.value END AS latest
+            FROM totals t JOIN filtered f ON t.signal=f.signal AND t.stamp=f.bucket`,
+            args,
+          );
+          summary = stats.rows;
+        }
+        const result = await client.query(
           cte +
-            `, measured AS (
-          SELECT *, row_number() OVER(PARTITION BY signal ORDER BY bucket DESC) AS position, CASE WHEN quality='good' AND jsonb_typeof(value)='number' THEN value::text::float8 END AS reading FROM filtered
-        ), totals AS (
-          SELECT signal,count(*)::int AS count, (count(*) FILTER(WHERE quality='good' AND value <> 'null'::jsonb))::int AS valid,
-            avg(reading) AS average,min(reading) AS minimum,max(reading) AS maximum,max(bucket) AS stamp,
-            COALESCE(array_agg(reading ORDER BY bucket) FILTER(WHERE position<=16 AND reading IS NOT NULL), '{}'::float8[]) AS trend
-          FROM measured GROUP BY signal
-        ) SELECT t.signal,t.count,t.valid,t.trend,t.average,t.minimum,t.maximum,CASE WHEN f.quality='good' THEN f.value END AS latest
-          FROM totals t JOIN filtered f ON t.signal=f.signal AND t.stamp=f.bucket`,
-          args,
+            ` SELECT bucket,signal,value,quality FROM filtered
+           WHERE ($8::timestamptz IS NULL OR bucket ${ascending ? '>' : '<'} $8 OR (bucket=$8 AND signal>$9))
+           ORDER BY bucket ${ascending ? 'ASC' : 'DESC'},signal ASC LIMIT $10`,
+          [...args, cursorDate ?? null, cursorId ?? null, query.limit + 1],
         );
-        summary = stats.rows;
+        rows = result.rows.map((row) =>
+          this.recordSchema.parse({
+            sampledAt: new Date(row.bucket).toISOString(),
+            signal: row.signal,
+            value: row.value,
+            quality: row.quality,
+          }),
+        );
+      } finally {
+        let discard = false;
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          discard = true;
+        }
+        client.release(discard);
       }
-      const result = await pool.query(
-        cte +
-          ` SELECT bucket,signal,value,quality FROM filtered
-         WHERE ($8::timestamptz IS NULL OR bucket ${ascending ? '>' : '<'} $8 OR (bucket=$8 AND signal>$9))
-         ORDER BY bucket ${ascending ? 'ASC' : 'DESC'},signal ASC LIMIT $10`,
-        [...args, cursorDate ?? null, cursorId ?? null, query.limit + 1],
-      );
-      rows = result.rows.map((row) =>
-        this.recordSchema.parse({
-          sampledAt: new Date(row.bucket).toISOString(),
-          signal: row.signal,
-          value: row.value,
-          quality: row.quality,
-        }),
-      );
     }
     const records = rows.slice(0, query.limit);
     const last = records.at(-1);
