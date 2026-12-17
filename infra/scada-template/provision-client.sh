@@ -92,8 +92,44 @@ mkdir -p \
 # postgres:17-bookworm runs postgres as UID/GID 999; node runtime runs as UID/GID 1000
 chown -R 999:999 "${CLIENT_DIR}/data/pgdata" "${CLIENT_DIR}/backups/pgbackrest" 2>/dev/null || true
 chown -R 1000:1000 "${CLIENT_DIR}/data/spool" "${CLIENT_DIR}/data/exports" 2>/dev/null || true
-chmod 700 "${CLIENT_DIR}/data/pgdata" "${CLIENT_DIR}/backups/pgbackrest" "${CLIENT_DIR}/certs"
-chmod 755 "${CLIENT_DIR}/data/maintenance"
+chmod 700 "${CLIENT_DIR}/data/pgdata" "${CLIENT_DIR}/backups/pgbackrest"
+chmod 755 "${CLIENT_DIR}/certs" "${CLIENT_DIR}/data/maintenance"
+
+if ! command -v openssl >/dev/null 2>&1; then
+  echo "ERROR: openssl is required to generate internal PostgreSQL TLS CA certificates." >&2
+  exit 1
+fi
+
+echo "[provision] Generating internal PostgreSQL TLS CA & server cert (SAN: db, ${CLIENT_SLUG}-db, localhost, 127.0.0.1)..."
+openssl genrsa -out "${CLIENT_DIR}/certs/pg-ca.key" 4096 >/dev/null 2>&1
+openssl req -x509 -new -nodes -key "${CLIENT_DIR}/certs/pg-ca.key" \
+  -sha256 -days 3650 \
+  -subj "/CN=${CLIENT_SLUG}-pg-ca" \
+  -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign" \
+  -out "${CLIENT_DIR}/certs/pg-ca.crt"
+
+openssl genrsa -out "${CLIENT_DIR}/certs/pg-server.key" 2048 >/dev/null 2>&1
+openssl req -new -key "${CLIENT_DIR}/certs/pg-server.key" \
+  -subj "/CN=db" \
+  -out "${CLIENT_DIR}/certs/pg-server.csr"
+
+cat > "${CLIENT_DIR}/certs/pg-server.ext" <<EOF
+authorityKeyIdentifier=keyid,issuer
+basicConstraints=CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:db,DNS:${CLIENT_SLUG}-db,DNS:localhost,IP:127.0.0.1
+EOF
+
+openssl x509 -req -in "${CLIENT_DIR}/certs/pg-server.csr" \
+  -CA "${CLIENT_DIR}/certs/pg-ca.crt" -CAkey "${CLIENT_DIR}/certs/pg-ca.key" -CAcreateserial \
+  -out "${CLIENT_DIR}/certs/pg-server.crt" -days 3650 -sha256 \
+  -extfile "${CLIENT_DIR}/certs/pg-server.ext" >/dev/null 2>&1
+
+rm -f "${CLIENT_DIR}/certs/pg-server.csr" "${CLIENT_DIR}/certs/pg-server.ext" "${CLIENT_DIR}/certs/pg-ca.srl"
+chmod 600 "${CLIENT_DIR}/certs/pg-ca.key" "${CLIENT_DIR}/certs/pg-server.key"
+chmod 644 "${CLIENT_DIR}/certs/pg-ca.crt" "${CLIENT_DIR}/certs/pg-server.crt"
 
 cp "${SCRIPT_DIR}/docker-compose.client.yml" "${CLIENT_DIR}/docker-compose.yml"
 
@@ -115,7 +151,8 @@ sed \
 sed \
   -e "s|^CORS_ORIGIN=.*|CORS_ORIGIN=https://${DOMAIN}|" \
   -e "s|^SESSION_SECRET=.*|SESSION_SECRET=${SESSION_SECRET}|" \
-  -e "s|^DATABASE_URL=.*|DATABASE_URL=postgresql://scada:${PG_PASSWORD}@db:5432/scada?sslmode=disable|" \
+  -e "s|^DATABASE_URL=.*|DATABASE_URL=postgresql://scada:${PG_PASSWORD}@db:5432/scada|" \
+  -e "s|^DATABASE_SSL_CA=.*|DATABASE_SSL_CA=/etc/scada/certs/pg-ca.crt|" \
   -e "s|^MQTT_CLIENT_ID=.*|MQTT_CLIENT_ID=${CLIENT_SLUG}-scada-gateway|" \
   "${SCRIPT_DIR}/app.env.client.example" > "${CLIENT_DIR}/app.env"
 
@@ -145,6 +182,7 @@ cat <<EOF
   Directory : ${CLIENT_DIR}
   App Port  : 127.0.0.1:${APP_PORT}
   Domain    : https://${DOMAIN}
+  PG TLS CA : ${CLIENT_DIR}/certs/pg-ca.crt (mounted to /etc/scada/certs/pg-ca.crt)
 
 Next steps:
   1. Edit ${CLIENT_DIR}/app.env and replace:

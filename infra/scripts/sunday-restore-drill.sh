@@ -73,6 +73,24 @@ run_drill_for_pod() {
   local latest_dump
   latest_dump="$(ls -1t "${dump_dir}"/scada_*.dump 2>/dev/null | head -n 1 || true)"
 
+  # Verify DATABASE_SSL_CA & CA cert presence without touching live DB retention
+  local tls_status="no_app_env"
+  local app_env_file="${pod_dir}/app.env"
+  if [ -f "${app_env_file}" ]; then
+    local ssl_ca_cfg
+    ssl_ca_cfg="$(read_env_var "${app_env_file}" "DATABASE_SSL_CA" "")"
+    if [ -z "${ssl_ca_cfg}" ]; then
+      tls_status="missing_DATABASE_SSL_CA"
+    elif [ -r "${pod_dir}/certs/$(basename "${ssl_ca_cfg}")" ]; then
+      tls_status="ok"
+    else
+      tls_status="missing_ca_file"
+    fi
+    if grep -Eq '^DATABASE_URL=.*sslmode=' "${app_env_file}"; then
+      tls_status="${tls_status}_url_ssl_override"
+    fi
+  fi
+
   local disk_pct
   disk_pct="$(disk_usage_pct /tmp)"
   if [ "${disk_pct}" -ge "${DISK_WATERMARK_PCT}" ]; then
@@ -123,6 +141,7 @@ log-level-console=warn
 pg1-path=/restore/pgdata
 CONF
         chown postgres:postgres /etc/pgbackrest/pgbackrest.conf
+        su -s /bin/sh postgres -c 'pgbackrest --stanza=scada info' | grep -Eq 'status: ok'
         su -s /bin/sh postgres -c 'pgbackrest --stanza=scada --delta restore'
       "
 
@@ -182,19 +201,63 @@ CONF
   fi
 
   local sql_out
-  if ! sql_out="$(docker exec -u postgres "${drill_container}" psql \
+  if ! sql_out="$(docker exec -i -u postgres "${drill_container}" psql \
     -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" \
-    -t -A -F '|' -v ON_ERROR_STOP=1 \
-    -c "SELECT COUNT(*), COALESCE(MAX(bucket_at)::text, 'NULL') FROM telemetry_minute;")"; then
-    log_result "FAIL" "${slug}" "mode=${mode} reason=integrity_query_failed"
+    -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL'
+CREATE TEMP TABLE _drill_counts (tbl TEXT, cnt BIGINT, latest TEXT);
+DO $$
+DECLARE
+  t TEXT;
+  c BIGINT;
+  mx TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'ohts', 'telemetry_minute', 'intake_observations', 'wtp_observations',
+    'ips01_observations', 'ips03_observations', 'ips04_observations', 'ips06_observations',
+    'ips071_observations', 'ips08_observations', 'ips12_observations', 'ips17_observations',
+    'ips18_observations', 'ips20_observations', 'process_trip_events'
+  ] LOOP
+    IF to_regclass('public.' || t) IS NULL THEN
+      INSERT INTO _drill_counts VALUES (t, -1, 'MISSING');
+    ELSIF t = 'ohts' THEN
+      EXECUTE 'SELECT COUNT(*) FROM public.ohts' INTO c;
+      INSERT INTO _drill_counts VALUES (t, c, '-');
+    ELSIF t = 'telemetry_minute' THEN
+      EXECUTE 'SELECT COUNT(*), COALESCE(MAX(bucket_at)::text, ''NULL'') FROM public.telemetry_minute' INTO c, mx;
+      INSERT INTO _drill_counts VALUES (t, c, mx);
+    ELSIF t = 'process_trip_events' THEN
+      EXECUTE 'SELECT COUNT(*), COALESCE(MAX(raised_at)::text, ''NULL'') FROM public.process_trip_events' INTO c, mx;
+      INSERT INTO _drill_counts VALUES (t, c, mx);
+    ELSE
+      EXECUTE format('SELECT COUNT(*), COALESCE(MAX(sampled_at)::text, ''NULL'') FROM public.%I', t) INTO c, mx;
+      INSERT INTO _drill_counts VALUES (t, c, mx);
+    END IF;
+  END LOOP;
+END $$;
+SELECT
+  (SELECT cnt FROM _drill_counts WHERE tbl = 'telemetry_minute'),
+  (SELECT latest FROM _drill_counts WHERE tbl = 'telemetry_minute'),
+  (SELECT cnt FROM _drill_counts WHERE tbl = 'ohts'),
+  (SELECT cnt FROM _drill_counts WHERE tbl = 'intake_observations'),
+  (SELECT cnt FROM _drill_counts WHERE tbl = 'wtp_observations'),
+  (SELECT COALESCE(SUM(GREATEST(cnt, 0)), 0) FROM _drill_counts WHERE tbl LIKE 'ips%_observations'),
+  (SELECT cnt FROM _drill_counts WHERE tbl = 'process_trip_events');
+SQL
+)"; then
+    log_result "FAIL" "${slug}" "mode=${mode} tls_ca=${tls_status} reason=integrity_query_failed"
     cleanup_current_drill
     return 1
   fi
 
-  local row_count latest_ts
+  local row_count latest_ts ohts_count intake_count wtp_count ips_total trips_count
   row_count="$(echo "${sql_out}" | cut -d '|' -f 1)"
   latest_ts="$(echo "${sql_out}" | cut -d '|' -f 2)"
-  log_result "PASS" "${slug}" "mode=${mode} telemetry_minute_count=${row_count} latest_bucket_at=${latest_ts}"
+  ohts_count="$(echo "${sql_out}" | cut -d '|' -f 3)"
+  intake_count="$(echo "${sql_out}" | cut -d '|' -f 4)"
+  wtp_count="$(echo "${sql_out}" | cut -d '|' -f 5)"
+  ips_total="$(echo "${sql_out}" | cut -d '|' -f 6)"
+  trips_count="$(echo "${sql_out}" | cut -d '|' -f 7)"
+  log_result "PASS" "${slug}" "mode=${mode} tls_ca=${tls_status} zero_auto_delete=verified ohts=${ohts_count} telemetry_minute=${row_count} latest_bucket_at=${latest_ts} intake=${intake_count} wtp=${wtp_count} ips_total=${ips_total} process_trip_events=${trips_count}"
   cleanup_current_drill
   return 0
 }

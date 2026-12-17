@@ -2,9 +2,14 @@
 set -euo pipefail
 
 # =============================================================================
-# Idempotent Monthly Partition Manager (telemetry_minute & telemetry_hour)
+# Idempotent Monthly Partition Manager
 # Ensures partitions exist for the current month and next 6 UTC months across
-# all active pods under /srv/scadas/*/. Safe no-op if tables are unpartitioned.
+# all active pods under /srv/scadas/*/ for:
+#   - telemetry_minute, telemetry_hour (key: bucket_at)
+#   - intake_observations, wtp_observations, and all 10 ips*_observations
+#     (ips01, ips03, ips04, ips06, ips071 [IPS-07.1], ips08, ips12, ips17,
+#      ips18, ips20; key: sampled_at)
+# Safe no-op for any table that does not exist or is unpartitioned (relkind != 'p').
 # =============================================================================
 
 SCADAS_BASE="${SCADAS_BASE_DIR:-/srv/scadas}"
@@ -41,6 +46,7 @@ ensure_pod_partitions() {
 DO \$\$
 DECLARE
   tbl TEXT;
+  ts_col TEXT;
   rel_kind CHAR;
   m INT;
   start_ts TIMESTAMPTZ;
@@ -48,7 +54,22 @@ DECLARE
   part_name TEXT;
   default_overlap BIGINT;
 BEGIN
-  FOREACH tbl IN ARRAY ARRAY['telemetry_minute', 'telemetry_hour']
+  FOREACH tbl IN ARRAY ARRAY[
+    'telemetry_minute',
+    'telemetry_hour',
+    'intake_observations',
+    'wtp_observations',
+    'ips01_observations',
+    'ips03_observations',
+    'ips04_observations',
+    'ips06_observations',
+    'ips071_observations',
+    'ips08_observations',
+    'ips12_observations',
+    'ips17_observations',
+    'ips18_observations',
+    'ips20_observations'
+  ]
   LOOP
     SELECT c.relkind INTO rel_kind
     FROM pg_class c
@@ -60,6 +81,11 @@ BEGIN
       CONTINUE;
     END IF;
 
+    ts_col := CASE
+      WHEN tbl IN ('telemetry_minute', 'telemetry_hour') THEN 'bucket_at'
+      ELSE 'sampled_at'
+    END;
+
     FOR m IN 0..${MONTHS_AHEAD} LOOP
       start_ts := ((date_trunc('month', NOW() AT TIME ZONE 'UTC') + make_interval(months => m)) AT TIME ZONE 'UTC');
       end_ts := ((date_trunc('month', NOW() AT TIME ZONE 'UTC') + make_interval(months => m + 1)) AT TIME ZONE 'UTC');
@@ -68,8 +94,8 @@ BEGIN
       IF to_regclass('public.' || part_name) IS NULL THEN
         IF to_regclass('public.' || tbl || '_default') IS NOT NULL THEN
           EXECUTE format(
-            'SELECT COUNT(*) FROM %I WHERE bucket_at >= \$1 AND bucket_at < \$2',
-            tbl || '_default'
+            'SELECT COUNT(*) FROM %I WHERE %I >= \$1 AND %I < \$2',
+            tbl || '_default', ts_col, ts_col
           ) INTO default_overlap USING start_ts, end_ts;
           IF default_overlap > 0 THEN
             RAISE WARNING '[ensure-partitions] Skipping %: %_default contains % overlapping rows for [% -> %).',

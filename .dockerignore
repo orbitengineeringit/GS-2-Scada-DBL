@@ -68,16 +68,16 @@ node_modules/
 .turbo/
 *.tsbuildinfo
 
-# Infrastructure, local volumes & backups
+# Infrastructure, local volumes & backups (root-anchored where needed)
 infra/
 db/
 docker/
 docker-compose*.yml
 Dockerfile*
 .dockerignore
-backups/
-pgdata/
-pgbackrest/
-spool/
-exports/
-volumes/
+/backups/
+/pgdata/
+/pgbackrest/
+/spool/
+/exports/
+/volumes/

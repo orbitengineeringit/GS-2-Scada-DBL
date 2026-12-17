@@ -50,8 +50,13 @@ fi
 
 # Primary mode: Containerized pod under /srv/scadas/dbl/
 if [ -f "${DBL_POD_DIR}/docker-compose.yml" ]; then
+  CLIENT_SLUG="$(read_env_var "${DBL_POD_DIR}/.env" "CLIENT_SLUG" "dbl")"
+  PG_USER="$(read_env_var "${DBL_POD_DIR}/.env" "POSTGRES_USER" "scada")"
+  PG_DB="$(read_env_var "${DBL_POD_DIR}/.env" "POSTGRES_DB" "scada")"
   APP_PORT="$(read_env_var "${DBL_POD_DIR}/.env" "APP_PORT" "3001")"
-  HEALTH_URL="http://127.0.0.1:${APP_PORT}/health/ready"
+  DB_CONTAINER="${CLIENT_SLUG}-db"
+  LIVE_URL="http://127.0.0.1:${APP_PORT}/health/live"
+  READY_URL="http://127.0.0.1:${APP_PORT}/health/ready"
 
   echo "[deploy] Building hardened container images (${SCADA_APP_IMAGE}, ${SCADA_DB_IMAGE})..."
   docker build -t "${SCADA_APP_IMAGE}" -f "${APP_DIR}/Dockerfile" "${APP_DIR}"
@@ -61,16 +66,100 @@ if [ -f "${DBL_POD_DIR}/docker-compose.yml" ]; then
     cp "${APP_DIR}/infra/scada-template/docker-compose.client.yml" "${DBL_POD_DIR}/docker-compose.yml"
   fi
 
-  cd "${DBL_POD_DIR}"
-  echo "[deploy] Ensuring PostgreSQL pod container is up and healthy..."
-  docker compose up -d db
-
-  # Ensure monthly partitions exist before rolling app swap
-  if [ -x "${APP_DIR}/infra/scripts/ensure-partitions.sh" ]; then
-    "${APP_DIR}/infra/scripts/ensure-partitions.sh" || true
+  # Keep initdb SQL copies in sync for future inspect/bootstrap
+  mkdir -p "${DBL_POD_DIR}/initdb/migrations" "${DBL_POD_DIR}/initdb/seed" "${DBL_POD_DIR}/certs"
+  chmod 755 "${DBL_POD_DIR}/certs"
+  if [ -d "${APP_DIR}/db/migrations" ]; then
+    cp "${APP_DIR}/db/migrations/"*.sql "${DBL_POD_DIR}/initdb/migrations/" 2>/dev/null || true
+  fi
+  if [ -d "${APP_DIR}/db/seed" ]; then
+    cp "${APP_DIR}/db/seed/"*.sql "${DBL_POD_DIR}/initdb/seed/" 2>/dev/null || true
   fi
 
-  echo "[deploy] Performing graceful rolling swap of dbl-app (30s SIGTERM drain + spool flush)..."
+  # Ensure internal PostgreSQL TLS CA & server cert exist (non-destructive if already present)
+  if [ ! -f "${DBL_POD_DIR}/certs/pg-ca.crt" ] || [ ! -f "${DBL_POD_DIR}/certs/pg-server.crt" ] || [ ! -f "${DBL_POD_DIR}/certs/pg-server.key" ]; then
+    if command -v openssl >/dev/null 2>&1; then
+      echo "[deploy] Generating missing internal PostgreSQL TLS CA & server cert in ${DBL_POD_DIR}/certs..."
+      openssl genrsa -out "${DBL_POD_DIR}/certs/pg-ca.key" 4096 >/dev/null 2>&1
+      openssl req -x509 -new -nodes -key "${DBL_POD_DIR}/certs/pg-ca.key" \
+        -sha256 -days 3650 \
+        -subj "/CN=${CLIENT_SLUG}-pg-ca" \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" \
+        -out "${DBL_POD_DIR}/certs/pg-ca.crt"
+      openssl genrsa -out "${DBL_POD_DIR}/certs/pg-server.key" 2048 >/dev/null 2>&1
+      openssl req -new -key "${DBL_POD_DIR}/certs/pg-server.key" \
+        -subj "/CN=db" \
+        -out "${DBL_POD_DIR}/certs/pg-server.csr"
+      cat > "${DBL_POD_DIR}/certs/pg-server.ext" <<EOF
+authorityKeyIdentifier=keyid,issuer
+basicConstraints=CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:db,DNS:${CLIENT_SLUG}-db,DNS:localhost,IP:127.0.0.1
+EOF
+      openssl x509 -req -in "${DBL_POD_DIR}/certs/pg-server.csr" \
+        -CA "${DBL_POD_DIR}/certs/pg-ca.crt" -CAkey "${DBL_POD_DIR}/certs/pg-ca.key" -CAcreateserial \
+        -out "${DBL_POD_DIR}/certs/pg-server.crt" -days 3650 -sha256 \
+        -extfile "${DBL_POD_DIR}/certs/pg-server.ext" >/dev/null 2>&1
+      rm -f "${DBL_POD_DIR}/certs/pg-server.csr" "${DBL_POD_DIR}/certs/pg-server.ext" "${DBL_POD_DIR}/certs/pg-ca.srl"
+      chmod 600 "${DBL_POD_DIR}/certs/pg-ca.key" "${DBL_POD_DIR}/certs/pg-server.key"
+      chmod 644 "${DBL_POD_DIR}/certs/pg-ca.crt" "${DBL_POD_DIR}/certs/pg-server.crt"
+    else
+      echo "[deploy] WARNING: openssl not found; cannot auto-generate internal PostgreSQL TLS certs." >&2
+    fi
+  fi
+
+  # Warn clearly if app.env still has legacy ?sslmode=disable or lacks DATABASE_SSL_CA
+  if [ -f "${DBL_POD_DIR}/app.env" ]; then
+    if grep -Eq '^DATABASE_URL=.*sslmode=' "${DBL_POD_DIR}/app.env"; then
+      echo "[deploy] WARNING: ${DBL_POD_DIR}/app.env DATABASE_URL contains sslmode override; remove it and set DATABASE_SSL_CA=/etc/scada/certs/pg-ca.crt." >&2
+    fi
+    if ! grep -Eq '^DATABASE_SSL_CA=.+' "${DBL_POD_DIR}/app.env"; then
+      echo "[deploy] WARNING: ${DBL_POD_DIR}/app.env is missing DATABASE_SSL_CA=/etc/scada/certs/pg-ca.crt." >&2
+    fi
+  fi
+
+  cd "${DBL_POD_DIR}"
+  echo "[deploy] Ensuring PostgreSQL pod container (${DB_CONTAINER}) is up and healthy..."
+  docker compose up -d db
+
+  db_ready=0
+  for _ in $(seq 1 60); do
+    if docker exec -u postgres "${DB_CONTAINER}" pg_isready -h /var/run/postgresql -U "${PG_USER}" -d "${PG_DB}" >/dev/null 2>&1; then
+      db_ready=1
+      break
+    fi
+    sleep 1
+  done
+  if [ "${db_ready}" -ne 1 ]; then
+    echo "[deploy] ERROR: ${DB_CONTAINER} did not become ready within 60s!" >&2
+    docker compose logs --tail 40 db || true
+    exit 1
+  fi
+
+  # Apply idempotent SQL migrations and OHT seed (zero drop/truncate/delete)
+  echo "[deploy] Applying idempotent SQL migrations & OHT seed against ${DB_CONTAINER}..."
+  if [ -d "${APP_DIR}/db/migrations" ]; then
+    while IFS= read -r sql_file; do
+      [ -f "${sql_file}" ] || continue
+      echo "[deploy]   Applying migration $(basename "${sql_file}")..."
+      docker exec -i -u postgres "${DB_CONTAINER}" psql \
+        -h /var/run/postgresql -U "${PG_USER}" -d "${PG_DB}" -v ON_ERROR_STOP=1 < "${sql_file}"
+    done < <(LC_ALL=C find "${APP_DIR}/db/migrations" -maxdepth 1 -type f -name '*.sql' | LC_ALL=C sort)
+  fi
+  if [ -f "${APP_DIR}/db/seed/001_seed_ohts.sql" ]; then
+    echo "[deploy]   Applying seed 001_seed_ohts.sql..."
+    docker exec -i -u postgres "${DB_CONTAINER}" psql \
+      -h /var/run/postgresql -U "${PG_USER}" -d "${PG_DB}" -v ON_ERROR_STOP=1 < "${APP_DIR}/db/seed/001_seed_ohts.sql"
+  fi
+
+  # Ensure monthly partitions exist (+6 months ahead) before rolling app swap
+  if [ -x "${APP_DIR}/infra/scripts/ensure-partitions.sh" ]; then
+    "${APP_DIR}/infra/scripts/ensure-partitions.sh"
+  fi
+
+  echo "[deploy] Performing graceful rolling swap of ${CLIENT_SLUG}-app (30s SIGTERM drain + spool flush)..."
   docker compose up -d --no-deps --force-recreate app
 
   if command -v nginx >/dev/null 2>&1; then
@@ -78,22 +167,23 @@ if [ -f "${DBL_POD_DIR}/docker-compose.yml" ]; then
   fi
 
   for i in $(seq 1 30); do
-    if curl -fsS "${HEALTH_URL}" | grep -q '"ready":true'; then
-      echo "[deploy] Containerized health check passed on attempt ${i}."
+    if curl -fsS "${LIVE_URL}" >/dev/null 2>&1 && curl -fsS "${READY_URL}" | grep -q '"ready":true'; then
+      echo "[deploy] Containerized health checks (/health/live & /health/ready) passed on attempt ${i}."
       docker image prune -f >/dev/null 2>&1 || true
       exit 0
     fi
     sleep 2
   done
 
-  echo "[deploy] ERROR: ${HEALTH_URL} did not become ready in time!" >&2
+  echo "[deploy] ERROR: ${LIVE_URL} or ${READY_URL} did not become ready in time!" >&2
   docker compose logs --tail 40 app || true
   exit 1
 fi
 
 # Fallback mode: Legacy systemd + pnpm host deployment
 if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files dbl-scada-api.service >/dev/null 2>&1; then
-  HEALTH_URL="http://127.0.0.1:3001/health/ready"
+  LIVE_URL="http://127.0.0.1:3001/health/live"
+  READY_URL="http://127.0.0.1:3001/health/ready"
   echo "[deploy] Using legacy systemd deployment fallback..."
 
   pnpm install --frozen-lockfile
@@ -104,14 +194,14 @@ if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files dbl-scada-a
   sudo /bin/systemctl reload nginx
 
   for i in $(seq 1 15); do
-    if curl -fsS "${HEALTH_URL}" | grep -q '"ready":true'; then
-      echo "[deploy] Legacy systemd health check passed on attempt ${i}."
+    if curl -fsS "${LIVE_URL}" >/dev/null 2>&1 && curl -fsS "${READY_URL}" | grep -q '"ready":true'; then
+      echo "[deploy] Legacy systemd health checks (/health/live & /health/ready) passed on attempt ${i}."
       exit 0
     fi
     sleep 2
   done
 
-  echo "[deploy] ERROR: ${HEALTH_URL} did not become ready in time!" >&2
+  echo "[deploy] ERROR: ${LIVE_URL} or ${READY_URL} did not become ready in time!" >&2
   sudo /bin/journalctl -u dbl-scada-api -n 30 --no-pager || true
   exit 1
 fi

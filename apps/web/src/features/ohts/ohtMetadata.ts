@@ -62,8 +62,8 @@ export function useOhtMetadata(ohtId: OhtId): OhtMetadata {
 
 /**
  * Primary display name for an OHT:
- * Returns configured project name when distinct from ID (e.g. "OHT N 25 Hanspur", "OHT N03-01 Khimla", "OHT N07 Khetpaliya", "OHT N08-02 Jodmi", "OHT N14-1 Kundaliya", "OHT N18 Amarpura", "OHT N19 Kadikhurd"),
- * otherwise returns the canonical OHT ID ("OHT-09" .. "OHT-12").
+ * Returns configured project name when distinct from ID (e.g. "OHT N 25 Hanspur", "OHT N03-01 Khimla", "OHT N07 Khetpaliya", "OHT N08-02 Jodmi", "OHT N14-1 Kundaliya", "OHT N18 Amarpura", "OHT N19 Kadikhurd", "OHT N28 Ratanpura"),
+ * otherwise returns the canonical OHT ID ("OHT-10" .. "OHT-12").
  */
 export function getOhtPrimaryName(meta: Pick<OhtMetadata, 'id' | 'name'>): string {
   const trimmedName = meta.name?.trim();
@@ -75,7 +75,7 @@ export function getOhtPrimaryName(meta: Pick<OhtMetadata, 'id' | 'name'>): strin
 
 /**
  * Full header title for detail views:
- * Named OHTs display their full name; generic OHTs display "OHT-09 — <siteLabel>".
+ * Named OHTs display their full name; generic OHTs display "OHT-10 — <siteLabel>".
  */
 export function getOhtFullTitle(meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLabel'>): string {
   const trimmedName = meta.name?.trim();
@@ -92,7 +92,7 @@ export function getOhtFullTitle(meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLab
  * "OHT N03-01 Khimla" -> "OHT N03-01", "OHMBR-01 Besala" -> "OHMBR-01",
  * "OHT N07 Khetpaliya" -> "OHT N07", "OHT N08-02 Jodmi" -> "OHT N08-02",
  * "OHT N14-1 Kundaliya" -> "OHT N14-1", "OHT N18 Amarpura" -> "OHT N18",
- * "OHT N19 Kadikhurd" -> "OHT N19"),
+ * "OHT N19 Kadikhurd" -> "OHT N19", "OHT N28 Ratanpura" -> "OHT N28"),
  * falling back to OHT ID.
  */
 export function getOhtShortWallLabel(meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLabel'>): string {
@@ -112,6 +112,10 @@ export function getOhtShortWallLabel(meta: Pick<OhtMetadata, 'id' | 'name' | 'si
   if (ohmbrMatch) {
     return ohmbrMatch[1].toUpperCase();
   }
+  const ohtMatch = trimmedName.match(/^(OHT\s+N\s*\d+(?:-\d+)?)\b/i);
+  if (ohtMatch) {
+    return ohtMatch[1].toUpperCase();
+  }
   return trimmedName.length <= 12 ? trimmedName : meta.id;
 }
 
@@ -124,7 +128,8 @@ export function getOhtShortWallLabel(meta: Pick<OhtMetadata, 'id' | 'name' | 'si
  * - Named OHT ("OHT N14-1 Kundaliya"): "OHT-06 · OHT N14-1 Kundaliya"
  * - Named OHT ("OHT N18 Amarpura"): "OHT-07 · OHT N18 Amarpura"
  * - Named OHT ("OHT N19 Kadikhurd"): "OHT-08 · OHT N19 Kadikhurd"
- * - Generic OHT ("OHT-09"): "OHT-09 · <siteLabel>"
+ * - Named OHT ("OHT N28 Ratanpura"): "OHT-09 · OHT N28 Ratanpura"
+ * - Generic OHT ("OHT-10"): "OHT-10 · <siteLabel>"
  */
 export function getOhtSelectorLabel(
   meta: Pick<OhtMetadata, 'id' | 'name' | 'siteLabel'>
