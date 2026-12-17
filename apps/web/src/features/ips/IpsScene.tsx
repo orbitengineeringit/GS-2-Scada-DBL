@@ -1,8 +1,11 @@
+import { Ripples, WaterRoute } from '../process/WaterMotion.js';
 import { useId } from 'react';
 import './ipsScene.css';
 
 type IpsSceneProps = {
   demo?: boolean;
+  inferRoute?: boolean[];
+  wet?: boolean;
   level: number | null;
   flow: number | null;
   running: (boolean | null)[];
@@ -58,6 +61,16 @@ function Rotor({ run }: { run: boolean | null }) {
     </>
   );
 }
+function activeRoutes({
+  running,
+  branchFlows,
+  inferRoute,
+}: Pick<IpsSceneProps, 'running' | 'branchFlows' | 'inferRoute'>) {
+  return running.map((run, i) =>
+    Boolean((run && inferRoute?.[i]) || branchFlows?.[i]),
+  );
+}
+
 function Travel({
   d,
   rate,
@@ -73,14 +86,13 @@ function Travel({
   const direction = rate > 0 ? 'forward' : 'reverse';
   return (
     <g data-direction={direction} fill="none">
-      <path d={d} stroke="#006ba1" strokeWidth="10" opacity=".76" />
-      <path
+      <WaterRoute
         d={d}
-        className={inlet ? 'ips-inlet-motion' : 'ips-branch-motion'}
-        stroke="#8affff"
-        strokeWidth="4.5"
-        strokeLinecap="round"
-        strokeDasharray="13 31"
+        moving
+        size={inlet ? 12 : 16}
+        evidence="meter"
+        reverse={rate < 0}
+        marker={inlet ? 'ips-inlet-motion' : 'ips-branch-motion'}
       />
       <path
         transform={`translate(${arrow ?? (inlet ? '329 376' : '0 498')}) rotate(${(inlet ? 0 : -90) + (rate < 0 ? 180 : 0)})`}
@@ -133,7 +145,7 @@ function Lcd({
 }
 
 export function IpsScene({
-  demo,
+  inferRoute,
   level,
   flow,
   running,
@@ -147,6 +159,8 @@ export function IpsScene({
     level !== null && Number.isFinite(level) && level >= 0 && level <= 100
       ? level
       : null;
+  const active = activeRoutes({ running, branchFlows, inferRoute });
+  const wet = percent !== null && percent > 0;
   const surface = percent === null ? 708 : 708 - 2.57 * percent;
   return (
     <svg
@@ -279,7 +293,8 @@ export function IpsScene({
                   height="186"
                   preserveAspectRatio="none"
                 />
-                {flow !== null && flow !== 0 && percent > 0 && (
+                {wet && <Ripples x={262} width={134} depth={708 - surface} />}
+                {wet && (
                   <path
                     className="ips-ripple"
                     d="M238 5q18 5 36 0t36 0t36 0t36 0t36 0t36 0"
@@ -307,7 +322,8 @@ export function IpsScene({
         {running.length !== 3 ? (
           <Piping
             prefix={prefix}
-            demo={demo}
+            wet={wet}
+            inferRoute={inferRoute}
             running={running}
             pressure={pressure}
             branchFlows={branchFlows}
@@ -330,6 +346,14 @@ export function IpsScene({
               height="109"
             />
             <Lcd x={1341} y={392} value={pressure?.[0]} blue />
+            {wet && <WaterRoute d="M473 694H1188" size={16} />}
+            {active.some(Boolean) && (
+              <WaterRoute
+                evidence="header"
+                size={16}
+                d="M650 581V480Q650 456 674 456H1545M967 581V456M1269 581V456"
+              />
+            )}
             {pumps.map(({ base, suction, riser, gauge }, i) => {
               const run = running[i] ?? null;
               const rate = branchFlows?.[i] ?? null;
@@ -343,18 +367,14 @@ export function IpsScene({
                 riser +
                 ' 581' +
                 (i === 0 ? 'V480Q650 456 674 456' : 'V456');
-              const full =
+              const trunk =
                 'M473 694H' +
                 (i === 2 ? '1188Q1212 694 1212 670' : suction) +
                 bend +
-                outlet +
-                'H1545';
-              const fill =
-                (i === 2
-                  ? 'M473 694H1188' + inlet.slice('M1188 694'.length)
-                  : inlet) +
-                outlet +
-                (i === 0 ? 'H1545' : '');
+                outlet;
+              const full =
+                (active.slice(i + 1).some(Boolean) ? inlet + outlet : trunk) +
+                (active.slice(0, i).some(Boolean) ? '' : 'H1545');
               return (
                 <g
                   key={base}
@@ -394,20 +414,11 @@ export function IpsScene({
                   <g transform={'translate(' + base + ' 570)'}>
                     <Rotor run={run} />
                   </g>
-                  {demo && (
-                    <path
-                      d={fill}
-                      fill="none"
-                      stroke="#299ccd"
-                      strokeWidth="10"
-                      opacity=".37"
-                    />
+                  {wet && !active[i] && <WaterRoute d={inlet} size={16} />}
+                  {run && inferRoute?.[i] && (
+                    <WaterRoute d={full} size={16} moving />
                   )}
-                  <Travel
-                    d={demo ? full : inlet + outlet}
-                    rate={rate}
-                    arrow={riser + ' 498'}
-                  />
+                  <Travel d={full} rate={rate} arrow={riser + ' 498'} />
                 </g>
               );
             })}
@@ -550,16 +561,21 @@ function PumpImage({
 
 function Piping({
   prefix,
-  demo,
+  wet,
+  inferRoute,
   running,
   branchFlows,
   pressure,
   floor,
-}: Pick<IpsSceneProps, 'demo' | 'running' | 'branchFlows' | 'pressure'> & {
+}: Pick<
+  IpsSceneProps,
+  'wet' | 'inferRoute' | 'running' | 'branchFlows' | 'pressure'
+> & {
   prefix: string;
   floor: string;
 }) {
   const pair = running.length === 2;
+  const active = activeRoutes({ running, branchFlows, inferRoute });
   return (
     <>
       {pair ? (
@@ -605,6 +621,42 @@ function Piping({
           </svg>
         ),
       )}
+      {wet && (
+        <WaterRoute
+          d={
+            pair
+              ? 'M473 694H545Q570 694 570 669V615Q570 590 595 590H775'
+              : 'M473 694H1404'
+          }
+          size={16}
+        />
+      )}
+      {pair ? (
+        active.some(Boolean) && (
+          <WaterRoute
+            evidence="header"
+            size={16}
+            d="M850 464V416Q850 392 874 392H1560M850 674V656Q850 632 874 632H1146Q1170 632 1170 608V392"
+          />
+        )
+      ) : (
+        <>
+          {active.slice(0, 3).some(Boolean) && (
+            <WaterRoute
+              evidence="header"
+              size={16}
+              d="M605 598V444Q605 420 629 420H1630M822 598V420M1039 598V420"
+            />
+          )}
+          {active.slice(3).some(Boolean) && (
+            <WaterRoute
+              evidence="header"
+              size={16}
+              d="M1256 598V524Q1256 500 1280 500H1630M1473 598V500"
+            />
+          )}
+        </>
+      )}
       {running
         .map((run, i) => ({ run, i }))
         .sort((a, b) => Number(!!a.run) - Number(!!b.run))
@@ -619,7 +671,7 @@ function Piping({
             : i === 4
               ? 'M1404 694Q1428 694 1428 670V652Q1428 628 1452 628H1464'
               : `M${x - 45} 694V652q0-24 24-24h10`;
-          // Only the simulator assumes filled lines.
+          // Shared suction from the vessel to each pump.
           const suction = pair
             ? 'M473 694H545Q570 694 570 669V615Q570 590 595 590H775' +
               inlet.slice('M775 590'.length)
@@ -638,25 +690,15 @@ function Piping({
                   : i < 3
                     ? 'V420'
                     : 'V500');
-          // Paint shared runs once so idle headers have a consistent tint.
-          const fillRoute = pair
-            ? i === 0
-              ? suction + outlet + 'H1560'
-              : inlet + outlet
-            : (i === 4 ? suction : inlet) +
-              outlet +
-              ([0, 3].includes(i) ? 'H1630' : '');
           // Animate each shared segment once, even when multiple pumps feed it.
-          const flowing = (rate: number | null) => rate != null && rate > 0;
-          const feedsSuction = !branchFlows?.slice(i + 1).some(flowing);
-          const feedsHeader = !branchFlows
-            ?.slice(!pair && i >= 3 ? 3 : 0, i)
-            .some(flowing);
-          const route = demo
-            ? (feedsSuction ? suction : inlet) +
-              outlet +
-              (feedsHeader ? (pair ? 'H1560' : 'H1630') : '')
-            : inlet + outlet;
+          const feedsSuction = !active.slice(i + 1).some(Boolean);
+          const feedsHeader = !active
+            .slice(!pair && i >= 3 ? 3 : 0, i)
+            .some(Boolean);
+          const route =
+            (feedsSuction ? suction : inlet) +
+            outlet +
+            (feedsHeader ? (pair ? 'H1560' : 'H1630') : '');
           return (
             <g key={i} data-ips-pump={i + 1} data-running={run ?? 'unknown'}>
               {!pair && i < 4 && <Steel d={inlet} />}
@@ -709,14 +751,9 @@ function Piping({
                 />
                 <Rotor run={run} />
               </g>
-              {demo && (
-                <path
-                  d={fillRoute}
-                  fill="none"
-                  stroke="#299ccd"
-                  strokeWidth="10"
-                  opacity=".37"
-                />
+              {wet && !active[i] && <WaterRoute d={inlet} size={16} />}
+              {run && inferRoute?.[i] && (
+                <WaterRoute moving d={route} size={16} />
               )}
               <Travel
                 d={route}

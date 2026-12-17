@@ -1,6 +1,6 @@
 import {
   Hit,
-  Pipe,
+  Pipe, PumpRoute,
   Pump,
   Readout,
   Strip,
@@ -101,6 +101,7 @@ function DosingTank({ x, name, id }: { x: number; name: string; id: string }) {
       </g>
       <Strip x={-40} y={120} w={65} text={motor} />
       <Pipe d="M23 205V226M32 235H48Q56 235 56 243V273" size={7} />
+      <PumpRoute id={id+'_pump_run'} size={4} d="M23 205V226M32 235H48Q56 235 56 243V273"/>
       <Pump x={0} y={235} id={id + '_pump_run'} motorOnLeft />
       <Strip x={-5} y={262} text={useDrive(id + '_pump_run')} w={65} />
     </g>

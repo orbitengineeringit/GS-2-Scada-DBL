@@ -1,5 +1,5 @@
 import {
-  Pipe,
+  Pipe, PumpRoute,
   Pump,
   Readout,
   Strip,
@@ -31,6 +31,7 @@ function Pair({
         return (
           <g key={id} data-wtp-fitting={id}>
             <Pipe d={`M${port} ${y}V${header}`} size={8} />
+            <PumpRoute id={id} d={`M${port} ${y}V${header}`} size={5}/>
             {!submerged && (
               <Pipe
                 d={`M${port} ${y}h${left ? 11 : -11}q${left ? 10 : -10} 0 ${left ? 10 : -10} 10v113`}

@@ -1,3 +1,4 @@
+import { WaterRoute } from '../process/WaterMotion.js';
 import { SludgeDetail } from "./SludgeDetail.js";
 import { useLiveTelemetryStore } from "../live/useLiveTelemetry.js";
 import { useNavigate } from 'react-router-dom';
@@ -7,6 +8,7 @@ import type { WtpLiveState, WtpSignalId } from "@dbl-scada/contracts";
 import {
   SceneData,
   MaterialDefs,
+  PumpRoute, useActiveFilterColumn,
   Pipe,
   Pump,
   Tank,
@@ -611,6 +613,8 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
                 <ReservoirUnion x={takeoffX} y={53} scale={.66}/>
                 <ReservoirUnion x={takeoffX} y={92} scale={.59}/>
                 <ReservoirUnion x={x-13} y={104} horizontal scale={.58}/>
+                <PumpRoute id={"inlet_p"+slot(i+1)+"_run"} size={4}
+                  d={`M${x} 125V104H${takeoffX+9}Q${takeoffX} 104 ${takeoffX} 95V45`}/>
                 <InletMotor
                   x={x}
                   id={"inlet_p" + slot(i + 1) + "_run"}
@@ -1994,6 +1998,10 @@ function Wash({ detail = false }: { detail?: boolean }) {
       {[1398, 1507].map((x, i) => (
         <g key={x} data-wtp-fitting="wash-pump">
           <Pipe d={`M${x - 47} 222V181q0-8 8-8h12`} size={6} />
+          <PumpRoute id={"wash_p"+slot(i+1)+"_run"} source="cwr_level_m" size={4}
+            d={`M${x-47} 222V181q0-8 8-8h12`}/>
+          <PumpRoute id={"wash_p"+slot(i+1)+"_run"} size={3.5}
+            d={i ? "M1483 167V141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547" : "M1374 167V150Q1374 141 1383 141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547"}/>
           <ReservoirUnion x={x - 24} y={155} scale={0.57} />
           <ReservoirUnion x={x - 37} y={173} horizontal scale={0.6} />
           <ReservoirUnion x={x - 47} y={189} scale={0.68} />
@@ -2053,6 +2061,7 @@ function ReservoirUnion({
 }
 
 function Reservoir() {
+  const activeFilter = useActiveFilterColumn();
   const level = useLevelPercent("cwr_level_pct");
   const surfaceY = level === null ? null : 809 - (76 * level) / 100;
   const material = useMaterial();
@@ -2124,6 +2133,7 @@ function Reservoir() {
         <ReservoirUnion x={918} y={735} scale={0.97} />
         <ReservoirUnion x={726} y={747} horizontal scale={1.06} />
       </g>
+      {activeFilter>=0 && <WaterRoute moving evidence="filter" d={returnPipe} size={8}/>}
       <Pipe d={mainHeader} size={13} />
       <g aria-hidden="true" pointerEvents="none">
         <rect
@@ -2382,6 +2392,8 @@ function Reservoir() {
                 pointerEvents="none"
               />
             )}
+            <PumpRoute id={unit+"_run"} source="cwr_level_m" size={6}
+              d={`M${suction} 798V${inletY+9}q0-9 9-9H${discharge}`}/>
             <Pipe d={riser} size={8} />
             <g aria-hidden="true" pointerEvents="none">
               <path
@@ -2486,6 +2498,7 @@ function Reservoir() {
                 strokeLinecap="round"
               />
             </g>
+            <PumpRoute id={unit+"_run"} d={riser} size={5}/>
             <Pump
               x={small ? x : x - 4}
               y={y}
@@ -2668,6 +2681,7 @@ function Sludge() {
         <g key={x} data-wtp-fitting="sludge-pump">
           <Pipe d={`M${x + 24} 691h7a6 6 0 0 1 6 6v5`} size={5.5} />
           <ReservoirUnion x={x + 26} y={691} horizontal scale={0.57} />
+          <PumpRoute id={"sludge_p"+slot(i+1)+"_run"} d={i===0?supplyHeader:`M${outlet(x)} 684V632H${last-11}a11 11 0 0 1 11 11V647`} size={4}/>
           <ReservoirUnion x={outlet(x)} y={680} scale={0.72} />
           <Pump
             x={x}
@@ -2884,6 +2898,10 @@ function Sludge() {
               d={`M${suction} 801V${pumpY + 7}a7 7 0 0 ${motorOnLeft ? 0 : 1} ${7 * towardPump} -7H${port}`}
               size={6.2}
             />
+            <PumpRoute id={id} source={id.startsWith("recirc")?"recirc_level_m":"drying_level_m"} size={4}
+              d={`M${suction} 801V${pumpY+7}a7 7 0 0 ${motorOnLeft?0:1} ${7*towardPump} -7H${port}`}/>
+            <PumpRoute id={id} size={4}
+              d={`M${dischargeX(x,motorOnLeft)} ${pumpY}V737H1046`}/>
             <ReservoirUnion
               x={port - towardPump * 2}
               y={pumpY}

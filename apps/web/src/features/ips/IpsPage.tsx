@@ -201,6 +201,7 @@ function Station({ id }: { id: IpsStationId }) {
         : ipsSchematicFill(number('level_m')),
     flow: number('flow_m3h'),
     running,
+    inferRoute: pumps.map(n => state?.signals[`p${n}_flow_m3h`]?.status === 'UNMAPPED'),
     branchFlows: pumps.map((n) => number(`p${n}_flow_m3h`)),
     pressure: [
       number('header_pressure_bar'),

@@ -1,0 +1,42 @@
+.water-crest {
+  opacity: 0.88;
+}
+.water-echo {
+  opacity: 0.6;
+  transform: translate(-10px, 4px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .water-crest {
+    animation: water-swell 3.1s linear infinite;
+  }
+  .water-echo {
+    animation: water-rebound 4.7s linear infinite;
+  }
+  .water-pulse {
+    animation: water-passage 0.93s linear infinite;
+  }
+}
+@keyframes water-swell {
+  50% {
+    transform: translate(-18px, 0.9px);
+  }
+  to {
+    transform: translateX(-36px);
+  }
+}
+@keyframes water-rebound {
+  from {
+    transform: translate(-46px, 4px);
+  }
+  50% {
+    transform: translate(-28px, 3px);
+  }
+  to {
+    transform: translate(-10px, 4px);
+  }
+}
+@keyframes water-passage {
+  to {
+    stroke-dashoffset: -44;
+  }
+}

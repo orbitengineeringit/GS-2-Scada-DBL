@@ -276,13 +276,8 @@ export function IntakeWater({ state, layer }: WaterProps) {
     value === null ? BAY_FLOOR : BAY_FLOOR - (value * DEPTH) / 100;
   const flow = state?.signals.flow_m3h;
   const moving =
-    illustration ||
-    (fresh &&
-      value !== null &&
-      value > 0 &&
-      available(flow) &&
-      typeof flow?.value === 'number' &&
-      flow.value !== 0);
+    fresh && value !== null && value > 0 &&
+    (!illustration || available(flow) || Object.values(state?.signals ?? {}).some(available));
   const position = { transform: 'translateY(' + surface + 'px)' };
   if (layer === 'submerged')
     return value === null || value === 0 ? null : (

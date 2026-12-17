@@ -1495,13 +1495,6 @@ function BranchPressureTube({ slot }: { slot: PumpSlot }) {
   );
 }
 
-function syncTravel(path: SVGPathElement | null) {
-  // A newly active segment must join the animation already crossing its tee.
-  for (const animation of path?.getAnimations() ?? []) {
-    animation.startTime = 0;
-  }
-}
-
 function FlowPath({
   path,
   rate,
@@ -1520,29 +1513,7 @@ function FlowPath({
       pointerEvents="none"
       data-flow-direction={rate > 0 ? 'forward' : 'reverse'}
     >
-      <path
-        d={path}
-        stroke="#085574"
-        strokeWidth="8"
-        opacity=".38"
-        strokeLinejoin="round"
-      />
-      <path
-        d={path}
-        className={'intake-flow-motion' + (rate < 0 ? ' reverse' : '')}
-        ref={syncTravel}
-        style={
-          {
-            '--pipe-phase': distance % 37,
-            '--pipe-end': (distance % 37) - 37,
-          } as CSSProperties
-        }
-        stroke="#76eeff"
-        strokeWidth="4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeDasharray="10 27"
-      />
+      <WaterRoute d={path} size={10} moving evidence="meter" reverse={rate<0} distance={-distance} marker="intake-flow-motion"/>
       <path
         className="intake-flow-chevron"
         d="M-5 -4 0 0-5 4"
@@ -1811,6 +1782,8 @@ export function IntakeScene({
       {routes.map(({ slot, rate, start, end, header }) => (
         <g key={slot.name} data-branch={slot.name}>
           <g clipPath={deckClip}>
+            {pumpState(state,slot)==='RUN' && state?.signals[slot.flow]?.status==='UNMAPPED' &&
+              <WaterRoute moving d={branchCenterline(slot)} size={10}/>}
             <FlowPath
               path={branchCenterline(slot)}
               distance={start - branchLength(slot)}
@@ -1856,3 +1829,5 @@ export function IntakeScene({
     </svg>
   );
 }
+
+import { WaterRoute } from "../process/WaterMotion.js";

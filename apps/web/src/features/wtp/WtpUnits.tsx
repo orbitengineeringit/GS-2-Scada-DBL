@@ -1,3 +1,4 @@
+import { WaterRoute } from '../process/WaterMotion.js';
 import { Agitator } from './WtpSections.js';
 import { useId } from 'react';
 import {
@@ -8,7 +9,7 @@ import {
   Strip,
   Water,
   slot,
-  useDrive,
+  useDrive, useActiveFilterColumn,
   useMaterial,
   useLevelPercent,
   useReading,
@@ -167,6 +168,8 @@ export function Clarifier({
     { number, r } = useReading(level),
     status = useDrive(drive),
     running = status === 'RUN';
+  const plantWater = useReading("inlet_flow_m3h").fresh;
+  const surfaceMotion = number !== null || (r?.status === 'UNMAPPED' && plantWater);
   const clip = 'clf' + useId().replace(/[^a-z0-9]/gi, '');
   const pct = useLevelPercent(level);
   return (
@@ -274,7 +277,7 @@ export function Clarifier({
                 <g clipPath={'url(#' + clip + 'surface)'}>
                   <image
                     className={
-                      running && number !== null ? 'wtp-clarifier-water' : ''
+                      surfaceMotion ? 'wtp-clarifier-water' : ''
                     }
                     x="-4"
                     href="/assets/intake-water.webp"
@@ -287,6 +290,7 @@ export function Clarifier({
                     width="132"
                     height="109"
                     fill={m('water-detail')}
+                    className={surfaceMotion?'wtp-water-reflections':''}
                     opacity=".52"
                   />
                   <rect
@@ -694,6 +698,7 @@ function FilterWindowFrame({
 }
 
 export function FilterBank() {
+  const lastActive = useActiveFilterColumn();
   const m = useMaterial();
   const frameId = useId().replace(/[^a-z0-9]/gi, '') + 'filter-frame';
   const grille = `url(#${frameId}-grille)`;
@@ -875,6 +880,7 @@ export function FilterBank() {
         aria-hidden="true"
       />
       <Pipe d="M953 428H1641" size={13} />
+      {lastActive>=0 && <WaterRoute evidence="filter" moving size={8} d={`M${filterLeftEdges[lastActive]+40} 428H953`}/>}
       {filterLeftEdges.map((x, j) => {
         const i = j + 1,
           unit = 'filter' + slot(i),

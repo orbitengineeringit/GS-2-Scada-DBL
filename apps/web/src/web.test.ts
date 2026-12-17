@@ -2389,6 +2389,19 @@ describe('SCADA UI Engineering Verification', () => {
     expect(sceneLiveHtml).toContain('data-ips-level="44"');
     expect(sceneLiveHtml).toContain('class="ips-water-level"');
     expect(sceneLiveHtml).toContain('translateY(594.92px)');
+    const ipsPair = renderToStaticMarkup(
+      React.createElement(IpsScene, {
+        level: 44,
+        flow: 0,
+        running: [false, true],
+        inferRoute: [true, true],
+      }),
+    );
+    expect(ipsPair).toContain('water-crest');
+    expect(ipsPair).toContain('data-water-route="header"');
+    expect(ipsPair).toContain('M850 464V416Q850 392 874 392H1560');
+    expect(ipsPair.match(/data-water-route="pump"/g)).toHaveLength(1);
+    expect(ipsPair).not.toContain('ips-inlet-motion');
 
     const sceneUnknownHtml = renderToStaticMarkup(
       React.createElement(IpsScene, {
@@ -2398,6 +2411,7 @@ describe('SCADA UI Engineering Verification', () => {
       })
     );
     expect(sceneUnknownHtml).toContain('data-ips-level="unknown"');
+    expect(sceneUnknownHtml).not.toContain('water-crest');
     expect(sceneUnknownHtml).not.toContain('class="ips-water-level"');
 
     let mockStoreState: {

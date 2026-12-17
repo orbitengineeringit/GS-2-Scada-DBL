@@ -358,7 +358,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .wtp-travel {
-    animation: wtp-flow 1.55s linear infinite;
+    animation: wtp-flow .85s linear infinite;
   }
   .wtp-travel.reverse {
     animation-direction: reverse;

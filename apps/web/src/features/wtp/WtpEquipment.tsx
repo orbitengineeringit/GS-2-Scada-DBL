@@ -1,3 +1,4 @@
+import { Ripples, WaterRoute } from '../process/WaterMotion.js';
 import { WELL_ART_FILL } from '../intake/wellVisual.js';
 import {
   createContext,
@@ -478,6 +479,38 @@ const pipeFinishes = {
   },
 };
 
+export function useActiveFilterColumn() {
+  const { state } = useContext(SceneData);
+  let last = -1;
+  for (let i = 1; i <= 16; i++) {
+    const r = state?.signals[('filter' + slot(i) + '_flow_m3h') as WtpSignalId];
+    if (
+      r?.quality === 'good' &&
+      (r.status === 'LIVE' || r.status === 'DEMO') &&
+      typeof r.value === 'number' &&
+      r.value > 0
+    )
+      last = Math.max(last, (i - 1) % 8);
+  }
+  return last;
+}
+
+export function PumpRoute({
+  id,
+  d,
+  size,
+  source,
+}: {
+  id: string;
+  d: string;
+  size: number;
+  source?: string;
+}) {
+  const run = useDrive(id) === 'RUN';
+  const wet = (useReading(source ?? '').number ?? 0) > 0;
+  return run || wet ? <WaterRoute d={d} size={size} moving={run} /> : null;
+}
+
 export function Pipe({
   d,
   id,
@@ -573,14 +606,7 @@ export function Pipe({
       )}
       {number !== null && number !== 0 && (
         <>
-          <path
-            className={'wtp-travel ' + (number < 0 ? 'reverse' : '')}
-            d={d}
-            stroke={tone === 'aqua' ? '#e0ffff' : '#258db7'}
-            strokeWidth={embedded ? 1.4 : Math.min(3, size * 0.48)}
-            strokeOpacity={embedded ? '.78' : undefined}
-            strokeDasharray="5 24"
-          />
+          <WaterRoute d={d} size={size*.72} evidence="meter" moving reverse={number<0} marker="wtp-travel"/>
           {arrow && (
             <path
               className="wtp-flow-arrow"
@@ -737,9 +763,19 @@ export function Water({
   const activity = useWaterActivity(id);
   const illustration =
     pct !== null && (!levelSignal || levelSignal.status === 'UNMAPPED');
+  const depth = useReading(id.replace(/_pct$/, '_m')).number;
+  const inlet = useReading('inlet_flow_m3h').fresh;
   const moving =
-    (illustration && id === 'inlet_level_pct') ||
-    (activity && (illustration || number !== null) && pct !== null && pct > 0);
+    height > 0 &&
+    (number !== null ||
+      (illustration &&
+        (depth !== null ||
+          ([
+            'inlet_level_pct',
+            'aeration_level_pct',
+            'flash_level_pct',
+          ].includes(id) &&
+            (inlet || activity)))));
   const port = /^filter\d+_(inlet|outlet)_level_pct$/.exec(id)?.[1];
   const finish =
     port === 'inlet' || port === 'outlet'
@@ -854,6 +890,7 @@ export function Water({
             strokeWidth={finish ? 1.15 : 2}
             opacity={finish?.waterlineOpacity}
           />
+          {moving && <Ripples width={w} depth={height} />}
           {moving && (
             <rect
               className="wtp-surface-wave"
