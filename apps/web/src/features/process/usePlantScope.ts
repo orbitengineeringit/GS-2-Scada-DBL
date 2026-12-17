@@ -12,7 +12,7 @@ import {
   useLiveTelemetryStore,
 } from '../live/useLiveTelemetry.js';
 import { available, type Reading } from '../intake/readings.js';
-import { displayName } from '../ips/ipsSource.js';
+import { title } from '../ips/ipsSource.js';
 
 type Plant = (typeof processSections)[number]['to'];
 export const LastIps = createContext<IpsStationId>(IPS_STATION_IDS[0]);
@@ -45,7 +45,7 @@ export function usePlantScope() {
       ? OHT_IDS.find((id) => id === (shared ? params.get('oht') : asset))
       : undefined;
   const label =
-    plant === '/ips' ? displayName(station) : (oht ?? section?.label ?? 'OHTs');
+    plant === '/ips' ? title(station) : (oht ?? section?.label ?? 'OHTs');
   function link(path: string) {
     if (path === '/ips') return '/ips/' + station;
     if (!sharedPages.includes(path)) return path;

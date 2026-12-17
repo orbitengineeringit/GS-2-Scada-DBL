@@ -8,7 +8,7 @@ import { IPS_STATION_IDS, type IpsStationId } from '@dbl-scada/contracts';
 import { processSections } from '../../components/layout/processSections.js';
 import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { IntakeRecords } from '../intake/IntakeRecords.js';
-import { displayName, ipsSource } from '../ips/ipsSource.js';
+import { displayName, ipsSource, title } from '../ips/ipsSource.js';
 import { wtpSource } from '../wtp/wtpSource.js';
 import { ProcessRecords } from './ProcessRecords.js';
 import '../intake/intake.css';
@@ -97,6 +97,7 @@ export function PlantSources({
 
 export function PlantPicker({ panel }: { panel: Panel | 'dashboard' }) {
   const { plant, station, select, label, link, oht } = usePlantScope();
+  const linkLabel = plant === '/ips' ? title(station) : label;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:bg-slate-900 dark:border-slate-700">
       <div
@@ -160,7 +161,7 @@ export function PlantPicker({ panel }: { panel: Panel | 'dashboard' }) {
               : link(plant)
         }
       >
-        <span className="hidden sm:inline">{label}</span>{' '}
+        <span className="hidden sm:inline">{linkLabel}</span>{' '}
         {panel === 'dashboard' ? 'Reports' : 'Overview'}{' '}
         <ArrowUpRight size={16} />
       </Link>

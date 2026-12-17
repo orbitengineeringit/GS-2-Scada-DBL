@@ -219,6 +219,18 @@ function Station({ id }: { id: IpsStationId }) {
         : !k.startsWith('p'),
   );
   if (selected && !details.includes(selected)) details.unshift(selected);
+  const inletContent = (
+    <>
+      FROM {meta.inletFrom}
+      {scene.flow !== null && scene.flow !== 0 && (
+        <ArrowRight
+          style={{
+            transform: scene.flow < 0 ? 'rotate(180deg)' : undefined,
+          }}
+        />
+      )}
+    </>
+  );
   return (
     <div className="ips-page" data-testid="ips-page" data-ips-id={id}>
       <Stations station={id} suffix={viewSuffix(panel)} />
@@ -237,12 +249,7 @@ function Station({ id }: { id: IpsStationId }) {
                 {status}
               </span>
             </h1>
-            <p className="font-semibold text-[15px] tracking-wide text-slate-700 dark:text-slate-200 mt-0.5">
-              {meta.routeName}
-            </p>
-            <p className="ips-long">
-              {id} · Inlet: From {meta.inletFrom} · Outlet: To {meta.outletTo}
-            </p>
+            <p className="ips-route">{meta.routeName}</p>
           </div>
           <div className="ips-update">
             {diagram.trigger}
@@ -263,28 +270,10 @@ function Station({ id }: { id: IpsStationId }) {
                 <IpsScene {...scene} />
                 {meta.inletFrom === 'OHMBR-1' ? (
                   <Link className="ips-inlet" to="/oht/OHT-03">
-                    FROM {meta.inletFrom}
-                    {scene.flow !== null && scene.flow !== 0 && (
-                      <ArrowRight
-                        style={{
-                          transform:
-                            scene.flow < 0 ? 'rotate(180deg)' : undefined,
-                        }}
-                      />
-                    )}
+                    {inletContent}
                   </Link>
                 ) : (
-                  <span className="ips-inlet">
-                    FROM {meta.inletFrom}
-                    {scene.flow !== null && scene.flow !== 0 && (
-                      <ArrowRight
-                        style={{
-                          transform:
-                            scene.flow < 0 ? 'rotate(180deg)' : undefined,
-                        }}
-                      />
-                    )}
-                  </span>
+                  <span className="ips-inlet">{inletContent}</span>
                 )}
                 <div className="ips-values">
                   {keys.map((key) => {

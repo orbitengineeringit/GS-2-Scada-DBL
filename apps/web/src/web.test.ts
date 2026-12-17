@@ -2255,9 +2255,108 @@ describe('SCADA UI Engineering Verification', () => {
       path.resolve(__dirname, './features/ips/IpsPage.tsx'),
       'utf8'
     );
+    const ipsCssSrc = fs.readFileSync(
+      path.resolve(__dirname, './features/ips/ips.css'),
+      'utf8'
+    );
+    const trendSourcesSrc = fs.readFileSync(
+      path.resolve(__dirname, './features/process/TrendSources.tsx'),
+      'utf8'
+    );
+    const usePlantScopeSrc = fs.readFileSync(
+      path.resolve(__dirname, './features/process/usePlantScope.ts'),
+      'utf8'
+    );
+
     expect(ipsPageSrc).toContain('FROM {meta.inletFrom}');
+    expect(ipsPageSrc).toContain('<p className="ips-route">{meta.routeName}</p>');
     expect(ipsPageSrc).not.toContain('FROM WTP');
-    expect(ipsPageSrc).not.toContain('Inlet: From WTP');
+    expect(ipsPageSrc).not.toContain('Inlet: From');
+    expect(ipsPageSrc).not.toContain('Outlet: To');
+    expect(ipsPageSrc).not.toContain('ips-long');
+
+    expect(ipsCssSrc).toContain('.ips-route');
+    expect(ipsCssSrc).not.toContain('.ips-long');
+    expect(ipsCssSrc).toContain('top: 5.5%;');
+    expect(ipsCssSrc).toContain('left: 4.2%;');
+
+    expect(usePlantScopeSrc).toContain("plant === '/ips' ? title(station)");
+    expect(usePlantScopeSrc).not.toContain('displayName(');
+    expect(trendSourcesSrc).toContain("plant === '/ips' ? title(station) : label");
+
+    // SSR verification of IpsPage header & PlantPicker toolbar without duplicate station names
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { MemoryRouter, Route, Routes } = await import('react-router-dom');
+    const { default: IpsPage } = await import('./features/ips/IpsPage.js');
+    const { PlantPicker } = await import('./features/process/TrendSources.js');
+
+    const ips71Html = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        { initialEntries: ['/ips/IPS-07.1'] },
+        React.createElement(
+          Routes,
+          null,
+          React.createElement(Route, {
+            path: '/ips/:station',
+            element: React.createElement(IpsPage),
+          })
+        )
+      )
+    );
+    const ips71HeaderMatch = ips71Html.match(/<section class="ips-panel"><header>([\s\S]*?)<\/header>/);
+    expect(ips71HeaderMatch).not.toBeNull();
+    const ips71HeaderText = ips71HeaderMatch![1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    expect(ips71HeaderText).toContain('IPS-7.1');
+    expect(ips71HeaderText).toContain('OHMBR-1 TO SUMP-7.1');
+    expect(ips71HeaderText).not.toContain('IPS-07.1');
+    expect(ips71HeaderText).not.toContain('Inlet: From');
+    expect(ips71HeaderText).not.toContain('Outlet: To');
+    expect(ips71Html).toContain('<a class="ips-inlet" href="/oht/OHT-03">FROM OHMBR-1</a>');
+    expect(ips71Html).toContain('<p class="ips-route">OHMBR-1 TO SUMP-7.1</p>');
+
+    const ips6Html = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        { initialEntries: ['/ips/IPS-06'] },
+        React.createElement(
+          Routes,
+          null,
+          React.createElement(Route, {
+            path: '/ips/:station',
+            element: React.createElement(IpsPage),
+          })
+        )
+      )
+    );
+    expect(ips6Html).toContain('<span class="ips-inlet">FROM OHMBR-6</span>');
+
+    const trendsPickerHtml = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        { initialEntries: ['/trends?plant=ips&station=IPS-07.1'] },
+        React.createElement(PlantPicker, { panel: 'trends' })
+      )
+    );
+    const trendsLinkMatch = trendsPickerHtml.match(/<a [^>]*href="\/ips\/IPS-07\.1"[^>]*>([\s\S]*?)<\/a>/);
+    expect(trendsLinkMatch).not.toBeNull();
+    const trendsLinkText = trendsLinkMatch![1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    expect(trendsLinkText).toBe('IPS-7.1 Overview');
+    expect(trendsPickerHtml.match(/OHMBR-1 TO SUMP-7\.1/g)).toHaveLength(1);
+
+    const dashboardPickerHtml = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        { initialEntries: ['/dashboard?plant=ips&station=IPS-07.1'] },
+        React.createElement(PlantPicker, { panel: 'dashboard' })
+      )
+    );
+    const dashLinkMatch = dashboardPickerHtml.match(/<a [^>]*href="\/history\?plant=ips&amp;station=IPS-07\.1"[^>]*>([\s\S]*?)<\/a>/);
+    expect(dashLinkMatch).not.toBeNull();
+    const dashLinkText = dashLinkMatch![1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    expect(dashLinkText).toBe('IPS-7.1 Reports');
+    expect(dashboardPickerHtml.match(/OHMBR-1 TO SUMP-7\.1/g)).toHaveLength(1);
   });
 });
 

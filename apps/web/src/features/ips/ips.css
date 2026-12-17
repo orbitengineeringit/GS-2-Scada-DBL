@@ -1,6 +1,7 @@
 .ips-page {
   --surface: white;
   --ink: #112448;
+  --muted: #475569;
   --blue: #0076f6;
   --soft: #f2f6fc;
   --shadow: 0 3px 10px #193d721c, 0 1px 3px #1239650d;
@@ -12,6 +13,7 @@
 .dark .ips-page {
   --surface: #132138;
   --ink: #e0edff;
+  --muted: #cbd5e1;
   --blue: #62baff;
   --soft: #1d304c;
   --shadow: 0 3px 12px #0005;
@@ -135,6 +137,13 @@
   font-size: 29px;
   font-weight: 750;
 }
+.ips-route {
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted, #475569);
+}
 .ips-panel > header h1 span,
 .ips-update span {
   background: var(--soft);
@@ -201,12 +210,25 @@
   position: absolute;
 }
 .ips-inlet {
-  top: 7%;
-  left: 5.6%;
+  top: 5.5%;
+  left: 4.2%;
   color: var(--blue);
   font-size: 0.93cqw;
   font-weight: 750;
+  line-height: 1.2;
   text-align: center;
+  white-space: nowrap;
+  user-select: none;
+}
+a.ips-inlet {
+  cursor: pointer;
+}
+a.ips-inlet:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+span.ips-inlet {
+  cursor: default;
 }
 .ips-inlet svg {
   margin: auto;
@@ -407,8 +429,8 @@
   display: none;
 }
 @media (max-width: 900px) {
-  .ips-long {
-    display: none;
+  .ips-route {
+    font-size: 13px;
   }
   .ips-short {
     display: block;
