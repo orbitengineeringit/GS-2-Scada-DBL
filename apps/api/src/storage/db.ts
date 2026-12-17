@@ -1,5 +1,13 @@
 import fs from 'fs';
-import { IpsRecordSchema, type IpsRecord, WtpRecordSchema, type WtpRecord, IntakeRecordSchema, type IntakeRecord } from '@dbl-scada/contracts';
+import {
+  IpsRecordSchema,
+  type IpsRecord,
+  WtpRecordSchema,
+  type WtpRecord,
+  IntakeRecordSchema,
+  type IntakeRecord,
+  normalizeProcessStoredValue,
+} from '@dbl-scada/contracts';
 import { Pool } from 'pg';
 import {
   CONFIGURED_OHTS,
@@ -363,7 +371,7 @@ class ScadaDatabase {
         max: 10,
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 10000,
-        query_timeout: 15000,
+        query_timeout: 125000,
         statement_timeout: 15000,
       });
 
@@ -417,11 +425,15 @@ class ScadaDatabase {
   }
 
   private async insertProcessBatch(process: 'intake' | 'wtp' | 'ips01' | 'ips03' | 'ips06' | 'ips08' | 'ips04' | 'ips071' | 'ips12' | 'ips17' | 'ips18' | 'ips20', records: (IntakeRecord | WtpRecord | IpsRecord)[]) {
+    const normalized = records.map((r) => ({
+      ...r,
+      value: normalizeProcessStoredValue(r.signal, r.value),
+    }));
     await this.getIntakePool().query(
       `INSERT INTO ${process}_observations(sampled_at,signal,value,quality)
        SELECT "sampledAt", signal, value, quality FROM jsonb_to_recordset($1::jsonb)
        AS r("sampledAt" timestamptz, signal text, value jsonb, quality text)
-       ON CONFLICT DO NOTHING`, [JSON.stringify(records)]);
+       ON CONFLICT DO NOTHING`, [JSON.stringify(normalized)]);
   }
 
   async saveProcessBatch(process: 'intake' | 'wtp' | 'ips01' | 'ips03' | 'ips06' | 'ips08' | 'ips04' | 'ips071' | 'ips12' | 'ips17' | 'ips18' | 'ips20', records: (IntakeRecord | WtpRecord | IpsRecord)[]) {
@@ -1215,7 +1227,11 @@ class ScadaDatabase {
     const stepSeconds = getResolutionStepSeconds(params.resolution);
 
     if (this.pool) {
+      const client = await this.pool.connect();
+      let discard = false;
       try {
+        await client.query('BEGIN READ ONLY');
+        await client.query("SET LOCAL statement_timeout = '30000'");
         const conditions: string[] = ['bucket_at >= $1', 'bucket_at < $2'];
         const values: unknown[] = [fromUtcIso, toUtcIso];
         let idx = 3;
@@ -1311,7 +1327,7 @@ class ScadaDatabase {
             ), grouped AS (SELECT * FROM rollup${qualityClause})
           `;
 
-          const countRes = await this.pool.query(
+          const countRes = await client.query(
             `${groupedCte} SELECT COUNT(*)::int AS cnt FROM grouped`,
             baseValues
           );
@@ -1332,7 +1348,7 @@ class ScadaDatabase {
           }
 
           dataValues.push(safeLimit + 1);
-          const rowsRes = await this.pool.query(
+          const rowsRes = await client.query(
             `${groupedCte}
              SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
                     chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
@@ -1346,7 +1362,7 @@ class ScadaDatabase {
           );
           rows = rowsRes.rows;
         } else {
-          const countRes = await this.pool.query(
+          const countRes = await client.query(
             `SELECT COUNT(*)::int AS cnt FROM telemetry_minute WHERE ${whereSql}`,
             values
           );
@@ -1367,7 +1383,7 @@ class ScadaDatabase {
           }
 
           dataValues.push(safeLimit + 1);
-          const rowsRes = await this.pool.query(
+          const rowsRes = await client.query(
             `SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
                     chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
                     flow_m3h_avg, flow_m3h_min, flow_m3h_max,
@@ -1391,6 +1407,13 @@ class ScadaDatabase {
       } catch (err) {
         this.isHealthy = false;
         throw err;
+      } finally {
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          discard = true;
+        }
+        client.release(discard);
       }
     }
 

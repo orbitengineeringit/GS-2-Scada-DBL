@@ -1,13 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   IntakeStore,
   createIntakeDemoPacket,
 } from './telemetry/intakeStore.js';
 import {
   IntakeHistory,
+  ProcessHistory,
   intakeQuerySchema,
   resolveIntakeBounds,
 } from './history/intakeHistory.js';
+import { IntakeRecordSchema } from '@dbl-scada/contracts';
+import { env } from './config/env.js';
+import { scadaDb } from './storage/db.js';
 
 const start = Date.parse('2026-12-08T18:30:00Z');
 function packet(
@@ -181,4 +185,108 @@ it('uses IST clock hours, latest within bucket, and complete summaries before pa
   expect(intakeQuerySchema.safeParse({ timeOfDayStart: '24:03' }).success).toBe(
     false,
   );
+});
+
+it('normalizes _run values to ON/OFF in history and computes ON/OFF summary stats', async () => {
+  const history = new IntakeHistory();
+  const at = (s: number) => new Date(start + s * 1000).toISOString();
+  history.append(
+    [
+      { signal: 'p01_run', value: true, sampledAt: at(10), quality: 'good' },
+      { signal: 'p01_run', value: false, sampledAt: at(70), quality: 'good' },
+    ],
+    true,
+  );
+  const q = resolveIntakeBounds(
+    intakeQuerySchema.parse({
+      from: at(0),
+      to: at(120),
+      resolution: 'raw',
+      signal: 'p01_run',
+      summary: '1',
+      order: 'asc',
+    }),
+  );
+  const res = await history.read(q, true);
+  expect(res.records.map((r) => r.value)).toEqual(['ON', 'OFF']);
+  expect(res.summary).toEqual([
+    {
+      signal: 'p01_run',
+      count: 2,
+      valid: 2,
+      average: 0.5,
+      minimum: 0,
+      maximum: 1,
+      trend: [1, 0],
+      latest: 'OFF',
+    },
+  ]);
+});
+
+it('coalesces steady analog and null signals while immediately persisting state and quality transitions in postgres mode', async () => {
+  const history = new ProcessHistory('intake', IntakeRecordSchema, 60_000);
+  const origMode = env.STORAGE_MODE;
+  env.STORAGE_MODE = 'postgres';
+  const saved: Array<Array<{ signal: string; value: unknown; sampledAt: string; quality: string }>> = [];
+  const saveSpy = vi.spyOn(scadaDb, 'saveProcessBatch').mockImplementation(async (_proc, recs) => {
+    saved.push(recs.map((r) => ({ ...r })));
+  });
+  const tripsSpy = vi.spyOn(history.trips, 'append');
+  try {
+    const t = (sec: number) => new Date(start + sec * 1000).toISOString();
+    // t=0s: initial packet -> all signals persist immediately; _run normalized to ON/OFF
+    history.append(
+      [
+        { signal: 'p01_run', value: true, sampledAt: t(0), quality: 'good' },
+        { signal: 'p01_trip', value: false, sampledAt: t(0), quality: 'good' },
+        { signal: 'flow_m3h', value: 120, sampledAt: t(0), quality: 'good' },
+        { signal: 'pt01_bar', value: null, sampledAt: t(0), quality: 'missing' },
+      ],
+      false,
+    );
+    // t=5s: steady analog & steady null skipped, but _run transition & quality change persist immediately
+    history.append(
+      [
+        { signal: 'p01_run', value: false, sampledAt: t(5), quality: 'good' },
+        { signal: 'p01_trip', value: false, sampledAt: t(5), quality: 'good' },
+        { signal: 'flow_m3h', value: 121, sampledAt: t(5), quality: 'good' },
+        { signal: 'pt01_bar', value: null, sampledAt: t(5), quality: 'missing' },
+      ],
+      false,
+    );
+    // t=60s: valid analog >= 60s persists; unchanged null still skipped until 900s; quality change persists immediately
+    history.append(
+      [
+        { signal: 'p01_run', value: false, sampledAt: t(60), quality: 'good' },
+        { signal: 'p01_trip', value: true, sampledAt: t(60), quality: 'good' },
+        { signal: 'flow_m3h', value: 122, sampledAt: t(60), quality: 'good' },
+        { signal: 'pt01_bar', value: null, sampledAt: t(60), quality: 'missing' },
+      ],
+      false,
+    );
+    // t=900s: null heartbeat >= 900s persists
+    history.append(
+      [{ signal: 'pt01_bar', value: null, sampledAt: t(900), quality: 'missing' }],
+      false,
+    );
+    await history.drain();
+
+    expect(tripsSpy).toHaveBeenCalledTimes(4);
+    expect(saved[0].map((r) => [r.signal, r.value])).toEqual([
+      ['p01_run', 'ON'],
+      ['p01_trip', false],
+      ['flow_m3h', 120],
+      ['pt01_bar', null],
+    ]);
+    expect(saved[1].map((r) => [r.signal, r.value])).toEqual([['p01_run', 'OFF']]);
+    expect(saved[2].map((r) => [r.signal, r.value])).toEqual([
+      ['p01_trip', true],
+      ['flow_m3h', 122],
+    ]);
+    expect(saved[3].map((r) => [r.signal, r.value])).toEqual([['pt01_bar', null]]);
+  } finally {
+    saveSpy.mockRestore();
+    tripsSpy.mockRestore();
+    env.STORAGE_MODE = origMode;
+  }
 });

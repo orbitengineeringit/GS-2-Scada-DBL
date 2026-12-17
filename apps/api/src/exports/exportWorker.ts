@@ -272,8 +272,8 @@ class ExportWorker {
     includeFlowColumns: boolean
   ): Promise<void> {
     const header = includeFlowColumns
-      ? 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount,Quality\n'
-      : 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,SampleCount,Quality\n';
+      ? 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount\n'
+      : 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,SampleCount\n';
     const writeStream = fs.createWriteStream(outPath, { encoding: 'utf8' });
 
     const writePromise = new Promise<void>((resolve, reject) => {
@@ -294,7 +294,6 @@ class ExportWorker {
             sanitizeCsvCell(r.flow_m3h),
             sanitizeCsvCell(r.totalizer_m3),
             sanitizeCsvCell(r.sampleCount),
-            sanitizeCsvCell(r.quality),
           ]
         : [
             sanitizeCsvCell(r.bucketAtIst),
@@ -303,7 +302,6 @@ class ExportWorker {
             sanitizeCsvCell(r.level_pct),
             sanitizeCsvCell(r.chlorine_mg_l),
             sanitizeCsvCell(r.sampleCount),
-            sanitizeCsvCell(r.quality),
           ];
       if (!writeStream.write(`${row.join(',')}\n`)) {
         await new Promise<void>((resolve) => writeStream.once('drain', resolve));
@@ -363,7 +361,6 @@ class ExportWorker {
           { header: 'Flow Rate (m³/h)', key: 'flow', width: 18 },
           { header: 'Cumulative Totalizer (m³)', key: 'totalizer', width: 26 },
           { header: 'Samples', key: 'samples', width: 12 },
-          { header: 'Data Quality', key: 'quality', width: 14 },
         ]
       : [
           { header: 'Date & Time (IST)', key: 'dtIst', width: 22 },
@@ -372,7 +369,6 @@ class ExportWorker {
           { header: 'Water Level (%)', key: 'level', width: 18 },
           { header: 'Residual Chlorine (mg/L)', key: 'chlorine', width: 26 },
           { header: 'Samples', key: 'samples', width: 12 },
-          { header: 'Data Quality', key: 'quality', width: 14 },
         ];
 
     dataSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -384,7 +380,7 @@ class ExportWorker {
 
     // Freeze header row and enable auto-filter
     summarySheet.commit();
-    dataSheet.autoFilter = includeFlowColumns ? 'A1:I1' : 'A1:G1';
+    dataSheet.autoFilter = includeFlowColumns ? 'A1:H1' : 'A1:F1';
 
     for await (const r of records) {
       dataSheet.addRow(
@@ -398,7 +394,6 @@ class ExportWorker {
               flow: r.flow_m3h !== null ? Number(r.flow_m3h.toFixed(1)) : '—',
               totalizer: r.totalizer_m3 !== null ? Number(r.totalizer_m3.toFixed(1)) : '—',
               samples: r.sampleCount,
-              quality: sanitizeSpreadsheetText(r.quality),
             }
           : {
               dtIst: sanitizeSpreadsheetText(r.bucketAtIst),
@@ -407,7 +402,6 @@ class ExportWorker {
               level: r.level_pct !== null ? Number(r.level_pct.toFixed(1)) : '—',
               chlorine: r.chlorine_mg_l !== null ? Number(r.chlorine_mg_l.toFixed(3)) : '—',
               samples: r.sampleCount,
-              quality: sanitizeSpreadsheetText(r.quality),
             }
       ).commit();
     }

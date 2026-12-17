@@ -204,6 +204,7 @@ const RawEnvSchema = z.object({
   SPOOL_DIR: z.string().optional(),
   SPOOL_MAX_BYTES: z.coerce.number().int().positive().default(536870912),
   DB_MAINTENANCE_PAUSE_FILE: z.string().optional(),
+  PROCESS_PERSIST_INTERVAL_MS: z.coerce.number().int().min(0).max(3600000).default(60000),
 
   // Optional built SPA serving
   SERVE_STATIC_WEB: optionalBooleanEnv(),
@@ -298,6 +299,7 @@ export interface Env {
   SPOOL_DIR?: string;
   SPOOL_MAX_BYTES: number;
   DB_MAINTENANCE_PAUSE_FILE?: string;
+  PROCESS_PERSIST_INTERVAL_MS: number;
   SERVE_STATIC_WEB: boolean;
   WEB_DIST_DIR?: string;
   ENABLE_DEMO_SIMULATOR: boolean;
@@ -528,6 +530,11 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
     SPOOL_DIR: parsed.SPOOL_DIR?.trim() || undefined,
     SPOOL_MAX_BYTES: parsed.SPOOL_MAX_BYTES,
     DB_MAINTENANCE_PAUSE_FILE: parsed.DB_MAINTENANCE_PAUSE_FILE?.trim() || undefined,
+    PROCESS_PERSIST_INTERVAL_MS:
+      rawEnv.PROCESS_PERSIST_INTERVAL_MS === undefined &&
+      (parsed.NODE_ENV === 'test' || parsed.STORAGE_MODE === 'memory')
+        ? 0
+        : parsed.PROCESS_PERSIST_INTERVAL_MS,
     SERVE_STATIC_WEB: parsed.SERVE_STATIC_WEB ?? false,
     WEB_DIST_DIR: parsed.WEB_DIST_DIR?.trim() || undefined,
     ENABLE_DEMO_SIMULATOR: parsed.ENABLE_DEMO_SIMULATOR ?? false,

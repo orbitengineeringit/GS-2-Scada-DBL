@@ -17,6 +17,14 @@ import {
   IPS_STATION_IDS,
   IPS_STATION_METADATA,
   getIpsStationMeta,
+  INTAKE_SIGNAL_IDS,
+  IPS_SIGNAL_IDS,
+  WTP_SIGNAL_IDS,
+  IntakeValueSchema,
+  formatProcessSignalLabel,
+  normalizeProcessStoredValue,
+  formatProcessDisplayValue,
+  toProcessNumericValue,
   safeJsonParse,
   isSafePlainObject,
   isValidTelemetryTimestamp,
@@ -431,5 +439,88 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getIpsStationMeta('IPS-17').routeName).toBe('OHMBR-6 TO SUMP-17');
     expect(getIpsStationMeta('IPS-18').routeName).toBe('OHMBR-6 TO SUMP-18');
     expect(getIpsStationMeta('IPS-20').routeName).toBe('OHMBR-6 TO SUMP-20');
+  });
+
+  it('PROCESS-LABELS: Formats clean signal labels and normalizes ON/OFF values without true/false or feedback suffixes', () => {
+    expect(formatProcessSignalLabel('intake', 'p01_run')).toBe('Pump 01');
+    expect(formatProcessSignalLabel('intake', 'p04_run')).toBe('Pump 04');
+    expect(formatProcessSignalLabel('intake', 'p02_trip')).toBe('Pump 02 Trip');
+    expect(formatProcessSignalLabel('intake', 'p03_flow_m3h')).toBe('Pump 03 Flow');
+    expect(formatProcessSignalLabel('intake', 'pt01_bar')).toBe('PT-01 Pressure');
+    expect(formatProcessSignalLabel('intake', 'flow_m3h')).toBe('Flow');
+    expect(formatProcessSignalLabel('intake', 'totalizer_m3')).toBe('Totalized Flow');
+    expect(formatProcessSignalLabel('intake', 'header_pressure_bar')).toBe('Header Pressure');
+    expect(formatProcessSignalLabel('intake', 'well_level_pct')).toBe('Well Level');
+
+    expect(formatProcessSignalLabel('IPS-04', 'p05_run')).toBe('Pump 05');
+    expect(formatProcessSignalLabel('IPS-04', 'p05_trip')).toBe('Pump 05 Trip');
+    expect(formatProcessSignalLabel('IPS-04', 'p01_flow_m3h')).toBe('Pump 01 Flow');
+    expect(formatProcessSignalLabel('IPS-04', 'pt03_bar')).toBe('PT-03');
+    expect(formatProcessSignalLabel('IPS-04', 'totalizer_m3')).toBe('Totalized');
+    expect(formatProcessSignalLabel('IPS-04', 'level_m')).toBe('Level');
+    expect(formatProcessSignalLabel('IPS-04', 'level_pct')).toBe('Tank Level');
+    expect(formatProcessSignalLabel('IPS-04', 'header_pressure_bar')).toBe('Pressure (Header)');
+    expect(formatProcessSignalLabel('IPS-04', 'header2_pressure_bar')).toBe('Pressure (Header 2)');
+
+    expect(formatProcessSignalLabel('wtp', 'cwr_mfm_incom1_active_kw')).toBe('CWR Incomer 1 / Active power');
+    expect(formatProcessSignalLabel('wtp', 'cwr_temp_275kw_p1_de_c')).toBe('CWR Pump 1 / 275 kW / Drive end');
+    expect(formatProcessSignalLabel('wtp', 'clf01_run')).toBe('Clarifier 1');
+    expect(formatProcessSignalLabel('wtp', 'cwr_p01_run')).toBe('CWR Pump 1');
+    expect(formatProcessSignalLabel('wtp', 'flash_mixer_run')).toBe('Flash Mixer');
+    expect(formatProcessSignalLabel('wtp', 'alum01_pump_run')).toBe('Alum 01 Pump');
+    expect(formatProcessSignalLabel('wtp', 'alum01_mixer_run')).toBe('Alum 01 Agitator');
+    expect(formatProcessSignalLabel('wtp', 'blower01_run')).toBe('Blower 1');
+    expect(formatProcessSignalLabel('wtp', 'wash_p01_run')).toBe('Backwash Pump 1');
+    expect(formatProcessSignalLabel('wtp', 'booster_p01_run')).toBe('Booster Pump 1');
+    expect(formatProcessSignalLabel('wtp', 'sludge_p01_run')).toBe('Sludge Pump 1');
+    expect(formatProcessSignalLabel('wtp', 'recirc_p01_run')).toBe('Recirculation Pump 1');
+    expect(formatProcessSignalLabel('wtp', 'drying_p01_run')).toBe('Drying Bed Pump 1');
+    expect(formatProcessSignalLabel('wtp', 'chlorine_p01_run')).toBe('Chlorine Pump 1');
+    expect(formatProcessSignalLabel('wtp', 'prechlorine_run')).toBe('Pre-chlorine Pump');
+    expect(formatProcessSignalLabel('wtp', 'postchlorine_run')).toBe('Post-chlorine Pump');
+    expect(formatProcessSignalLabel('wtp', 'cwr_p01_trip')).toBe('CWR Pump 1 Trip');
+
+    for (const id of INTAKE_SIGNAL_IDS) {
+      const label = formatProcessSignalLabel('intake', id);
+      expect(label.toLowerCase()).not.toContain('feedback');
+    }
+    for (const id of IPS_SIGNAL_IDS) {
+      const label = formatProcessSignalLabel('IPS-01', id);
+      expect(label.toLowerCase()).not.toContain('feedback');
+    }
+    for (const id of WTP_SIGNAL_IDS) {
+      const label = formatProcessSignalLabel('wtp', id);
+      expect(label.toLowerCase()).not.toContain('feedback');
+    }
+
+    expect(normalizeProcessStoredValue('p01_run', true)).toBe('ON');
+    expect(normalizeProcessStoredValue('p01_run', false)).toBe('OFF');
+    expect(normalizeProcessStoredValue('p01_run', 'ON')).toBe('ON');
+    expect(normalizeProcessStoredValue('p01_run', 'OFF')).toBe('OFF');
+    expect(normalizeProcessStoredValue('p01_run', null)).toBeNull();
+    expect(normalizeProcessStoredValue('p01_trip', true)).toBe(true);
+    expect(normalizeProcessStoredValue('flow_m3h', 0)).toBe(0);
+
+    expect(formatProcessDisplayValue(null, 'bar', 'pt01_bar')).toBe('—');
+    expect(formatProcessDisplayValue(undefined, 'bar', 'pt01_bar')).toBe('—');
+    expect(formatProcessDisplayValue(true, '', 'p01_run')).toBe('ON');
+    expect(formatProcessDisplayValue(false, '', 'p01_run')).toBe('OFF');
+    expect(formatProcessDisplayValue('ON', '', 'p01_run')).toBe('ON');
+    expect(formatProcessDisplayValue('OFF', '', 'p01_run')).toBe('OFF');
+    expect(formatProcessDisplayValue(true, '', 'p01_trip')).toBe('TRIP');
+    expect(formatProcessDisplayValue(false, '', 'p01_trip')).toBe('CLEAR');
+    expect(formatProcessDisplayValue(42.5, 'm³/h', 'flow_m3h')).toBe('42.5 m³/h');
+
+    expect(toProcessNumericValue(true)).toBe(1);
+    expect(toProcessNumericValue('ON')).toBe(1);
+    expect(toProcessNumericValue(false)).toBe(0);
+    expect(toProcessNumericValue('OFF')).toBe(0);
+    expect(toProcessNumericValue(0)).toBe(0);
+    expect(toProcessNumericValue(18.5)).toBe(18.5);
+    expect(toProcessNumericValue(null)).toBeNull();
+
+    expect(IntakeValueSchema.safeParse('ON').success).toBe(true);
+    expect(IntakeValueSchema.safeParse('OFF').success).toBe(true);
+    expect(IntakeValueSchema.safeParse('INVALID').success).toBe(false);
   });
 });

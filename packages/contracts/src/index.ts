@@ -8,3 +8,4 @@ export * from './auth.js';
 export * from './intake.js';
 export * from './wtp.js';
 export * from './ips.js';
+export * from './processLabels.js';

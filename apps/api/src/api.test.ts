@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -21,6 +21,8 @@ import {
   getConfiguredRtuTopics,
 } from './ingest/mqttGateway.js';
 import { exportWorker, sanitizeCsvCell, sanitizeSpreadsheetText } from './exports/exportWorker.js';
+import { intakeHistory } from './history/intakeHistory.js';
+import { intakeStore } from './telemetry/intakeStore.js';
 
 describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
   let server: FastifyInstance;
@@ -1006,7 +1008,8 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(csvPath).toBeTruthy();
     const csvContent = fs.readFileSync(csvPath!, 'utf8');
     const csvHeader = csvContent.split('\n')[0].trim();
-    expect(csvHeader).toBe('DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,SampleCount,Quality');
+    expect(csvHeader).toBe('DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,SampleCount');
+    expect(csvHeader).not.toContain('Quality');
     expect(csvHeader).not.toContain('Flow_m3h');
     expect(csvHeader).not.toContain('Totalizer_m3');
 
@@ -1033,7 +1036,6 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       'Water Level (%)',
       'Residual Chlorine (mg/L)',
       'Samples',
-      'Data Quality',
     ]);
     const defSheet = wb.getWorksheet('Definitions & Units');
     expect(defSheet).toBeDefined();
@@ -1061,7 +1063,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       .split('\n')[0]
       .trim();
     expect(multiCsvHeader).toBe(
-      'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount,Quality'
+      'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount'
     );
   });
 
@@ -1962,6 +1964,154 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       expect(executedOrder).toEqual([0.31, 0.42]);
     } finally {
       dbAny.pool = origPool;
+    }
+  });
+
+  it('PROCESS-EXPORT & 10YR-CONFIG: Exports human-readable labels and ON/OFF without Quality, enforces concurrency guard, and validates PROCESS_PERSIST_INTERVAL_MS', async () => {
+    const prodEnv = parseEnv({
+      NODE_ENV: 'production',
+      STORAGE_MODE: 'postgres',
+      DATABASE_URL: 'postgresql://user:pass@db.example.com:5432/postgres',
+      SCADA_USERNAME: 'operator1',
+      SCADA_PASSWORD_HASH:
+        '$argon2id$v=19$m=65536,t=3,p=4$c29tZXJhbmRvbXNhbHQxMjM$abcdefghijklmnopqrstuvwxyz1234567890ABCDEFG',
+      SESSION_SECRET: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2',
+      CORS_ORIGIN: 'https://scada.example.com',
+      COOKIE_SECURE: 'true',
+      MQTT_BROKER_URL: 'mqtts://broker.example.com:8883',
+      MQTT_USERNAME: 'mqttuser',
+      MQTT_PASSWORD: 'mqttpassword',
+    });
+    expect(prodEnv.PROCESS_PERSIST_INTERVAL_MS).toBe(60000);
+
+    loginRateLimiter.recordSuccessfulLogin('127.0.0.1', env.SCADA_USERNAME);
+    const loginRes = await server.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { username: env.SCADA_USERNAME, password: testPassword },
+    });
+    const sessionCookie = (
+      Array.isArray(loginRes.headers['set-cookie'])
+        ? loginRes.headers['set-cookie'][0]
+        : (loginRes.headers['set-cookie'] as string)
+    ).split(';')[0];
+
+    const now = Date.now();
+    const fromIso = new Date(now - 60_000).toISOString();
+    const toIso = new Date(now + 60_000).toISOString();
+    const sampleIso = new Date(now).toISOString();
+
+    intakeHistory.append(
+      [
+        { signal: 'p01_run', value: true, sampledAt: sampleIso, quality: 'good' },
+        { signal: 'p01_trip', value: false, sampledAt: sampleIso, quality: 'good' },
+        { signal: 'flow_m3h', value: 145.5, sampledAt: sampleIso, quality: 'good' },
+      ],
+      intakeStore.state.isDemo,
+    );
+
+    const csvRes = await server.inject({
+      method: 'GET',
+      url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw`,
+      headers: { cookie: sessionCookie },
+    });
+    expect(csvRes.statusCode).toBe(200);
+    const csvLines = csvRes.payload.trim().split('\r\n');
+    expect(csvLines[0]).toBe(
+      'Sample/bucket UTC,Signal,Value,Resolution,Source,Plant,Unit,Sample/bucket IST',
+    );
+    expect(csvLines[0]).not.toContain('Quality');
+    expect(csvRes.payload).toContain('Pump 01,ON,');
+    expect(csvRes.payload).toContain('Pump 01 Trip,CLEAR,');
+    expect(csvRes.payload).toContain('Flow,145.5,');
+    expect(csvRes.payload).not.toContain('run feedback');
+    expect(csvRes.payload).not.toContain('trip feedback');
+    expect(csvRes.payload).not.toContain(',true,');
+    expect(csvRes.payload).not.toContain(',false,');
+
+    const xlsxRes = await server.inject({
+      method: 'GET',
+      url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw&format=xlsx`,
+      headers: { cookie: sessionCookie },
+    });
+    expect(xlsxRes.statusCode).toBe(200);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(xlsxRes.rawPayload as unknown as ArrayBuffer);
+    const summarySheet = wb.getWorksheet('Summary')!;
+    const summaryKeys: unknown[] = [];
+    summarySheet.eachRow((row, rowNumber) => {
+      if (rowNumber > 1) summaryKeys.push(String(row.getCell(1).value).toLowerCase());
+    });
+    expect(summaryKeys).not.toContain('quality');
+
+    const dataSheet = wb.getWorksheet('Data')!;
+    const dataHeader = (dataSheet.getRow(1).values as unknown[]).filter(Boolean);
+    expect(dataHeader).toEqual([
+      'Time (IST)',
+      'Signal',
+      'Value',
+      'Unit',
+      'Time (UTC)',
+      'Plant',
+      'Source',
+    ]);
+    const dataRows: Array<[unknown, unknown]> = [];
+    dataSheet.eachRow((row, rowNumber) => {
+      if (rowNumber > 1) dataRows.push([row.getCell(2).value, row.getCell(3).value]);
+    });
+    expect(dataRows).toContainEqual(['Pump 01', 'ON']);
+    expect(dataRows).toContainEqual(['Pump 01 Trip', 'CLEAR']);
+    expect(dataRows).toContainEqual(['Flow', 145.5]);
+
+    const defSheet = wb.getWorksheet('Definitions')!;
+    const defRows: Array<[unknown, unknown]> = [];
+    defSheet.eachRow((row, rowNumber) => {
+      if (rowNumber > 1) defRows.push([row.getCell(1).value, row.getCell(2).value]);
+    });
+    expect(defRows).toContainEqual(['Pump 01', 'ON / OFF']);
+    expect(defRows).toContainEqual(['Pump 01 Trip', 'TRIP / CLEAR']);
+
+    // Concurrency guard: 3rd concurrent export returns 429 while 2 streams are active
+    let releaseHold!: () => void;
+    const holdPromise = new Promise<void>((resolve) => {
+      releaseHold = resolve;
+    });
+    const exportSpy = vi.spyOn(intakeHistory, 'exportRows').mockImplementation(async function* () {
+      yield { signal: 'flow_m3h', value: 10, sampledAt: sampleIso, quality: 'good' };
+      await holdPromise;
+    });
+    try {
+      const p1 = server.inject({
+        method: 'GET',
+        url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw`,
+        headers: { cookie: sessionCookie },
+      });
+      const p2 = server.inject({
+        method: 'GET',
+        url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw`,
+        headers: { cookie: sessionCookie },
+      });
+      await new Promise((r) => setTimeout(r, 30));
+      const busy = await server.inject({
+        method: 'GET',
+        url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw`,
+        headers: { cookie: sessionCookie },
+      });
+      expect(busy.statusCode).toBe(429);
+      releaseHold();
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(r1.statusCode).toBe(200);
+      expect(r2.statusCode).toBe(200);
+      // Slot released after completion
+      const after = await server.inject({
+        method: 'GET',
+        url: `/api/v1/intake/export?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&resolution=raw`,
+        headers: { cookie: sessionCookie },
+      });
+      expect(after.statusCode).toBe(200);
+    } finally {
+      exportSpy.mockRestore();
+      releaseHold?.();
     }
   });
 });

@@ -143,11 +143,16 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
       if (!tag || !Object.hasOwn(signals, tag)) continue;
       if (this.state.signals[id].sampledAt === sampledAt) continue;
       const observation = IntakeObservationSchema.safeParse(signals[tag]);
-      let value = observation.success ? observation.data.value : null;
+      let rawValue = observation.success ? observation.data.value : null;
+      if (id.endsWith('_run') && (rawValue === 'ON' || rawValue === 'OFF')) {
+        rawValue = rawValue === 'ON';
+      }
+      let value: number | boolean | null =
+        typeof rawValue === 'string' ? null : rawValue;
       let quality = observation.success
         ? observation.data.quality
         : ('bad' as const);
-      if (value !== null && !this.validValue(id, value)) {
+      if (typeof rawValue === 'string' || (value !== null && !this.validValue(id, value))) {
         quality = 'bad';
       }
       if (quality !== 'good') value = null;

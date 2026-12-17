@@ -1,12 +1,19 @@
 import ExcelJS from 'exceljs';
 import { PassThrough } from 'node:stream';
-import { processSignalUnit, type IntakeRecord } from '@dbl-scada/contracts';
+import {
+  formatProcessDisplayValue,
+  formatProcessSignalLabel,
+  processSignalUnit,
+  type IntakeRecord,
+} from '@dbl-scada/contracts';
+import { sanitizeSpreadsheetText } from './exportWorker.js';
 
 export function processWorkbook(
   rows: AsyncIterable<Omit<IntakeRecord, 'signal'> & { signal: string }>,
   filters: Record<string, string>,
 ) {
   const stream = new PassThrough();
+  const plant = filters.plant ?? '';
   async function write() {
     const book = new ExcelJS.stream.xlsx.WorkbookWriter({
       stream,
@@ -29,8 +36,10 @@ export function processWorkbook(
       return ws;
     }
     const summary = sheet('Summary', ['Filter', 'Selection'], [22, 75]);
-    for (const [key, value] of Object.entries(filters))
-      summary.addRow([key, value]).commit();
+    for (const [key, value] of Object.entries(filters)) {
+      if (key.toLowerCase() === 'quality') continue;
+      summary.addRow([key, sanitizeSpreadsheetText(value)]).commit();
+    }
     summary
       .addRow(['Window', 'UTC bounds, exclusive end. Hour filters use IST.'])
       .commit();
@@ -54,12 +63,11 @@ export function processWorkbook(
           'Signal',
           'Value',
           'Unit',
-          'Quality',
           'Time (UTC)',
           'Plant',
           'Source',
         ],
-        [29, 40, 20, 14, 15, 30, 16, 24],
+        [29, 40, 20, 14, 30, 16, 24],
       );
     let data = newData();
     for await (const r of rows) {
@@ -71,19 +79,24 @@ export function processWorkbook(
         data = newData();
       }
       signals.add(r.signal);
+      const cellValue =
+        typeof r.value === 'boolean' || r.value === 'ON' || r.value === 'OFF'
+          ? formatProcessDisplayValue(r.value, '', r.signal)
+          : typeof r.value === 'number' && Number.isFinite(r.value)
+            ? r.value
+            : '—';
       data
         .addRow([
           new Date(Date.parse(r.sampledAt) + 19800000)
             .toISOString()
             .slice(0, -1)
             .replace('T', ' '),
-          r.signal,
-          r.value,
+          sanitizeSpreadsheetText(formatProcessSignalLabel(plant, r.signal)),
+          cellValue,
           processSignalUnit(r.signal),
-          r.quality,
           r.sampledAt,
-          filters.plant,
-          filters.source,
+          sanitizeSpreadsheetText(filters.plant),
+          sanitizeSpreadsheetText(filters.source),
         ])
         .commit();
       count++;
@@ -97,12 +110,12 @@ export function processWorkbook(
     for (const id of signals)
       definitions
         .addRow([
-          id,
+          sanitizeSpreadsheetText(formatProcessSignalLabel(plant, id)),
           processSignalUnit(id) ||
             (id.endsWith('_trip')
-              ? 'TRUE = trip'
+              ? 'TRIP / CLEAR'
               : id.endsWith('_run')
-                ? 'TRUE = running'
+                ? 'ON / OFF'
                 : 'Unitless'),
         ])
         .commit();
