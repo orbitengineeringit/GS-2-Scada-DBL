@@ -526,7 +526,7 @@ async function runBrowser(stack, engine) {
         fixture.publish({ p03_run: true });
         await until(
           async () =>
-            /RUN/.test(await pump.textContent()) &&
+            /\b(ON|RUN)\b/.test(await pump.textContent()) &&
             /1\s*running/i.test(await kpi.textContent()),
           'Pump 3 and running count did not change together',
         );
@@ -536,7 +536,7 @@ async function runBrowser(stack, engine) {
           async () => /7\.1/.test(await pressure.textContent()),
           'Independent PT-02 reading did not arrive',
         );
-        assert.match(await pump.textContent(), /RUN/);
+        assert.match(await pump.textContent(), /\b(ON|RUN)\b/);
         assert.match(await kpi.textContent(), /1\s*running/i);
         assert.match(await reading(page, 'pt01_bar').textContent(), /0/);
       },
@@ -1131,7 +1131,7 @@ async function runBrowser(stack, engine) {
           );
         }
         const runPill = scene(page).locator(
-          '.intake-anchor[data-intake-signal="p03_run"] [data-state="RUN"]',
+          '.intake-anchor[data-intake-signal="p03_run"] [data-state="ON"], .intake-anchor[data-intake-signal="p03_run"] [data-state="RUN"]',
         );
         const pill = await runPill.evaluate((el) => {
           const style = getComputedStyle(el);
@@ -1185,7 +1185,7 @@ async function runBrowser(stack, engine) {
         await pump.click();
         const dialog = page.getByRole('dialog');
         await dialog.waitFor();
-        assert.match(await dialog.innerText(), /P-03/i);
+        assert.match(await dialog.innerText(), /(Pump 03|P-03)/i);
         assert.equal(
           await dialog
             .getByTestId('intake-closeup-scene')
@@ -1201,7 +1201,10 @@ async function runBrowser(stack, engine) {
         await dialog.getByRole('button', { name: /trend/i }).click();
         await page
           .getByRole('group', { name: 'Compare signals' })
-          .getByRole('button', { name: /P-03 run feedback/i, pressed: true })
+          .getByRole('button', {
+            name: /^(Pump 03|P-03 run feedback)$/i,
+            pressed: true,
+          })
           .waitFor();
         const history = page
           .getByText('Historical Records', { exact: true })
@@ -1215,7 +1218,8 @@ async function runBrowser(stack, engine) {
         const download = await downloaded;
         const data = await fs.readFile(await download.path(), 'utf8');
         assert.match(data, /Resolution,Source/i);
-        assert.match(data, /p03_run,true/);
+        assert.doesNotMatch(data, /,Quality,/i);
+        assert.match(data, /(Pump 03|p03_run),ON/);
         await noOverflow(page);
         await page
           .getByRole('navigation', { name: 'Intake views' })

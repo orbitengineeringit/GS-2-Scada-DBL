@@ -27,8 +27,12 @@ const missing = [];
       )
     ).rows,
   );
+  const normalizeRun = (row) =>
+    row.signal.endsWith('_run') && typeof row.value === 'boolean'
+      ? { ...row, value: row.value ? 'ON' : 'OFF' }
+      : row;
   const to = new Date(Date.now() - 15000).toISOString(),
-    from = new Date(Date.parse(to) - 60000).toISOString();
+    from = new Date(Date.parse(to) - 120000).toISOString();
   for (const [station, history] of Object.entries({
     intake: intakeHistory,
     wtp: wtpHistory,
@@ -64,10 +68,12 @@ const missing = [];
     assert.deepEqual(exported, actual);
     assert.deepEqual(
       actual,
-      expected.map(({ sampled_at, ...r }) => ({
-        ...r,
-        sampledAt: sampled_at.toISOString(),
-      })),
+      expected.map(({ sampled_at, ...r }) =>
+        normalizeRun({
+          ...r,
+          sampledAt: sampled_at.toISOString(),
+        }),
+      ),
     );
     console.log(
       station,
@@ -99,7 +105,7 @@ const missing = [];
     );
     assert.deepEqual(
       r.records.map(({ sampledAt, ...r }) => r),
-      ref.rows.map(({ ist_date, ...row }) => row),
+      ref.rows.map(({ ist_date, ...row }) => normalizeRun(row)),
     );
     console.log('IST', start, end, r.records.length);
   }

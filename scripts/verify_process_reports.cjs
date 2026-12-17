@@ -85,7 +85,6 @@ async function run() {
       await p.getByLabel('Time of day end (IST)').fill('23:59');
       await p.getByRole('button', { name: 'Apply', exact: true }).click();
       await p.locator('#history-interval').selectOption('15m');
-      await p.getByLabel('Quality', { exact: true }).selectOption('good');
       await rows.first().waitFor();
       await p.getByRole('button', { name: /Full Historical/ }).click();
       const dl = p.waitForEvent('download');
@@ -101,19 +100,25 @@ async function run() {
         .getSheetValues()
         .flat()
         .join(' ');
-      for (const item of ['15m', 'good', '00:00', '23:59', 'DEMO'])
+      for (const item of ['15m', '00:00', '23:59', 'DEMO'])
         assert.ok(meta.includes(item), meta);
       const allowed = await p
         .locator('[aria-label=Signal] option')
-        .evaluateAll((os) => os.map((o) => o.value));
+        .evaluateAll((os) =>
+          os.flatMap((o) => [o.value, o.textContent.trim()]),
+        );
       const data = book.getWorksheet('Data');
       assert.ok(data.rowCount > 1);
       data.eachRow((r, i) => {
-        if (i > 1) {
-          assert.ok(allowed.includes(r.getCell(2).value));
-          assert.equal(r.getCell(5).value, 'good');
+        if (i === 1) {
+          assert.ok(!r.values.includes('Quality'), 'Quality column must be removed');
+        } else {
+          assert.ok(allowed.includes(r.getCell(2).value), String(r.getCell(2).value));
+          const v = r.getCell(3).value;
+          assert.notEqual(typeof v, 'boolean');
+          assert.ok(v !== 'true' && v !== 'false', String(v));
           assert.equal(
-            r.getCell(7).value,
+            r.getCell(6).value,
             plant === 'ips' ? 'IPS-04' : plant.toUpperCase(),
           );
         }

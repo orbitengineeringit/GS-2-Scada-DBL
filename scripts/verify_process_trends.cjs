@@ -132,7 +132,11 @@ async function run() {
       await dates.first().fill('2025-01-01');
       await view.getByText(/Select a valid IST/).waitFor();
       await button('Live').click();
-      await button('Run feedback').click();
+      await view
+        .getByRole('button', {
+          name: /^(Pump \/ Motor State \(ON \/ OFF\)|Run feedback)$/,
+        })
+        .click();
       await view.getByRole('searchbox').fill('no matches');
       await button('Show all').click();
       if (plant === 'wtp') {

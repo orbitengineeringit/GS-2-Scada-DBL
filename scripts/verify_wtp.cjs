@@ -192,10 +192,12 @@ async function browserChecks(engine, stack, values) {
   const drive = scene.locator('[data-wtp-drive="clf01_run"]').first();
   const flow = scene.locator('[data-wtp-flow="inlet_flow_m3h"]').first();
   const expectAttr = (el, key, value) =>
-    until(
-      async () => (await el.getAttribute(key)) === value,
-      key + " expected " + value,
-    );
+    until(async () => {
+      const actual = await el.getAttribute(key);
+      return value instanceof RegExp
+        ? value.test(actual ?? "")
+        : actual === value;
+    }, key + " expected " + value);
   try {
     await page.addInitScript(() => {
       const NativeSocket = window.WebSocket;
@@ -337,7 +339,7 @@ async function browserChecks(engine, stack, values) {
     );
     const lime = scene.locator('[data-wtp-signal="lime_run"]');
     stack.fixture.publish({ lime_run: true, lime_trip: false });
-    await expectAttr(lime, "aria-label", "LIME DOSING · RUN");
+    await expectAttr(lime, "aria-label", /^LIME DOSING · (ON|RUN)$/);
     stack.fixture.publish({ lime_run: false, lime_trip: true });
     await expectAttr(lime, "aria-label", "LIME DOSING · TRIP");
     await lime.click();
@@ -448,7 +450,7 @@ async function browserChecks(engine, stack, values) {
     await snap("pump-conflict");
     stack.fixture.publish({ cwr_p01_trip: false });
     await until(
-      async () => (await motorDetail.textContent()) === "RUN",
+      async () => /^(ON|RUN)$/.test((await motorDetail.textContent()) ?? ""),
       "Open pump detail must recover with the scene",
     );
     await page.keyboard.press("Escape");
@@ -581,7 +583,9 @@ async function browserChecks(engine, stack, values) {
       stack.origin + "/api/v1/wtp/export?signal=cwr_level_pct&resolution=raw",
     );
     assert.ok(csv.ok());
-    assert.match(await csv.text(), /cwr_level_pct,0,/);
+    const csvText = await csv.text();
+    assert.ok(!csvText.split("\n")[0].includes("Quality"));
+    assert.match(csvText, /(CWR level \(%\)|cwr_level_pct),0,/i);
     checked.checks.push(
       "Reloaded snapshot, filtered history and CSV with measured zero",
     );

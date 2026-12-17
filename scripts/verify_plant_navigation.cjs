@@ -80,7 +80,7 @@ async function run() {
         .click();
       await p
         .locator('.intake-record-table')
-        .getByText('Trip asserted', { exact: true })
+        .getByText(/^(Trip asserted|TRIP)$/)
         .first()
         .waitFor();
       assert.equal(
@@ -92,14 +92,15 @@ async function run() {
       await p.getByRole('button', { name: 'Export CSV' }).click();
       const tripFile = await tripCsv;
       assert.equal(tripFile.suggestedFilename(), 'intake-trips.csv');
-      const trips = require('fs')
+      const tripLines = require('fs')
         .readFileSync(await tripFile.path(), 'utf8')
         .trim()
-        .split('\n')
-        .slice(1);
+        .split('\n');
+      assert.ok(!tripLines[0].includes('Quality'));
+      const trips = tripLines.slice(1);
       assert.ok(
         trips.length &&
-          trips.every((r) => r.includes(',p03_trip,true,good,raw,RTU,INTAKE')),
+          trips.every((r) => r.includes(',Pump 03 Trip,TRIP,raw,RTU,INTAKE')),
       );
 
       stack.fixture.publish({ p03_run: true, p03_trip: true });
@@ -143,16 +144,15 @@ async function run() {
       await p.getByRole('button', { name: 'Generate & Download' }).click();
       const file = await csv;
       assert.match(file.suggestedFilename(), /^ips-IPS-07.1-demo-history/);
-      const rows = require('fs')
+      const csvLines = require('fs')
         .readFileSync(await file.path(), 'utf8')
         .trim()
-        .split('\n')
-        .slice(1);
+        .split('\n');
+      assert.ok(!csvLines[0].includes('Quality'));
+      const rows = csvLines.slice(1);
       assert.ok(
         rows.length &&
-          rows.every(
-            (r) => r.includes(',flow_m3h,') && r.includes(',DEMO,IPS-07.1'),
-          ),
+          rows.every((r) => r.includes(',Flow,') && r.includes(',DEMO,IPS-07.1')),
       );
       await snap('ips-report');
       await nav('alarms');

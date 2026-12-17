@@ -41,7 +41,10 @@ async function run() {
     assert.equal(await table.locator('tbody tr').count(), 2);
     await p.setViewportSize({ width: 1440, height: 980 });
     await snap('alarm-events-intake');
-    await p.locator('.trip-list button').filter({ hasText: 'P-03' }).click();
+    await p
+      .locator('.trip-list button')
+      .filter({ hasText: /Pump 03|P-03/ })
+      .click();
     await table.locator('tbody tr').nth(1).waitFor({ state: 'hidden' });
     await table
       .getByRole('button', { name: 'Acknowledge', exact: true })

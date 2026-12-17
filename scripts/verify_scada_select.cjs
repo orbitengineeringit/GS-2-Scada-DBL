@@ -63,7 +63,7 @@ async function run() {
     const signal = 'select[aria-label="Signal"]';
     await open(signal);
     await snap('select-ips');
-    await p.keyboard.type('branch');
+    await p.keyboard.type('_flow');
     assert.equal(await list.getByRole('option').count(), 3);
     await p.keyboard.press('ArrowDown');
     await p.keyboard.press('Enter');
@@ -137,10 +137,10 @@ async function run() {
         await phone.screenshot({
           path: 'docs/evidence/dashboard/select-360.png',
         });
-      await phone.locator('.scada-search input').fill('P-01');
+      await phone.locator('.scada-search input').fill('Pump 01');
       await phone
         .locator('.scada-list')
-        .getByText('P-01 run feedback', { exact: true })
+        .getByRole('option', { name: 'Pump 01', exact: true })
         .tap();
       assert.equal(await phone.locator(signal).inputValue(), 'p01_run');
     }

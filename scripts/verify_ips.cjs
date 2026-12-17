@@ -174,10 +174,9 @@ async function verifyStation(browser, engine, number) {
       assert.equal(rows.length, id === deviceId ? 1 : 0);
       const csv = await page.request.get(base + '/export?' + params);
       assert.ok(csv.ok());
-      assert.equal(
-        (await csv.text()).trim().split('\n').length,
-        rows.length + 1,
-      );
+      const csvText = await csv.text();
+      assert.ok(!csvText.split('\n')[0].includes('Quality'));
+      assert.equal(csvText.trim().split('\n').length, rows.length + 1);
     }
     checks.push('Station history and CSV stay isolated');
     await station.locator('[data-ips-signal="header_pressure_bar"]').click();
@@ -273,9 +272,9 @@ async function verifyStation(browser, engine, number) {
       'unknown',
       running.map((value) => (value ? 'unknown' : false)),
     );
-    await station.getByText(/P-0[1-5] · TRIP/).waitFor();
+    await station.getByText(/(?:P-|Pump )0[1-5] · TRIP/).waitFor();
     checks.push(
-      'Reverse flow, zero flow during RUN, empty tank, isolated bad flow, trip',
+      'Reverse flow, zero flow during ON/RUN, empty tank, isolated bad flow, trip',
     );
     await nav.locator('a[href="/ips/IPS-0' + peer + '"]').click();
     await expectStation('IPS-0' + peer);
