@@ -183,6 +183,53 @@ export function IpsScene({
         >
           <path d="M0 12L12 0" stroke="#4d6581" strokeWidth="2" opacity=".35" />
         </pattern>
+        <filter
+          id={prefix + '-motor-run'}
+          x="0%"
+          y="0%"
+          width="100%"
+          height="100%"
+          colorInterpolationFilters="sRGB"
+        >
+          <feColorMatrix
+            type="matrix"
+            in="SourceGraphic"
+            result="redMask"
+            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  4.2 -2.2 -2.2 0 -0.12"
+          />
+          <feColorMatrix
+            type="matrix"
+            in="SourceGraphic"
+            result="greenTone"
+            values="0.22 0.45 0 0 0  0.88 0.35 0.05 0 0.02  0.05 0.25 0.65 0 0  0 0 0 1 0"
+          />
+          <feComposite
+            in="greenTone"
+            in2="redMask"
+            operator="in"
+            result="greenMotor"
+          />
+          <feMerge>
+            <feMergeNode in="SourceGraphic" />
+            <feMergeNode in="greenMotor" />
+          </feMerge>
+        </filter>
+        <filter
+          id={prefix + '-motor-unknown'}
+          x="0%"
+          y="0%"
+          width="100%"
+          height="100%"
+          colorInterpolationFilters="sRGB"
+        >
+          <feColorMatrix type="saturate" values="0.32" />
+          <feComponentTransfer>
+            <feFuncR type="linear" slope="0.96" />
+            <feFuncG type="linear" slope="0.96" />
+            <feFuncB type="linear" slope="0.96" />
+            <feFuncA type="linear" slope="0.88" />
+          </feComponentTransfer>
+        </filter>
       </defs>
       <g transform="translate(0 -290)">
         <ellipse cx="330" cy="724" rx="274" ry="19" fill={paint('floor')} />
@@ -259,6 +306,7 @@ export function IpsScene({
         </g>
         {running.length !== 3 ? (
           <Piping
+            prefix={prefix}
             demo={demo}
             running={running}
             pressure={pressure}
@@ -334,11 +382,12 @@ export function IpsScene({
                     width="67"
                     height="87"
                   />
-                  <image
+                  <PumpImage
+                    prefix={prefix}
+                    run={run}
                     href={`/assets/ips-pump-${i + 1}.webp`}
                     x={base}
-                    y="570"
-                    width="215"
+                    y={570}
                     height={i === 2 ? 121 : 112}
                   />
                   <Lcd x={gauge} y={518} value={pressure?.[i + 1]} />
@@ -459,13 +508,55 @@ function RiserPart({
     </svg>
   );
 }
+function motorState(run: boolean | null): 'run' | 'off' | 'unknown' {
+  return run === true ? 'run' : run === false ? 'off' : 'unknown';
+}
+
+function PumpImage({
+  prefix,
+  run,
+  href,
+  x,
+  y,
+  height = 112,
+}: {
+  prefix: string;
+  run: boolean | null;
+  href: string;
+  x?: number;
+  y?: number;
+  height?: number;
+}) {
+  const state = motorState(run);
+  const filter =
+    state === 'run'
+      ? `url(#${prefix}-motor-run)`
+      : state === 'unknown'
+        ? `url(#${prefix}-motor-unknown)`
+        : undefined;
+  return (
+    <image
+      href={href}
+      x={x}
+      y={y}
+      width="215"
+      height={height}
+      filter={filter}
+      data-motor-state={state}
+      className="ips-pump-image"
+    />
+  );
+}
+
 function Piping({
+  prefix,
   demo,
   running,
   branchFlows,
   pressure,
   floor,
 }: Pick<IpsSceneProps, 'demo' | 'running' | 'branchFlows' | 'pressure'> & {
+  prefix: string;
   floor: string;
 }) {
   const pair = running.length === 2;
@@ -611,10 +702,10 @@ function Piping({
                 transform={`translate(${x - 26 * scale} ${top}) scale(${scale})`}
               >
                 <ellipse cx="108" cy="112" rx="160" ry="13" fill={floor} />
-                <image
+                <PumpImage
+                  prefix={prefix}
+                  run={run}
                   href="/assets/ips-pump-1.webp"
-                  width="215"
-                  height="112"
                 />
                 <Rotor run={run} />
               </g>

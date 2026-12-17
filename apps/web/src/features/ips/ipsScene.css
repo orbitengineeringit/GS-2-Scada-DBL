@@ -3,6 +3,9 @@
   width: 100%;
   height: 100%;
 }
+.ips-pump-image {
+  transition: opacity 0.25s ease-out;
+}
 .ips-water-level {
   transition: transform 0.65s ease-out;
 }
@@ -38,6 +41,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .ips-pump-image,
   .ips-water-level {
     transition: none;
   }
