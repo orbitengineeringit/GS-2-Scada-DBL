@@ -706,8 +706,8 @@ function IntakeBank({ children }: React.PropsWithChildren) {
           {intakeVisuOff && (
             <g data-intake-visu-off="true" pointerEvents="none">
               <rect
-                x="193"
-                y="189"
+                x="116"
+                y="205"
                 width="54"
                 height="12"
                 rx="3"
@@ -715,8 +715,8 @@ function IntakeBank({ children }: React.PropsWithChildren) {
                 fillOpacity="0.92"
               />
               <text
-                x="220"
-                y="197.5"
+                x="143"
+                y="213.5"
                 textAnchor="middle"
                 fontSize="7.2"
                 fontWeight="700"
