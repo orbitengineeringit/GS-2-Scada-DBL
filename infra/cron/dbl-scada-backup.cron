@@ -1,0 +1,13 @@
+# DBL Gandhisagar WebSCADA — Single-KVM Durability & Partition Cron Schedule
+# Install to: /etc/cron.d/dbl-scada-backup (chmod 0644, owned by root:root)
+# Matches live KVM host schedule (UTC):
+#   - Daily 02:15 UTC: pgBackRest (Sun=full, Mon-Sat=diff) + atomic pg_dump -Fc fallback
+#   - Monthly 1st 00:30 UTC: ensure +6 months UTC partitions & fail if *_default has rows
+#   - Weekly Sunday 03:00 UTC: ephemeral DR restore drill + integrity verification
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+15 2 * * * root /usr/local/bin/backup-scada-db.sh >> /var/log/dbl-scada-backup.log 2>&1
+30 0 1 * * root /usr/local/bin/ensure-partitions.sh >> /var/log/scada-partitions.log 2>&1
+0 3 * * 0 root /usr/local/bin/sunday-restore-drill.sh >> /var/log/scada-restore-drill.log 2>&1

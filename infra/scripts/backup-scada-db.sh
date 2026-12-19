@@ -48,18 +48,46 @@ read_env_var() {
   echo "${default_val}"
 }
 
+CURRENT_DUMP_TMP=""
+CURRENT_SCHEMA_TMP=""
+
+cleanup_tmp() {
+  if [ -n "${CURRENT_DUMP_TMP}" ] && [ -e "${CURRENT_DUMP_TMP}" ]; then
+    rm -f "${CURRENT_DUMP_TMP}"
+    CURRENT_DUMP_TMP=""
+  fi
+  if [ -n "${CURRENT_SCHEMA_TMP}" ] && [ -e "${CURRENT_SCHEMA_TMP}" ]; then
+    rm -f "${CURRENT_SCHEMA_TMP}"
+    CURRENT_SCHEMA_TMP=""
+  fi
+}
+trap cleanup_tmp EXIT
+
 prune_old_dumps_only() {
   local dir="$1"
   [ -d "${dir}" ] || return 0
-  # Keep at least the newest dump file; prune older custom dumps & schema snapshots
+  # Keep at least the newest dump file and newest schema snapshot; prune older artifacts
   local newest_dump
   newest_dump="$(ls -1t "${dir}"/scada_*.dump 2>/dev/null | head -n 1 || true)"
-  find "${dir}" -maxdepth 1 -type f -name "scada_*.dump" -mtime +"${DUMP_RETENTION_DAYS}" | while read -r f; do
-    if [ "${f}" != "${newest_dump}" ]; then
+  find "${dir}" -maxdepth 1 -type f -name "scada_*.dump" -mtime +"${DUMP_RETENTION_DAYS}" | while IFS= read -r f; do
+    if [ -n "${f}" ] && [ "${f}" != "${newest_dump}" ]; then
       rm -f "${f}"
     fi
   done
-  find "${dir}" -maxdepth 1 -type f -name "schema_*.sql.zst" -mtime +"${DUMP_RETENTION_DAYS}" -delete
+  local newest_schema_zst
+  newest_schema_zst="$(ls -1t "${dir}"/schema_*.sql.zst 2>/dev/null | head -n 1 || true)"
+  find "${dir}" -maxdepth 1 -type f -name "schema_*.sql.zst" -mtime +"${DUMP_RETENTION_DAYS}" | while IFS= read -r f; do
+    if [ -n "${f}" ] && [ "${f}" != "${newest_schema_zst}" ]; then
+      rm -f "${f}"
+    fi
+  done
+  local newest_schema_gz
+  newest_schema_gz="$(ls -1t "${dir}"/schema_*.sql.gz 2>/dev/null | head -n 1 || true)"
+  find "${dir}" -maxdepth 1 -type f -name "schema_*.sql.gz" -mtime +"${DUMP_RETENTION_DAYS}" | while IFS= read -r f; do
+    if [ -n "${f}" ] && [ "${f}" != "${newest_schema_gz}" ]; then
+      rm -f "${f}"
+    fi
+  done
 }
 
 check_disk_circuit_breaker() {
@@ -135,6 +163,39 @@ SQL
   log "INFO ${slug} (${phase}, zero-auto-delete): ${counts}"
 }
 
+check_wal_and_archiver() {
+  local slug="$1"
+  local db_container="$2"
+  local pg_user="$3"
+  local pg_db="$4"
+  local wal_warn_bytes="${WAL_WARN_BYTES:-1073741824}" # 1 GiB
+  local stats
+  stats="$(docker exec -i -u postgres "${db_container}" psql \
+    -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" -q -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' 2>/dev/null | grep -E '\|' | tail -n 1 || true
+SELECT
+  COALESCE(failed_count, 0),
+  COALESCE(archived_count, 0),
+  COALESCE(last_failed_wal, ''),
+  COALESCE(last_failed_time::text, ''),
+  COALESCE((SELECT SUM(size)::bigint FROM pg_ls_waldir()), 0)
+FROM pg_stat_archiver;
+SQL
+)"
+  if [ -z "${stats}" ]; then
+    log "WARNING ${slug}: Unable to inspect pg_stat_archiver / pg_ls_waldir()."
+    return 0
+  fi
+  local failed_count archived_count last_failed_wal last_failed_time wal_bytes
+  IFS='|' read -r failed_count archived_count last_failed_wal last_failed_time wal_bytes <<< "${stats}"
+  if [ "${failed_count:-0}" -gt 0 ] 2>/dev/null; then
+    log "WARNING ${slug}: pg_stat_archiver.failed_count=${failed_count} (archived=${archived_count}, last_failed_wal=${last_failed_wal:-none}, last_failed_time=${last_failed_time:-none})!"
+  fi
+  if [ "${wal_bytes:-0}" -gt "${wal_warn_bytes}" ] 2>/dev/null; then
+    local wal_mb=$((wal_bytes / 1048576))
+    log "WARNING ${slug}: pg_wal size is ${wal_mb} MiB (${wal_bytes} bytes > ${wal_warn_bytes} bytes threshold)!"
+  fi
+}
+
 backup_pod() {
   local slug="$1"
   local db_container="$2"
@@ -201,20 +262,56 @@ backup_pod() {
     return 1
   fi
 
-  # 2. Custom-format pg_dump (-Fc) fallback
+  # 2. Atomic custom-format pg_dump (-Fc) fallback
   local dump_file="${pod_backup_dir}/scada_${slug}_${TIMESTAMP}.dump"
+  local dump_tmp="${dump_file}.tmp"
+  CURRENT_DUMP_TMP="${dump_tmp}"
+  rm -f "${dump_tmp}"
   log "INFO ${slug}: Writing custom-format pg_dump -Fc fallback to ${dump_file}..."
-  docker exec "${db_container}" pg_dump -U "${pg_user}" -d "${pg_db}" -Fc -Z 6 > "${dump_file}"
-  chmod 600 "${dump_file}"
+  if ! docker exec "${db_container}" pg_dump -U "${pg_user}" -d "${pg_db}" -Fc -Z 6 > "${dump_tmp}" \
+    || [ ! -s "${dump_tmp}" ] \
+    || ! docker exec -i "${db_container}" pg_restore --list < "${dump_tmp}" >/dev/null; then
+    rm -f "${dump_tmp}"
+    CURRENT_DUMP_TMP=""
+    log "ERROR ${slug}: Atomic pg_dump -Fc or pg_restore --list validation failed; removed partial dump."
+    return 1
+  fi
+  chmod 600 "${dump_tmp}"
+  mv -f "${dump_tmp}" "${dump_file}"
+  CURRENT_DUMP_TMP=""
 
-  # 3. Schema + non-secret config backup (zero DB rows deleted)
+  # 3. Atomic schema + non-secret config backup (zero DB rows deleted)
   local schema_file="${pod_backup_dir}/schema_${slug}_${TIMESTAMP}.sql.zst"
+  local schema_tmp=""
   if command -v zstd >/dev/null 2>&1; then
-    docker exec "${db_container}" pg_dump -U "${pg_user}" -d "${pg_db}" --schema-only | zstd -q -3 -o "${schema_file}"
-    chmod 600 "${schema_file}"
+    schema_tmp="${schema_file}.tmp"
+    CURRENT_SCHEMA_TMP="${schema_tmp}"
+    rm -f "${schema_tmp}"
+    if ! docker exec "${db_container}" pg_dump -U "${pg_user}" -d "${pg_db}" --schema-only | zstd -q -3 -o "${schema_tmp}" \
+      || [ ! -s "${schema_tmp}" ]; then
+      rm -f "${schema_tmp}"
+      CURRENT_SCHEMA_TMP=""
+      log "ERROR ${slug}: Schema backup (zstd) failed; removed partial snapshot."
+      return 1
+    fi
+    chmod 600 "${schema_tmp}"
+    mv -f "${schema_tmp}" "${schema_file}"
+    CURRENT_SCHEMA_TMP=""
   else
-    docker exec "${db_container}" pg_dump -U "${pg_user}" -d "${pg_db}" --schema-only | gzip -9 > "${pod_backup_dir}/schema_${slug}_${TIMESTAMP}.sql.gz"
-    chmod 600 "${pod_backup_dir}/schema_${slug}_${TIMESTAMP}.sql.gz"
+    schema_file="${pod_backup_dir}/schema_${slug}_${TIMESTAMP}.sql.gz"
+    schema_tmp="${schema_file}.tmp"
+    CURRENT_SCHEMA_TMP="${schema_tmp}"
+    rm -f "${schema_tmp}"
+    if ! docker exec "${db_container}" pg_dump -U "${pg_user}" -d "${pg_db}" --schema-only | gzip -9 > "${schema_tmp}" \
+      || [ ! -s "${schema_tmp}" ]; then
+      rm -f "${schema_tmp}"
+      CURRENT_SCHEMA_TMP=""
+      log "ERROR ${slug}: Schema backup (gzip) failed; removed partial snapshot."
+      return 1
+    fi
+    chmod 600 "${schema_tmp}"
+    mv -f "${schema_tmp}" "${schema_file}"
+    CURRENT_SCHEMA_TMP=""
   fi
 
   if [ -n "${pod_dir}" ] && [ -d "${pod_dir}" ]; then
@@ -226,6 +323,7 @@ backup_pod() {
     done
   fi
 
+  check_wal_and_archiver "${slug}" "${db_container}" "${pg_user}" "${pg_db}"
   log_table_counts "${slug}" "${db_container}" "${pg_user}" "${pg_db}" "post-backup"
   log "PASS ${slug}: Backup completed cleanly (disk usage: $(disk_usage_pct "${BACKUP_BASE}")%)."
 }
