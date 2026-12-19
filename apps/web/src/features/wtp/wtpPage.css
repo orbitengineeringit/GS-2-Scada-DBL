@@ -529,7 +529,7 @@
   opacity: 0.38;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .wtp-agitated > image,
+  .wtp-agitated > .wtp-water-shimmer,
   .wtp-clarifier-water {
     animation: wtp-surface-drift 2.8s ease-in-out infinite alternate;
   }
@@ -559,13 +559,6 @@
   .wtp-page.intake-page {
     padding: 1px 0 8px;
   }
-}
-.wtp-water-window > image,
-.wtp-clarifier-water {
-  filter: saturate(1.25) brightness(1.13);
-}
-[data-wtp-level='cwr_level_pct'] .wtp-water-window > image {
-  filter: saturate(1.25) brightness(0.98);
 }
 .wtp-brick-label {
   font-size: 11px;
@@ -1187,4 +1180,98 @@ dialog.wtp-wide[open] {
  0% {opacity:0; transform:translateY(-6px)}
  35% {opacity:.85}
  100% {opacity:0;transform:translate(3px,14px)}
+}
+
+.wtp-page .diagram-scroll[data-zoomed="true"],
+.wtp-wide .wtp-fit[data-zoomed="true"] {
+  flex: 1 1 0;
+  cursor: grab;
+  touch-action: pan-x pan-y pinch-zoom;
+  overscroll-behavior: contain;
+  user-select: none;
+  overflow-anchor: none;
+}
+.wtp-wide .wtp-fit[data-zoomed="true"] .wtp-scene { height: 100%; max-height: none; }
+.wtp-page .diagram-scroll[data-zoomed="true"]:active,
+.wtp-wide .wtp-fit[data-zoomed="true"]:active { cursor: grabbing; }
+.wtp-zoom, .wtp-zoom label { display:flex; align-items:center; gap:4px; min-width:0; }
+.wtp-zoom label {
+  color:var(--ink); border:1px solid var(--line); border-radius:8px;
+  padding:0 6px; gap:1px; font-size:14px; font-weight:650; align-self:stretch;
+}
+.wtp-zoom label:focus-within { outline:2px solid #1686ef; }
+.wtp-zoom input[type=text] {
+  color:inherit; font:inherit; text-align:right; background:transparent; border:0;
+  width:3.4ch; padding:0; min-width:0; outline:none;
+}
+.wtp-zoom input[type=range] { width:clamp(76px,8vw,140px); accent-color:#076ad4; cursor:pointer; min-width:0; }
+.wtp-zoom button:last-child { background:var(--surface); color:var(--ink); }
+@media(max-width:850px) {
+  .wtp-wide .wtp-tools { order:4; flex:1 0 100%; width:100%; }
+  .wtp-zoom { flex:1; }
+  .wtp-zoom input[type=range] { flex:1; width:40px; }
+  .wtp-zoom label { font-size:16px; padding:0 3px; }
+  .wtp-wide .wtp-tools button { min-width:30px; padding:3px 5px; }
+}
+
+@media(max-width:850px) and (orientation:portrait) {
+  .wtp-wide .wtp-fit[data-zoomed="true"] { display:flex; flex-direction:column; }
+  .wtp-wide .wtp-fit[data-zoomed="true"] > div { flex:none; margin-block:auto; }
+  .wtp-wide .wtp-fit[data-zoomed="true"] .wtp-scene { height:auto; }
+}
+
+/* Fit the plant inside the space left by the toolbar and area controls.
+   The SVG viewBox is 1656 × 831. Include both edges of its 1px frame. */
+.wtp-page .diagram-scroll > div {
+  --diagram-fit: min(100%, (100cqh - 2px) * 1656 / 831 + 2px);
+}
+/* useWtpZoom reads the new dimensions immediately, including in reduced motion. */
+.wtp-wide .wtp-fit > div {
+  transition: none;
+}
+.wtp-page .diagram-bar .wtp-zoom label {
+  flex: none;
+}
+.wtp-page .diagram-focus > .wtp-zones {
+  flex: none;
+  padding: 4px;
+  border-radius: 12px;
+}
+@media (max-width: 1050px) and (orientation: landscape) {
+  .diagram-focus > .wtp-area-help {
+    display: none;
+  }
+  .diagram-focus > .wtp-zones {
+    gap: 4px;
+  }
+  .diagram-focus > .wtp-zones :is(a, button) {
+    min-height: 44px;
+    padding: 2px;
+    font-size: 11px;
+    gap: 2px;
+  }
+}
+@media (min-width: 480px) and (max-width: 1050px) and (orientation: landscape) {
+  .diagram-focus > .wtp-zones {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .wtp-page .diagram-bar b {
+    flex-basis: auto;
+  }
+}
+/* A wide phone has spare width beside the plant, but little height. */
+@media (max-width: 1050px) and (min-aspect-ratio: 19/10) and (min-height: 300px) {
+  #main-content .wtp-page .diagram-focus[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 164px;
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 6px;
+  }
+  .wtp-page .diagram-bar {
+    grid-column: 1 / -1;
+  }
+  .diagram-focus > .wtp-zones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+  }
 }

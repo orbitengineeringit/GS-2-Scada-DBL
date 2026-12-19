@@ -1,11 +1,16 @@
 import { displayStatus } from '../process/displayStatus.js';
 import { FilterGuide } from './FilterMedia.js';
-import { DiagramFocus, useDiagramFocus } from '../process/DiagramFocus.js';
+import {
+  DiagramFocus,
+  useDiagramFocus,
+  useMediaQuery,
+} from '../process/DiagramFocus.js';
 import { DetailViews, useDetailView } from '../process/DetailViews.js';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
 import { wtpSource as source } from './wtpSource.js';
 import { useMimicFit } from '../../components/layout/useMimicFit.js';
 import { useEffect, useRef, useState } from 'react';
+import { useWtpZoom } from './useWtpZoom.js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -109,31 +114,23 @@ function Detail({
     dialog.current?.scrollTo({ top: 0, behavior: 'instant' });
   }, [zone, signal, instrument]);
   const [readings, setReadings] = useState(false);
-  const [zoom, setZoom] = useState(1);
-  const [portrait, setPortrait] = useState(false);
-  const canvas = useRef<HTMLDivElement>(null);
+  const portrait = useMediaQuery(
+    '(max-width: 850px) and (orientation: portrait)',
+  );
   const lens = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const media = window.matchMedia(
-      '(max-width: 850px) and (orientation: portrait)',
-    );
-    const sync = () => setPortrait(media.matches);
-    sync();
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
-  useEffect(() => {
     setReadings(false);
-    setZoom(1);
-    canvas.current?.scrollTo(0, 0);
   }, [zone, signal, instrument, portrait]);
+  const { zoom, canvas, controls, pan } = useWtpZoom(
+    [zone, signal, instrument, portrait].join('/'),
+  );
   const expanded = full && !signal && !instrument;
   useEffect(() => {
     const node = lens.current;
-    if (!node || zone !== 'clf') return;
+    if (!node || zone !== 'clf' || zoom !== 100) return;
     if (!node.querySelector('[data-clf-instruments]'))
       node.scrollLeft = node.scrollWidth * 0.38;
-  }, [portrait, zone, expanded]);
+  }, [portrait, zone, expanded, zoom]);
   const drawing = (
     <WtpScene
       state={state}
@@ -212,33 +209,7 @@ function Detail({
         )}
         {expanded && (
           <div className="wtp-tools">
-            {!portrait && (
-              <>
-                <button
-                  type="button"
-                  aria-label="Zoom out"
-                  disabled={zoom === 1}
-                  onClick={() => setZoom(zoom - 0.5)}
-                >
-                  −
-                </button>
-                <button
-                  type="button"
-                  aria-label="Fit process"
-                  onClick={() => setZoom(1)}
-                >
-                  {zoom === 1 ? 'Fit' : zoom * 100 + '%'}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Zoom in"
-                  disabled={zoom === 3}
-                  onClick={() => setZoom(zoom + 0.5)}
-                >
-                  +
-                </button>
-              </>
-            )}
+            {!readings && controls}
             <button
               type="button"
               aria-expanded={readings}
@@ -285,17 +256,26 @@ function Detail({
           <div className="wtp-detail-scene" data-testid="wtp-detail-scene">
             {expanded ? (
               <>
-                <div className="wtp-fit" ref={canvas} key={zone}>
+                <div
+                  className="wtp-fit"
+                  ref={canvas}
+                  key={zone}
+                  data-zoomed={zoom > 100}
+                  tabIndex={zoom > 100 ? 0 : -1}
+                  role="region"
+                  aria-label="Process diagram. Drag or use arrow keys to pan when zoomed."
+                  {...pan}
+                >
                   <div
                     style={{
-                      width: zoom * 100 + '%',
-                      height: zoom * 100 + '%',
+                      width: zoom + '%',
+                      height: portrait && zoom > 100 ? 'auto' : zoom + '%',
                     }}
                   >
                     {drawing}
                   </div>
                 </div>
-                {portrait && (
+                {portrait && zoom === 100 && (
                   <>
                     <div className="wtp-lens-label">
                       Close-up · Swipe to explore ↔
@@ -436,14 +416,19 @@ function Detail({
                       </section>
                     );
                   })
-                : WTP_SIGNAL_IDS.filter(id=>state?.signals[id]?.status!=='UNMAPPED'||groupMembers(id)).filter(
+                : WTP_SIGNAL_IDS.filter(
                     (id) =>
-                      !(
-                        zone === 'inlet' &&
-                        /^inlet_(p\d|pressure|level)/.test(id) &&
-                        state?.signals[id]?.status === 'UNMAPPED'
-                      ),
+                      state?.signals[id]?.status !== 'UNMAPPED' ||
+                      groupMembers(id),
                   )
+                    .filter(
+                      (id) =>
+                        !(
+                          zone === 'inlet' &&
+                          /^inlet_(p\d|pressure|level)/.test(id) &&
+                          state?.signals[id]?.status === 'UNMAPPED'
+                        ),
+                    )
                     .filter(
                       (id) =>
                         (signalZone(id) === zone &&
@@ -557,6 +542,9 @@ export function WtpPage() {
   );
   const mimic = useRef<HTMLDivElement>(null);
   const diagram = useDiagramFocus(panel === 'process');
+  const overviewZoom = useWtpZoom(diagram.expanded, 500);
+  const compact = useMediaQuery('(max-width: 1050px)');
+  const dockAreas = diagram.expanded && compact;
   const hasBanner = Boolean(
     state?.prototypeBroker && !state.isDemo && state.sampledAt,
   );
@@ -645,6 +633,28 @@ export function WtpPage() {
   const status = plantStatus(state, connected);
   const openSignal = (id: WtpSignalId) =>
     select({ zone: signalZone(id), signal: id });
+  const areaNavigation = (
+    <>
+      <p className="wtp-area-help">Tap an area to inspect equipment</p>
+      <nav className="wtp-zones" aria-label="Plant areas">
+        <Link to="/dashboard?plant=wtp">
+          <Home aria-hidden />
+          Home
+        </Link>
+        {areas.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            data-zone={id}
+            onClick={() => select({ zone: id })}
+          >
+            <Icon aria-hidden />
+            {label}
+          </button>
+        ))}
+      </nav>
+    </>
+  );
   return (
     <QueryClientProvider client={client}>
       <div className="intake-page wtp-page">
@@ -700,7 +710,12 @@ export function WtpPage() {
                 Levels in metres
               </small>
             )}
-            <DiagramFocus focus={diagram} title={'WTP · ' + displayStatus(status)}>
+            <DiagramFocus
+              focus={diagram}
+              customZoom={overviewZoom}
+              footer={dockAreas && areaNavigation}
+              title={'WTP · ' + displayStatus(status)}
+            >
               <div className="wtp-overview-fit" ref={mimic}>
                 <div
                   className="wtp-viewport"
@@ -714,26 +729,7 @@ export function WtpPage() {
                   }}
                 >
                   {!zone && <WtpScene state={state} onSelect={openSignal} />}
-                  <p className="wtp-area-help">
-                    Tap an area to inspect equipment
-                  </p>
-                  <nav className="wtp-zones" aria-label="Plant areas">
-                    <Link to="/dashboard?plant=wtp">
-                      <Home aria-hidden />
-                      Home
-                    </Link>
-                    {areas.map(({ id, label, Icon }) => (
-                      <button
-                        key={id}
-                        type="button"
-                        data-zone={id}
-                        onClick={() => select({ zone: id })}
-                      >
-                        <Icon aria-hidden />
-                        {label}
-                      </button>
-                    ))}
-                  </nav>
+                  {!dockAreas && areaNavigation}
                 </div>
                 {!zone && <FilterReadings state={state} open={openSignal} />}
               </div>
@@ -756,7 +752,7 @@ export function WtpPage() {
                   {groupMembers(preview.id) &&
                   state?.signals[preview.id]?.status === 'UNMAPPED'
                     ? 'Derived'
-                    : (displayStatus(state?.signals[preview.id]?.status))}
+                    : displayStatus(state?.signals[preview.id]?.status)}
                 </small>
               </div>
             )}

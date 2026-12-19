@@ -402,3 +402,72 @@ Removed left return loop, connected first VT discharge through a continuous elbo
 - **Simplified Equipment Names & `ON`/`OFF` Normalization:** Standardized human-readable signal labels in `packages/contracts/src/processLabels.ts` and the frontend (removing `"run feedback"` / `"trip feedback"` in favor of `Pump 01`..`Pump 05`, `Pump 01 Trip`, `Pump 01 Flow`, `PT-01 Pressure` / `PT-01`, `Clarifier 1`, `CWR Pump 1`, `Flash Mixer`, `Pump / Motor State (ON / OFF)`, `Trip Status`). Normalized `_run` states to `'ON'`/`'OFF'` on ingestion/persistence and projected legacy boolean `_run` DB rows to `'ON'`/`'OFF'` in SQL reads and exports (never `true`/`false`; `TRIP`/`CLEAR` for trips; numeric `1`/`0` in trend charts).
 - **Removal of Client-Facing `Quality` Columns & Badges:** Removed `Quality` filter controls, table columns, detail rows, and mobile badges across OHT (`HistoryPage.tsx`, `MetricCard.tsx`, `OHTDetailProcess.tsx`, `OHTProcessLiveKpiGraphs.tsx`) and Process views (`ProcessReport.tsx`, `ProcessRecords.tsx`, `IntakePage.tsx`, `WtpPage.tsx`), and removed `Quality` columns/metadata from CSV and XLSX exports (`exportWorker.ts`, `processWorkbook.ts`, `intakeRoutes.ts`) while keeping internal `quality` validity checks intact (invalid/missing telemetry still renders `--` and stops live animations).
 - **Verification Scripts Sync (`scripts/verify_*.cjs`):** Updated `verify_process_reports.cjs`, `verify_saved_history.cjs`, `verify_scada_select.cjs`, `verify_intake.cjs`, `verify_ips.cjs`, `verify_plant_navigation.cjs`, `verify_wtp.cjs`, `verify_process_trends.cjs`, and `verify_process_alarms.cjs` for simplified equipment labels, `ON`/`OFF` states, 2-minute SQL lookback with `_run` normalization, and removed `Quality` UI/CSV/XLSX checks. `node -c` syntax checks passed on all **31/31** `scripts/verify_*.cjs` files; end-to-end browser/DB execution awaits coordinator merge of parallel backend and frontend branches.
+
+### Intake VT current preview
+Faster illustrative discharge, tapered branch waves and localized suction. P-02 simulated component screenshots at 1600, 768 and 360 px, vt-current.mp4 and vt-current-close.mp4. Web lint, 41 tests and build passed. Live site not verified.
+
+### Intake continuous junctions
+Rounded fluid junctions and combined active branch/header wave. Inspected each single-pump demo at desktop and P-02 at 360 and 768. intake-tees.mp4 and intake-junctions-close.mp4. Web lint, 41 tests and build passed. Production unverified.
+
+### IPS continuous suction and header waves
+Unified suction fill, rounded active turns and moved collars under water. Verified 10 station renders, simulated P-02 on three layouts at 360/768/1440. Web lint, 41 tests and build passed. ips-smooth.mp4 and ips-smooth-close.mp4. No production deployment.
+
+### IPS pump currents
+Added pump inlet draw and discharge streaks with reduced motion support. Tested 10 station configurations and zero, missing and reverse flows. Local P-02 demo ips-jet.mp4 and ips-jet-{360,768,1440}.png. Web lint, 41 tests and build passed. No deployment.
+
+### IPS impeller flow continuity
+Single curved inlet-to-outlet highlight and blended ports for all IPS layouts. Local simulated ips-rotor.mp4 and rotor-close.png. Web lint, tests and build passed. No production deployment.
+
+### WTP section zoom and pan
+5-point buttons, 1-point slider, typed percentage, centre preservation and pointer drag. Local Chromium offline checks for all six sections at 1440 and 360 including emulated touch at 360. CWR also at 320, 768 and 844 landscape. wtp-zoom-{width}.png. Web lint, 41 tests and build passed. No deployment.
+
+### WTP detail clarity at Fit and 300% zoom
+Replaced enlarged equipment sprites with scene-scoped SVG parts in WtpVectorParts.tsx, WtpEquipment.tsx, WtpScene.tsx, WtpSections.tsx and WtpUnits.tsx. Updated pump bodies, blowers, gauges, valves, chlorine vessels, tank edges, clarifier drives, fittings and water reflections. Water, concrete and filter media retain some texture images. No telemetry or gateway changes.
+
+Local checks passed with pnpm lint, pnpm typecheck, pnpm test (9 contracts, 83 API and 49 web including 8 SVG regression checks) and pnpm build. Vite still reports a large main chunk. Chrome screenshots using an isolated DEMO / SIMULATION fixture are in test-results/wtp-hd/ for all six sections at 1440 px (Fit and 300%) and 360 px (Fit). At 360 px each zoomed canvas scrolled over 1038 px inside a 346 px viewport, with document width unchanged. Additional blower checks at 320 and 768 px and in dark theme. No live telemetry verification or production deployment in this visual pass.
+
+### Intake and IPS equipment at high zoom
+
+Replaced enlarged equipment images with SVG geometry in IntakeScene, VerticalTurbinePump, IntakeWater and IpsScene using IntakeHardware, IpsHardware and shared HydraulicParts. All ten IPS diagrams use vector equipment, tanks and water. Intake keeps photographic scenery, stairs, concrete and water textures that can soften at high magnification. No changes to signal mappings or control logic.
+
+Local Chrome checks used isolated DEMO / SIMULATION data. Intake and all 10 IPS screens fit at 1440 and 360 CSS pixels without horizontal page overflow or unresolved SVG use references. Verified Intake's 300% control at both widths, and a 3x SVG viewBox check for every IPS at desktop width with zero image elements. Opened pump details at both widths for Intake and the two-, three- and five-pump layouts (IPS-07.1, IPS-01 and IPS-04). Screenshots and the 14.4 second demonstration are in test-results/pump-hd/. No live site verification or deployment.
+
+pnpm lint, pnpm typecheck, pnpm test (9 contracts, 83 API and 49 web) and pnpm build passed. Extended station rendering tests to catch reintroduced equipment sprites. The existing Vite main chunk size warning remains.
+
+### OHT grid and process clarity at 300% zoom
+
+OHTDetailProcess now draws the tower, railings, access ladders, pipes, flanges and instruments using OhtTower.tsx and shared HydraulicParts. The SVG is laid out at the zoomed size. The grid header and 12 thumbnails use oht-illustration.svg. The OHT-03 diagram still omits the flow meter. No telemetry, level calibration or gateway changes.
+
+Local Chrome with isolated simulated readings passed grid and process checks for OHT-01 through OHT-12 at 1440 and 360 CSS pixels, at fit and 300% process zoom. OHT-01 and OHT-03 also checked at 320, 375, 768, 1024 and 1920. Inspected representative light and dark screenshots. Checked keyboard zoom, mouse pan, reduced motion, zero, full, missing, stale, offline and fault cases. Mobile widths were emulated. Evidence and a 1920×1080 walkthrough of Hanspur and Besala are in test-results/oht-hd/. No field connection or production deployment.
+
+pnpm lint, pnpm typecheck, pnpm test (9 contracts, 83 API, 49 web) and pnpm build passed. Existing Vite large bundle warning remains. This targeted visual check covers aspects of A04–A06 and A08–A10, with local code checks for A18 and this status update for A20. No new release signoff for A01–A03, A07, A11–A17 or A19.
+
+### OHT original artwork and pipe visibility (supersedes the vector redraw above)
+
+Restored the original grid and detail illustrations, including the dedicated OHT-03 artwork. The SVG water layer uses the original pipe centerlines and clips moving and stationary strokes behind the FT, chlorine analyzer, collars, ladder and supports. The wave keeps its phase across each instrument. Original raster details can soften at high zoom. No data, calibration or control changes.
+
+Local Chrome with simulated readings checked all 12 detail diagrams at 1440 and emulated 360 CSS pixels, including clip geometry, fit, zoom and pan. Inspected OHT-02 at fit and 300% and the OHT-03 no-meter view. Across 50 consecutive zoomed demo frames the sampled FT and CL body areas each had one distinct pixel checksum, while the pipe had 50. Screenshots, demo MP4 and logs are in test-results/oht-joints/. No production deployment.
+
+pnpm lint, pnpm typecheck, pnpm test (9 contracts, 83 API, 49 web) and pnpm build passed. The existing Vite bundle size warning remains.
+
+### OHT detail at 300% with the original fit view
+
+At 100% the original 1380 × 378 illustration remains in place. The OHT-02 before and after Fit screenshots with identical sample values and reduced motion have identical SHA-256 checksums. Above Fit, SVG details trace the instruments, flanges, pipes, tank, railings and access ladders. These are approximations of the low-resolution artwork. Background texture and shadows still come from the original. OHT-03 retains its no-flow-meter layout. No changes to telemetry, scaling, animation rules or the grid.
+
+Verified all 12 detail pages in local Chrome with simulated readings at 1440 and emulated 360 CSS pixels, at Fit and 300%, including equipment visibility, alignment and pipe clipping. Inspected zoomed desktop and mobile views. Evidence in test-results/oht-clarity/ includes before and after screenshots and a 10-second OHT-02 demonstration with scripted camera movement. No production deployment.
+
+pnpm lint, pnpm typecheck, pnpm test (9 contracts, 83 API and 50 web), and pnpm build passed. Vite still reports the pre-existing large bundle warning.
+
+### WTP overview, sections and equipment close-ups
+
+The WTP overview reuses the process drawings for CLF, chemical dosing, all 16 filter beds, both blowers, CWR and sludge. Four VT pumps share Intake's vector artwork. Water surfaces and concrete now use SVG shading. The compact plant layout uses tighter spacing for the beds and sumps. Blower 2 is above Blower 1 in both views. The expanded overview and sections share the zoom slider, percentage field, 5-point steps, Fit and drag controls. The existing maximums are 500% for the overview and 300% for sections. Equipment close-ups use the same drawing and limit the visible area and keyboard focus to the selected equipment group.
+
+Local Chrome checks used explicit DEMO / SIMULATION data. Compared Fit and 300% for the expanded overview and all six sections at 1440, 768 and 360 CSS pixels. Inspected the overview at 500%, tested keyboard navigation, dragging, dark mode down to 320 px, and equipment close-ups at 1440 and 360 px. The 47 drive states were consistent across the overview and sections. SVG checks found no embedded bitmap images or missing references. Stale fixtures stopped active equipment and flow effects. Reduced motion stopped continuous animations.
+
+All root checks passed. `pnpm lint`, `pnpm typecheck`, `pnpm test` (9 contracts, 83 API, 68 web) and `pnpm build` completed successfully. Vite still warns about the existing main bundle size. Local evidence in `test-results/wtp-parity/` includes screenshots and `WTP-zoom.mp4`, a 19.6-second walkthrough with scripted zoom and simulated readings. No broker or server changes, live plant verification, physical phone test or production deployment were performed in this UI pass.
+
+### WTP expanded overview on one screen
+
+Expand mimic and Fit center the whole WTP drawing at 100% within the width and height left by the controls. On compact screens the area buttons stay outside the zoomable drawing, beside it on wide phones and below it otherwise. The original drawing proportions are preserved. Operators can still zoom and pan. Zoom now accounts for the correct drawing size when reduced motion is enabled.
+
+Local checks passed for `pnpm lint`, `pnpm typecheck`, `pnpm test` (160 tests) and `pnpm build` with the existing Vite chunk size warning. After building, `node scripts/verify_detail_parity.cjs --wtp-fit` passed on the authenticated loopback demo at eight sizes. It checks the drawing bounds, zoom and return to Fit. Additional Chrome checks confirmed no movement on wheel input at 16 sizes from 320×568 to 1920×911, drag at 300%, return from CWR and touch emulation at 360×800, 844×390 and 375×667. Light and dark screenshots are in `test-results/wtp-fit/`. No physical phone or production site was tested. No telemetry or deployment changes were made.

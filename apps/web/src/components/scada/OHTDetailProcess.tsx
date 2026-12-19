@@ -1,3 +1,4 @@
+import { OhtZoomDetails, OhtLadderDetail } from './OhtZoomDetails.js';
 import { SurfaceWake } from '../../features/process/FluidDetails.js';
 import { WaterRoute } from '../../features/process/WaterMotion.js';
 import { DiagramFocus, useDiagramFocus } from '../../features/process/DiagramFocus.js';
@@ -40,6 +41,8 @@ interface OHTDetailProcessProps {
 
 const BASE_WIDTH = 1380;
 const BASE_HEIGHT = 378;
+const INLET_ROUTE = 'M 30 321.5 H 690 Q 702 321.5 702 309.5 V 186';
+const OUTLET_ROUTE = 'M 740 186 V 309.5 Q 740 321.5 752 321.5 H 1348';
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
 const ZOOM_STEP = 0.5;
@@ -213,6 +216,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
     }
     return BASE_WIDTH;
   });
+  const [availableHeight, setAvailableHeight] = useState(BASE_HEIGHT);
 
   const [mobileView, setMobileView] = useState<'diagram' | 'cards'>('diagram');
   const [zoom, setZoom] = useState<number>(1);
@@ -223,8 +227,6 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
   zoomRef.current = zoom;
   const panRef = useRef(pan);
   panRef.current = pan;
-  const containerWidthRef = useRef(containerWidth);
-  containerWidthRef.current = containerWidth;
 
   const mouseDragRef = useRef<{
     active: boolean;
@@ -242,47 +244,42 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
   }>({ mode: 'none', lastX: 0, lastY: 0, startDist: 0, startZoom: 1 });
 
   useEffect(() => {
-    if (!containerRef.current) return;
-    const updateWidth = () => {
-      if (containerRef.current) {
-        const w = containerRef.current.clientWidth;
-        if (w > 0) setContainerWidth(w);
-      }
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const { width, height } = el.getBoundingClientRect();
+      if (width > 0) setContainerWidth(width);
+      if (height > 0) setAvailableHeight(diagram.expanded ? height : BASE_HEIGHT);
     };
-    updateWidth();
-    const ro = new ResizeObserver(updateWidth);
-    ro.observe(containerRef.current);
-    window.addEventListener('resize', updateWidth);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', updateWidth);
-    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [mobileView, diagram.expanded]);
 
-  const getViewportHeightFor = useCallback((width: number, targetZoom: number) => {
-    const fit = Math.min(1, width / BASE_WIDTH);
-    const fitH = Math.round(BASE_HEIGHT * fit);
-    if (targetZoom <= 1) return fitH;
-    return Math.min(BASE_HEIGHT, Math.max(220, Math.round(fitH * targetZoom)));
-  }, []);
+  // Request the natural height, but fit and pan against the actual space left
+  // after the expanded title and the wrapping control bar have been laid out.
+  const fitHeight = Math.ceil(BASE_HEIGHT * Math.min(1, containerWidth / BASE_WIDTH));
+  const desiredHeight =
+    zoom <= 1 ? fitHeight : Math.min(BASE_HEIGHT, Math.max(220, Math.round(fitHeight * zoom)));
+  const viewportHeight = Math.min(desiredHeight, availableHeight);
+  const fitScale = Math.min(1, containerWidth / BASE_WIDTH, viewportHeight / BASE_HEIGHT);
 
   const clampPan = useCallback(
-    (nextPan: { x: number; y: number }, targetZoom: number, width = containerWidthRef.current) => {
+    (nextPan: { x: number; y: number }, targetZoom: number) => {
       const clampedZ = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, targetZoom));
       if (clampedZ <= 1) return { x: 0, y: 0 };
-      const fit = Math.min(1, width / BASE_WIDTH);
-      const totalScale = fit * clampedZ;
+      const totalScale = fitScale * clampedZ;
       const contentW = BASE_WIDTH * totalScale;
       const contentH = BASE_HEIGHT * totalScale;
-      const viewH = getViewportHeightFor(width, clampedZ);
-      const maxDx = Math.max(0, (contentW - width) / 2);
-      const maxDy = Math.max(0, (contentH - viewH) / 2);
+      const maxDx = Math.max(0, (contentW - containerWidth) / 2);
+      const maxDy = Math.max(0, (contentH - viewportHeight) / 2);
       return {
         x: Math.max(-maxDx, Math.min(maxDx, nextPan.x)),
         y: Math.max(-maxDy, Math.min(maxDy, nextPan.y)),
       };
     },
-    [getViewportHeightFor]
+    [containerWidth, viewportHeight, fitScale]
   );
 
   const applyZoom = useCallback(
@@ -304,16 +301,15 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
     setPan({ x: 0, y: 0 });
   }, []);
 
-  // Reset pan/zoom when switching tanks
+  // Always open the expanded mimic at Fit, even from a zoomed station card.
   useEffect(() => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  }, [metadata.id]);
+    handleResetZoom();
+  }, [metadata.id, diagram.expanded, handleResetZoom]);
 
   // Re-clamp pan if viewport resizes while zoomed
   useEffect(() => {
-    setPan((prev) => clampPan(prev, zoomRef.current, containerWidth));
-  }, [containerWidth, clampPan]);
+    setPan((prev) => clampPan(prev, zoomRef.current));
+  }, [clampPan]);
 
   // Non-passive touch listener for smooth 2-finger pinch-zoom and zoomed 1-finger pan
   useEffect(() => {
@@ -477,14 +473,14 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
     }
   };
 
-  const fitScale = Math.min(1, containerWidth / BASE_WIDTH);
   const totalScale = fitScale * zoom;
-  const viewportHeight = getViewportHeightFor(containerWidth, zoom);
+  // At fit the original artwork is untouched. Fade in matching vector edges as we zoom.
+  const detailOpacity = Math.min(1, Math.max(0, (zoom - 1) * 2));
   const contentWidth = BASE_WIDTH * totalScale;
   const contentHeight = BASE_HEIGHT * totalScale;
   const baseOffsetX = (containerWidth - contentWidth) / 2;
   const baseOffsetY = (viewportHeight - contentHeight) / 2;
-  const clampedPan = clampPan(pan, zoom, containerWidth);
+  const clampedPan = clampPan(pan, zoom);
 
   const {
     validLevel,
@@ -900,7 +896,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             zoom > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'
           }`}
           style={{
-            height: viewportHeight,
+            height: diagram.expanded && zoom === 1 ? 'auto' : desiredHeight,
+            aspectRatio: diagram.expanded ? `${BASE_WIDTH} / ${BASE_HEIGHT}` : undefined,
             touchAction: zoom > 1 ? 'none' : 'pan-y',
           }}
         >
@@ -908,7 +905,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             style={{
               width: BASE_WIDTH,
               height: BASE_HEIGHT,
-              transform: `translate3d(${(baseOffsetX + clampedPan.x).toFixed(2)}px, ${(baseOffsetY + clampedPan.y).toFixed(2)}px, 0) scale(${totalScale.toFixed(4)})`,
+              transform: `translate3d(${baseOffsetX + clampedPan.x}px, ${baseOffsetY + clampedPan.y}px, 0) scale(${totalScale})`,
               transformOrigin: 'top left',
             }}
             className="relative bg-white dark:bg-slate-900 overflow-visible select-none shrink-0"
@@ -933,6 +930,11 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               fill="none"
               aria-hidden="true"
             >
+              {detailOpacity > 0 && (
+                <g opacity={detailOpacity}>
+                  <OhtZoomDetails id={uniqueId} hasFlowMeter={hasFlowMeter} />
+                </g>
+              )}
               <defs>
                 <clipPath id={`tankBowlClip_${uniqueId}`}>
                   <path d={CENTER_TANK_BOUNDS.bowlClipPath} />
@@ -1084,6 +1086,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             {/* Foreground left ladder overlay so water rises behind ladder rails/rungs */}
             <img
               src="/assets/mimic_tank_ladder_fg.png?v=20261204"
+              style={{ opacity: 1 - detailOpacity }}
               alt=""
               aria-hidden="true"
               className="absolute inset-0 w-[1380px] h-[378px] object-cover pointer-events-none rounded-2xl z-10"
@@ -1413,6 +1416,11 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           fill="none"
           aria-hidden="true"
         >
+          {detailOpacity > 0 && (
+            <g opacity={detailOpacity}>
+              <OhtLadderDetail />
+            </g>
+          )}
           {/* LT-01 TOP DOME SENSOR LEADER LINE (connects dome pipe end x=776, y=11.5 cleanly to LT-01 top at x=998, y=88) */}
           <path
             d="M 776 11.5 L 990 11.5 Q 998 11.5 998 19.5 L 998 88"
@@ -1424,57 +1432,80 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             data-testid="lt01-leader-line"
           />
 
-          {/* INLET PIPE STREAM (Active when LIVE/DEMO, flow_m3h > 0.1, totalizer valid/advancing) */}
-          {isInletFlowing ? (
-            <g data-testid="inlet-pipe-flow-active">
-              <WaterRoute d="M 24 320 L 690 320 Q 702 320 702 308 L 702 186" size={10} moving evidence="meter" marker="oht-inlet-wave" />
-              <ellipse
-                cx="702"
-                cy="186"
-                rx="6"
-                ry="2.5"
-                fill="#38bdf8"
-                opacity="0.85"
-                className="animate-pulse motion-reduce:animate-none"
-              />
-            </g>
-          ) : (
-            <g opacity="0.12" data-testid="inlet-pipe-flow-stopped">
-              <path
-                d="M 24 320 L 690 320 Q 702 320 702 308 L 702 186"
-                stroke="#38bdf8"
-                strokeWidth="3"
-                strokeLinecap="round"
-                fill="none"
-              />
-            </g>
-          )}
+          {/* Only expose the bore between fittings on the original 1380 x 378
+              artwork. A single wave keeps its phase behind the FT, CL and collars. */}
+          <defs>
+            <clipPath id={`pipeBores_${uniqueId}`} clipPathUnits="userSpaceOnUse">
+              <rect x="30" y="312" width="82" height="19" />
+              {hasFlowMeter ? (
+                <>
+                  <rect x="134" y="312" width="75" height="19" />
+                  <rect x="264" y="312" width="17" height="19" />
+                </>
+              ) : (
+                <rect x="134" y="312" width="147" height="19" />
+              )}
+              <rect x="303" y="312" width="190" height="19" />
+              <path d="M522 315H690V207H712V331H522Z M692 186H712V199H692Z" />
+              <path d="M730 207H752V315H792V331H730Z M730 186H750V199H730Z" />
+              <rect x="832" y="312" width="135" height="19" />
+              <rect x="989" y="312" width="281" height="19" />
+              <rect x="1295" y="312" width="53" height="19" />
+            </clipPath>
+          </defs>
+          <g clipPath={`url(#pipeBores_${uniqueId})`}>
+            {/* INLET PIPE STREAM (Active when LIVE/DEMO, flow_m3h > 0.1, totalizer valid/advancing) */}
+            {isInletFlowing ? (
+              <g data-testid="inlet-pipe-flow-active">
+                <WaterRoute d={INLET_ROUTE} size={10} moving evidence="meter" marker="oht-inlet-wave" />
+                <ellipse
+                  cx="702"
+                  cy="186"
+                  rx="6"
+                  ry="2.5"
+                  fill="#38bdf8"
+                  opacity="0.85"
+                  className="animate-pulse motion-reduce:animate-none"
+                />
+              </g>
+            ) : (
+              <g opacity="0.12" data-testid="inlet-pipe-flow-stopped">
+                <path
+                  d={INLET_ROUTE}
+                  stroke="#38bdf8"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </g>
+            )}
 
-          {/* OUTLET PIPE STREAM (Active when LIVE/DEMO & LT level_pct is decreasing) */}
-          {isOutletFlowing ? (
-            <g data-testid="outlet-pipe-flow-active">
-              <WaterRoute d="M 740 186 L 740 308 Q 740 320 752 320 L 1370 320" size={10} moving evidence="level" marker="oht-outlet-wave" />
-              <ellipse
-                cx="740"
-                cy="186"
-                rx="6"
-                ry="2.5"
-                fill="#2dd4bf"
-                opacity="0.85"
-                className="animate-pulse motion-reduce:animate-none"
-              />
-            </g>
-          ) : (
-            <g opacity="0.12" data-testid="outlet-pipe-flow-stopped">
-              <path
-                d="M 740 186 L 740 308 Q 740 320 752 320 L 1370 320"
-                stroke="#38bdf8"
-                strokeWidth="3"
-                strokeLinecap="round"
-                fill="none"
-              />
-            </g>
-          )}
+            {/* OUTLET PIPE STREAM (Active when LIVE/DEMO & LT level_pct is decreasing) */}
+            {isOutletFlowing ? (
+              <g data-testid="outlet-pipe-flow-active">
+                <WaterRoute d={OUTLET_ROUTE} size={10} moving evidence="level" marker="oht-outlet-wave" />
+                <ellipse
+                  cx="740"
+                  cy="186"
+                  rx="6"
+                  ry="2.5"
+                  fill="#2dd4bf"
+                  opacity="0.85"
+                  className="animate-pulse motion-reduce:animate-none"
+                />
+              </g>
+            ) : (
+              <g opacity="0.12" data-testid="outlet-pipe-flow-stopped">
+                <path
+                  d={OUTLET_ROUTE}
+                  stroke="#38bdf8"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </g>
+            )}
+          </g>
         </svg>
 
         {/* ============================================================ */}

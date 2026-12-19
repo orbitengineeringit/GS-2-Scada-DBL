@@ -1,3 +1,4 @@
+import { VectorParts } from './WtpVectorParts.js';
 import { Circulation } from './Circulation.js';
 import { FilterMedia } from './FilterMedia.js';
 import { ImpellerWindow, Ripples, WaterRoute } from '../process/WaterMotion.js';
@@ -18,6 +19,7 @@ import { SampleAge } from './SampleAge.js';
 export const SceneData = createContext<{
   state: WtpLiveState | null;
   select?: (id: WtpSignalId) => void;
+  focusPrefix?: string;
   prefix: string;
 }>({ state: null, prefix: 'wtp' });
 export const slot = (i: number) => String(i).padStart(2, '0');
@@ -81,6 +83,7 @@ export function MaterialDefs({ prefix }: { prefix: string }) {
   };
   return (
     <defs>
+      <VectorParts prefix={prefix} />
       {Object.entries(gradients).map(([id, colors]) => (
         <linearGradient
           key={id}
@@ -93,50 +96,76 @@ export function MaterialDefs({ prefix }: { prefix: string }) {
           ))}
         </linearGradient>
       ))}
-      {[
-        ['masonry', 'brick', 95, 12],
-        ['sill', 'wet-concrete', 96, 13],
-        ['water-detail', 'water', 156, 72],
-      ].map(([name, file, w, h]) => (
-        <pattern
-          key={name}
-          id={prefix + name}
-          width={w}
-          height={h}
-          patternUnits="userSpaceOnUse"
-        >
-          <image
-            href={'/assets/wtp-' + file + '.webp'}
-            width={w}
-            height={h}
-            preserveAspectRatio="none"
-          />
-        </pattern>
-      ))}
       <pattern
-        id={prefix + 'concrete'}
-        width="135"
-        height="65"
+        id={prefix + 'masonry'}
+        width="22"
+        height="10"
         patternUnits="userSpaceOnUse"
       >
-        <image
-          href="/assets/intake-concrete.webp"
-          width="135"
-          height="65"
-          preserveAspectRatio="none"
+        <rect width="22" height="10" fill={'url(#' + prefix + 'brick)'} />
+        <path
+          d="M0 .3H22M0 5.3H22M5 0v5m11 0v5"
+          stroke="#e2b4a5"
+          strokeWidth=".5"
+          opacity=".65"
         />
       </pattern>
+      <linearGradient id={prefix + 'sill'} x2="0" y2="1">
+        <stop stopColor="#c3c8c8" />
+        <stop offset=".18" stopColor="#e0e4e4" />
+        <stop offset=".28" stopColor="#8897a1" />
+        <stop offset="1" stopColor="#51616a" />
+      </linearGradient>
       <pattern
-        id={prefix + 'media'}
-        width="64"
-        height="36"
+        id={prefix + 'water-detail'}
+        width="154"
+        height="49"
         patternUnits="userSpaceOnUse"
       >
-        <image
-          href="/assets/wtp-filter-media.webp"
-          width="64"
-          height="36"
-          preserveAspectRatio="xMidYMid slice"
+        <g fill="none" strokeLinecap="round">
+          <path
+            d="M1 9q8 2 13-1t11-.8m5 2 3 .6m22-4q10 3 17 0t13 1m13 4q12 3 21-1m4 0 4-1m12-5q7-2 13 0M7 26q7-3 21 0t23-1m15 4q6-3 15-1m5 1q8 1 12-1m14-7q8-2 16 0t19-1M1 42l7-1m13-4q10-2 16 0m5 0 5 1m12 5q9 2 15-1t12 0m14-6q10 3 21-1m12 5q8 2 15-1"
+            stroke="#bdfaff"
+            opacity=".63"
+            strokeWidth=".87"
+          />
+          <path
+            d="M12 14q12 3 21-1m9 5q8-2 18 0m21-1q12 3 23-1m21-1q13 3 21-2M2 34q9 2 16-1m21-1q12-3 21 0m12 5q6 2 13-1m15-9q8 4 19 1m12 3q7-2 18 0"
+            stroke="#025875"
+            opacity=".36"
+            strokeWidth="1.3"
+          />
+        </g>
+      </pattern>
+      <linearGradient id={prefix + 'concrete'}>
+        <stop stopColor="#727778" />
+        <stop offset=".07" stopColor="#bcbfbd" />
+        <stop offset=".26" stopColor="#e1e0da" />
+        <stop offset=".58" stopColor="#aaaead" />
+        <stop offset=".92" stopColor="#868d8d" />
+        <stop offset="1" stopColor="#666e70" />
+      </linearGradient>
+      <pattern
+        id={prefix + 'water-ripples'}
+        width="93"
+        height="32"
+        patternUnits="userSpaceOnUse"
+      >
+        <path
+          d="M3 11q6-4 13-1t13 0l-5 2q-4 1-9-1t-12 0M36 27q8-5 18-2t18-1q-8 5-17 3t-19 0M53 6q10-5 17-2t13 0q-5 4-13 2t-17 0M15 24q7-3 13-1t9-1q-4 4-10 2t-12 0"
+          fill="#adf7ff"
+        />
+        <path
+          d="M13 15q4-2 11-1t11-1m-7 6q5-3 13-1t14-1m10-6q4 2 11 0t11 0M6 28q4 2 11 0m51-7q5-3 12-1t10-1M27 4q5 2 12 0"
+          fill="none"
+          stroke="#045374"
+          strokeWidth="1.6"
+          strokeOpacity=".65"
+          strokeLinecap="round"
+        />
+        <path
+          d="M3 8l7-1-2 1Zm14 4 7 1-5 .4ZM41 14l12-1-7 2Zm32 11 9-2-4 2ZM51 4l-9 1 3-1Zm-7 23 10-1-4 1.6ZM75 8l8-2-4 2Z"
+          fill="white"
         />
       </pattern>
       <pattern
@@ -183,7 +212,7 @@ export function MaterialDefs({ prefix }: { prefix: string }) {
         <stop offset="1" stopColor="#004c67" stopOpacity=".24" />
       </linearGradient>
       <linearGradient id={prefix + 'open-water-depth'} x2="0" y2="1">
-        <stop stopColor="#087fa2" />
+        <stop stopColor="#23c7e5" />
         <stop offset=".6" stopColor="#046e93" />
         <stop offset="1" stopColor="#00526f" />
       </linearGradient>
@@ -218,6 +247,43 @@ export function MaterialDefs({ prefix }: { prefix: string }) {
     </defs>
   );
 }
+export function Part({
+  name,
+  transform,
+  status,
+}: {
+  name:
+    | 'pumpBody'
+    | 'blowerUnit'
+    | 'fanRotor'
+    | 'bottle'
+    | 'dialFace'
+    | 'transmitter'
+    | 'branch'
+    | 'suctionValve'
+    | 'airValve'
+    | 'postTank'
+    | 'bridge'
+    | 'motor';
+  transform?: string;
+  status?: string;
+}) {
+  const { prefix } = useContext(SceneData);
+  const color =
+    status === 'RUN'
+      ? 'green'
+      : status === 'OFF' || status === 'TRIP'
+        ? 'red'
+        : 'grey';
+  return (
+    <use
+      href={'#' + prefix + name}
+      transform={transform}
+      fill={'url(#' + prefix + color + ')'}
+      aria-hidden="true"
+    />
+  );
+}
 export function useMaterial() {
   const { prefix } = useContext(SceneData);
   return (name: string) => 'url(#' + prefix + name + ')';
@@ -227,7 +293,10 @@ export function Hit({
   children,
   label,
 }: PropsWithChildren<{ id: string; label?: string }>) {
-  const { select, state } = useContext(SceneData);
+  const { select: inspect, state, focusPrefix } = useContext(SceneData);
+  // Cropped equipment outside this close-up must not enter the tab order.
+  const select =
+    !focusPrefix || id.startsWith(focusPrefix) ? inspect : undefined;
   const depth = id.replace(/_level_pct$/, '_level_m') as WtpSignalId;
   if (
     state?.signals[id as WtpSignalId]?.status === 'UNMAPPED' &&
@@ -389,14 +458,7 @@ export function Readout({
       <g transform={'translate(' + x + ' ' + y + ')'}>
         {dial ? (
           <>
-            <ellipse rx="24" ry="15" fill="#e2e6e7" />
-            <image
-              href="/assets/wtp-gauge.webp"
-              x="-27"
-              y="-21"
-              width="55"
-              height="51"
-            />
+            <Part name="dialFace" />
           </>
         ) : (
           <>
@@ -778,45 +840,31 @@ export function useLevelPercent(id: string) {
 }
 
 type WaterFinish = {
-  texture: string;
   depth: number;
-  filter: string;
   reflectionOpacity?: number;
   waterlineOpacity?: number;
 };
 
 const openWaterFinish: Readonly<Partial<Record<string, WaterFinish>>> = {
   wash_level_pct: {
-    texture: '/assets/wtp-wash-water.webp',
     depth: 31,
-    filter: 'saturate(1.06) contrast(1.14)',
   },
   backwash_level_pct: {
-    texture: '/assets/wtp-backwash-water.webp',
     depth: 28,
-    filter: 'saturate(1.04) contrast(1.09)',
   },
   cwr_level_pct: {
-    texture: '/assets/wtp-cwr-water.webp',
     depth: 47,
-    filter: 'saturate(1.05) brightness(.99)',
   },
   sludge_level_pct: {
-    texture: '/assets/wtp-water.webp',
     depth: 47,
-    filter: 'saturate(1.18) brightness(1.13)',
   },
   recirc_level_pct: {
-    texture: '/assets/wtp-recirculation-water.webp',
     depth: 34,
-    filter: 'none',
     reflectionOpacity: 0.04,
     waterlineOpacity: 0.38,
   },
   drying_level_pct: {
-    texture: '/assets/wtp-drying-bed-water.webp',
     depth: 34,
-    filter: 'none',
     reflectionOpacity: 0.04,
     waterlineOpacity: 0.38,
   },
@@ -824,14 +872,10 @@ const openWaterFinish: Readonly<Partial<Record<string, WaterFinish>>> = {
 
 const filterWaterFinish: Record<'inlet' | 'outlet', WaterFinish> = {
   inlet: {
-    texture: '/assets/wtp-filter-inlet-water.webp',
     depth: 37,
-    filter: 'saturate(.98) contrast(1.08) brightness(1.02)',
   },
   outlet: {
-    texture: '/assets/wtp-filter-outlet-water.webp',
     depth: 28,
-    filter: 'saturate(1.06) contrast(1.22) brightness(.94)',
   },
 };
 
@@ -936,8 +980,7 @@ export function Water({
       ? filterWaterFinish[port]
       : openWaterFinish[appearance ?? id];
   const mask = useId().replace(/[^a-z0-9]/gi, '') + 'water-fade';
-  const texture =
-    id === 'inlet_level_pct' ? '/assets/wtp-inlet-water.webp' : null;
+  const inletSurface = id === 'inlet_level_pct';
   return (
     <g
       transform={`translate(${x} ${y})`}
@@ -962,37 +1005,35 @@ export function Water({
           }
           opacity={number === null && !illustration ? 0.55 : 1}
         >
+          <rect width={w} height={h} fill={m('open-water-depth')} />
           {finish && (
-            <>
-              <defs>
-                <mask
-                  id={mask}
-                  maskUnits="userSpaceOnUse"
+            <defs>
+              <mask
+                id={mask}
+                maskUnits="userSpaceOnUse"
+                x="-8"
+                y="0"
+                width={w + 16}
+                height={finish.depth}
+              >
+                <rect
                   x="-8"
-                  y="0"
                   width={w + 16}
                   height={finish.depth}
-                >
-                  <rect
-                    x="-8"
-                    width={w + 16}
-                    height={finish.depth}
-                    fill={m('open-water-texture-fade')}
-                  />
-                </mask>
-              </defs>
-              <rect width={w} height={h} fill={m('open-water-depth')} />
-            </>
+                  fill={m('open-water-texture-fade')}
+                />
+              </mask>
+            </defs>
           )}
-          <image
+          <rect
+            className="wtp-water-shimmer"
             x="-5"
-            y={finish || texture ? 0 : height - h}
-            href={finish?.texture ?? texture ?? '/assets/intake-water.webp'}
+            y={finish || inletSurface ? 0 : height - h}
+            opacity=".22"
+            fill={m('water-ripples')}
             width={w + 10}
             height={finish?.depth ?? h}
             mask={finish ? 'url(#' + mask + ')' : undefined}
-            style={finish ? { filter: finish.filter } : undefined}
-            preserveAspectRatio="none"
           />
           <rect
             x="-5"
@@ -1001,7 +1042,7 @@ export function Water({
             fill={m('water-detail')}
             opacity={
               finish?.reflectionOpacity ??
-              (finish ? 0.13 : texture ? 0.36 : 0.84)
+              (finish ? 0.38 : inletSurface ? 0.36 : 0.48)
             }
             className={moving ? 'wtp-water-reflections' : ''}
           />
@@ -1010,14 +1051,14 @@ export function Water({
               width={w}
               height={h}
               fill="#08b5e5"
-              opacity={texture ? 0.05 : 0.22}
+              opacity={inletSurface ? 0.05 : 0.22}
             />
           )}
           <rect
             width={w}
             height={h}
             fill={m(finish ? 'open-water-shade' : 'glass')}
-            opacity={finish ? 1 : texture ? 0.48 : 1}
+            opacity={finish ? 1 : inletSurface ? 0.48 : 1}
           />
           {!finish && <rect width={w} height={h} fill={m('water-shade')} />}
           <rect
@@ -1143,6 +1184,7 @@ export function Tank({
         stroke={brick ? '#5e4b49' : '#687780'}
       />
       <Hit id={id} label={label}>
+        {mediaHeight > 0 && <rect width={w} height={h} fill="transparent" />}
         <Water
           ports={ports}
           x={8}
@@ -1190,15 +1232,6 @@ export function Tank({
             d={'M0 1h' + w}
             stroke={brick ? '#a4867b' : '#edf2f4'}
             strokeWidth="2"
-          />
-        )}
-        {frame && (
-          <image
-            href={`/assets/wtp-${frame}.webp`}
-            width={w}
-            height={h}
-            preserveAspectRatio="none"
-            pointerEvents="none"
           />
         )}
         <g aria-hidden="true" pointerEvents="none">
@@ -1296,13 +1329,7 @@ export function Pump({
     status = useDrive(id),
     running = status === 'RUN',
     vertical = id.startsWith('inlet_p'),
-    reservoir = /^(cwr|booster)_p/.test(id),
-    asset =
-      '/assets/wtp-' +
-      (vertical ? 'vertical' : reservoir ? 'reservoir' : 'pump') +
-      '-' +
-      (running ? 'run' : 'idle') +
-      '.webp';
+    reservoir = /^(cwr|booster)_p/.test(id);
   return (
     <Hit id={id} label={label}>
       <g
@@ -1311,18 +1338,16 @@ export function Pump({
         data-running={running}
       >
         <ellipse cx="1" cy="15" rx="36" ry="6" fill={m('shadow')} />
-        <image
-          href={asset}
-          transform={motorOnLeft ? 'scale(-1 1)' : undefined}
-          x={vertical ? -21 : -35}
-          y={vertical ? -22 : -17}
-          width={vertical ? 44 : 70}
-          height={vertical ? 61 : reservoir ? 37 : 34}
-          style={{
-            filter: ['RUN', 'OFF', 'TRIP'].includes(status)
-              ? undefined
-              : 'grayscale(1)',
-          }}
+        <Part
+          name="pumpBody"
+          status={status}
+          transform={
+            vertical
+              ? 'translate(1 8) rotate(-90)'
+              : motorOnLeft
+                ? 'scale(-1 1)'
+                : undefined
+          }
         />
         <g
           transform={

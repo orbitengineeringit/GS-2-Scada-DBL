@@ -1,8 +1,12 @@
-import { useId, useRef, useState } from 'react';
+import { memo, useId, useRef, useState } from 'react';
 import { Ripples, WaterRoute } from '../process/WaterMotion.js';
 import './filterMedia.css';
 
-export function FilterMedia({ wash = false }: { wash?: boolean }) {
+export const FilterMedia = memo(function FilterMedia({
+  wash = false,
+}: {
+  wash?: boolean;
+}) {
   const key = 'bed' + useId().replace(/[^a-z0-9]/gi, '');
   return (
     <svg
@@ -73,7 +77,7 @@ export function FilterMedia({ wash = false }: { wash?: boolean }) {
       ))}
     </svg>
   );
-}
+});
 
 export function FilterGuide() {
   const dialog = useRef<HTMLDialogElement>(null);

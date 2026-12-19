@@ -1,7 +1,7 @@
 import { displayStatus } from '../process/displayStatus.js';
 import { DetailViews, useDetailView } from '../process/DetailViews.js';
 import { useMimicFit } from '../../components/layout/useMimicFit.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -126,9 +126,35 @@ export function IntakePage() {
   }, [hasAgedSignals, selected]);
   const dialog = useRef<HTMLDialogElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
-  useMimicFit(viewport, panel === 'process', expanded);
+  useMimicFit(viewport, panel === 'process' && !expanded);
   const currentZoom = useRef(1);
   currentZoom.current = zoom;
+  const centre = useRef<[number, number] | null>(null);
+  function stepZoom(step: number) {
+    const el = viewport.current;
+    if (el && expanded) {
+      // Do not accumulate subpixel rounding on successive centre zooms.
+      const fraction = (scroll: number, size: number, total: number) =>
+        Math.abs(2 * scroll + size - total) <= 1
+          ? 0.5
+          : (scroll + size / 2) / total;
+      centre.current = [
+        fraction(el.scrollLeft, el.clientWidth, el.scrollWidth),
+        fraction(el.scrollTop, el.clientHeight, el.scrollHeight),
+      ];
+    }
+    setZoom((z) => Math.min(3, Math.max(1, z + step)));
+  }
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el || !centre.current) return;
+    const [x, y] = centre.current;
+    centre.current = null;
+    el.scrollTo(
+      x * el.scrollWidth - el.clientWidth / 2,
+      y * el.scrollHeight - el.clientHeight / 2,
+    );
+  }, [zoom]);
   const section = useRef<HTMLDivElement>(null);
   const drag = useRef<{
     x: number;
@@ -180,11 +206,13 @@ export function IntakePage() {
       const x = (a.clientX + b.clientX) / 2 - bounds.left;
       const y = (a.clientY + b.clientY) / 2 - bounds.top;
       if (!pinch) {
+        // The fitted map may be centred with space on either side.
+        const map = el.firstElementChild?.getBoundingClientRect() ?? bounds;
         pinch = {
           distance: Math.max(1, distance),
           scale: currentZoom.current,
-          x: (x + el.scrollLeft) / currentZoom.current,
-          y: (y + el.scrollTop) / currentZoom.current,
+          x: (x + bounds.left - map.left) / currentZoom.current,
+          y: (y + bounds.top - map.top) / currentZoom.current,
         };
         return;
       }
@@ -231,6 +259,7 @@ export function IntakePage() {
       setExpanded(false);
       return;
     }
+    reset();
     try {
       // Native fullscreen on touch browsers can change the visual viewport
       // independently of the hit targets. Keep the in-page canvas on touch.
@@ -445,7 +474,7 @@ export function IntakePage() {
                 <button
                   aria-label="Zoom out"
                   disabled={zoom <= 1}
-                  onClick={() => setZoom((z) => Math.max(1, z - 0.25))}
+                  onClick={() => stepZoom(-0.25)}
                 >
                   <ZoomOut />
                 </button>
@@ -453,7 +482,7 @@ export function IntakePage() {
                 <button
                   aria-label="Zoom in"
                   disabled={zoom >= 3}
-                  onClick={() => setZoom((z) => Math.min(3, z + 0.25))}
+                  onClick={() => stepZoom(0.25)}
                 >
                   <ZoomIn />
                 </button>
@@ -511,7 +540,11 @@ export function IntakePage() {
             >
               <div
                 className="intake-map"
-                style={{ width: zoom * 100 + '%' }}
+                style={{
+                  width: expanded
+                    ? `calc(var(--intake-fit) * ${zoom})`
+                    : zoom * 100 + '%',
+                }}
                 data-zoomed={zoom > 1}
               >
                 <IntakeScene state={state} onSelect={select} />

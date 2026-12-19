@@ -1,3 +1,4 @@
+import { IpsHardware, IpsDrive } from './IpsHardware.js';
 import { SurfaceWake } from '../process/FluidDetails.js';
 import { Ripples, WaterRoute } from '../process/WaterMotion.js';
 import { useId } from 'react';
@@ -28,56 +29,172 @@ const views = [
   '1210 65 363 201',
 ];
 
+// Follow the same elbows as the water layer. Keep the current inside the
+// 16-unit bore and fade it before it reaches a shared header.
+function PumpCurrent({ inlet, outlet }: { inlet: string; outlet: string }) {
+  return (
+    <g className="ips-current" pointerEvents="none" aria-hidden="true">
+      {([inlet, outlet] as const).map((path, side) => (
+        <g key={side} data-ips-current={side ? 'discharge' : 'suction'}>
+          {[-1, 1, 0].map((lane, index) => {
+            const duration = side ? 0.55 : 0.84;
+            const begin = `${(-duration * index) / 3}s`;
+            return (
+              <g key={lane}>
+                <animateMotion
+                  path={path}
+                  rotate="auto"
+                  dur={duration + 's'}
+                  begin={begin}
+                  repeatCount="indefinite"
+                  calcMode="spline"
+                  keyTimes="0;1"
+                  keyPoints="0;1"
+                  keySplines={
+                    side ? '0.15 0.32 0.6 0.93' : '0.42 0.05 0.78 0.42'
+                  }
+                />
+                <animate
+                  attributeName="opacity"
+                  values="0;.85;.95;0"
+                  keyTimes="0;0.22;0.72;1"
+                  dur={duration + 's'}
+                  begin={begin}
+                  repeatCount="indefinite"
+                />
+                <g transform={`translate(0 ${lane * 3.2})`} fill="#e1ffff">
+                  <path d="M-9 0Q-3 -1.7 2 -1.1Q6 0 2 1.1Q-3 1 -9 0">
+                    <animateTransform
+                      attributeName="transform"
+                      type="scale"
+                      values={side ? '0.7 0.65;1.45 1.15' : '0.65 1;1 .65'}
+                      dur={duration + 's'}
+                      begin={begin}
+                      repeatCount="indefinite"
+                    />
+                  </path>
+                  <circle cx="-5" cy={lane ? -lane * 1.8 : 2} r=".8" />
+                </g>
+              </g>
+            );
+          })}
+        </g>
+      ))}
+    </g>
+  );
+}
+
 function Rotor({
   run,
   flowing,
   reverse,
   pair = false,
+  axis = 26,
+  scale = 1,
 }: {
   run: boolean | null;
   flowing: boolean;
   reverse: boolean;
   pair?: boolean;
+  axis?: number;
+  scale?: number;
 }) {
   const water = run && flowing;
-  // Local port coordinates differ on the shorter two-pump risers.
-  const ports = pair ? 'M12 48H22M26 31V19' : 'M12 48H22M26 31V11';
+  const id = 'rotor' + useId().replace(/[^a-z0-9]/gi, '');
+  // Match the world-space pipe bore even on the smaller five-pump units.
+  const width = 16 / scale;
+  const top = pair ? 9 : 1;
+  const inlet = axis - 22;
+  const swirl = `M${inlet} 48H32C43 48 45 62 33 62C20 62 ${axis} 42 ${axis} 31V${top}`;
   return (
     <>
       {water && (
-        <WaterRoute
-          moving
-          size={12}
-          d={ports}
-          evidence="impeller"
-          marker="ips-port-wave"
-          reverse={reverse}
-        />
+        <defs>
+          <linearGradient
+            id={id + '-in'}
+            gradientUnits="userSpaceOnUse"
+            x1={inlet}
+            x2={axis - 12}
+            y1="0"
+            y2="0"
+          >
+            <stop stopColor="black" />
+            <stop offset="1" stopColor="white" />
+          </linearGradient>
+          <linearGradient
+            id={id + '-out'}
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            x2="0"
+            y1={top}
+            y2={top + 10}
+          >
+            <stop stopColor="black" />
+            <stop offset="1" stopColor="white" />
+          </linearGradient>
+          <mask
+            id={id}
+            maskUnits="userSpaceOnUse"
+            x="0"
+            y="0"
+            width="55"
+            height="72"
+          >
+            <rect width="55" height="72" fill={`url(#${id}-in)`} />
+            <rect width="55" height={top + 10} fill={`url(#${id}-out)`} />
+          </mask>
+        </defs>
       )}
-      <g transform="translate(32 47) scale(.78 1)">
-        <circle r="22" fill="#023453" stroke="#90b8d2" strokeWidth="2" />
+      <g mask={water ? `url(#${id})` : undefined}>
+        <ellipse
+          cx="32"
+          cy="47"
+          rx="17.16"
+          ry="22"
+          fill="#023453"
+          stroke="#90b8d2"
+          strokeWidth="2"
+        />
         {water && (
-          <g data-impeller-water="active">
-            <circle r="21" fill="#007ca9" />
-            <WaterRoute
-              moving
-              size={13}
-              evidence="impeller"
-              marker="ips-vortex-wave"
-              reverse={reverse}
-              d="M-17 1C-9 1 -4 -5 3 0C14 10 -5 20 -13 8C-21 -5 -10 -15 -7 -17"
-            />
-            <g className="ips-water-swirl">
-              {[0, 120, 240].map((angle) => (
+          <g data-impeller-water="active" pointerEvents="none">
+            <ellipse cx="32" cy="47" rx="16.4" ry="21" fill="#007ca9" />
+            <g fill="none" strokeLinecap="butt">
+              {['#007ab6', '#13bbe8', '#56e1f8'].map((color, i) => (
                 <path
-                  key={angle}
-                  transform={'rotate(' + angle + ')'}
-                  d="M-2 -6C11 -6 18 5 9 16Q15 4 -2 -6"
-                  fill="#9cffff"
-                  opacity=".78"
+                  key={color}
+                  d={`M${inlet} 48H32M${axis} 40V${top}`}
+                  stroke={color}
+                  strokeOpacity={i === 2 ? 0.72 : 1}
+                  strokeWidth={width * [1, 0.8, 0.54][i]}
                 />
               ))}
             </g>
+            <path d={swirl} fill="none" stroke="#17c6ed" strokeWidth="9" />
+            <WaterRoute
+              waveOnly
+              moving
+              speed={1.75}
+              size={10}
+              d={swirl}
+              evidence="impeller"
+              marker="ips-vortex-wave"
+              reverse={reverse}
+            />
+          </g>
+        )}
+      </g>
+      <g transform="translate(32 47) scale(.78 1)">
+        {water && (
+          <g className="ips-water-swirl">
+            {[0, 120, 240].map((angle) => (
+              <path
+                key={angle}
+                transform={'rotate(' + angle + ')'}
+                d="M-2 -6C11 -6 18 5 9 16Q15 4 -2 -6"
+                fill="#9cffff"
+                opacity=".78"
+              />
+            ))}
           </g>
         )}
         <g className={run ? 'ips-impeller-motion' : undefined}>
@@ -136,6 +253,7 @@ function Travel({
       <WaterRoute
         d={d}
         moving
+        waveOnly={!inlet}
         size={inlet ? 12 : 16}
         evidence="meter"
         reverse={rate < 0}
@@ -201,6 +319,7 @@ export function IpsScene({
   focus,
 }: IpsSceneProps) {
   const prefix = 'ips' + useId().replace(/[^a-z0-9]/gi, '');
+  const finish = (key: string) => 'url(#' + prefix + key + ')';
   const paint = (name: string) => `url(#${prefix}-${name})`;
   const percent =
     level !== null && Number.isFinite(level) && level >= 0 && level <= 100
@@ -244,64 +363,32 @@ export function IpsScene({
         >
           <path d="M0 12L12 0" stroke="#4d6581" strokeWidth="2" opacity=".35" />
         </pattern>
-        <filter
-          id={prefix + '-motor-run'}
-          x="0%"
-          y="0%"
-          width="100%"
-          height="100%"
-          colorInterpolationFilters="sRGB"
-        >
-          <feColorMatrix
-            type="matrix"
-            in="SourceGraphic"
-            result="redMask"
-            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  4.2 -2.2 -2.2 0 -0.12"
-          />
-          <feColorMatrix
-            type="matrix"
-            in="SourceGraphic"
-            result="greenTone"
-            values="0.22 0.45 0 0 0  0.88 0.35 0.05 0 0.02  0.05 0.25 0.65 0 0  0 0 0 1 0"
-          />
-          <feComposite
-            in="greenTone"
-            in2="redMask"
-            operator="in"
-            result="greenMotor"
-          />
-          <feMerge>
-            <feMergeNode in="SourceGraphic" />
-            <feMergeNode in="greenMotor" />
-          </feMerge>
-        </filter>
-        <filter
-          id={prefix + '-motor-unknown'}
-          x="0%"
-          y="0%"
-          width="100%"
-          height="100%"
-          colorInterpolationFilters="sRGB"
-        >
-          <feColorMatrix type="saturate" values="0.32" />
-          <feComponentTransfer>
-            <feFuncR type="linear" slope="0.96" />
-            <feFuncG type="linear" slope="0.96" />
-            <feFuncB type="linear" slope="0.96" />
-            <feFuncA type="linear" slope="0.88" />
-          </feComponentTransfer>
-        </filter>
+        <IpsHardware prefix={prefix} />
       </defs>
       <g transform="translate(0 -290)">
         <ellipse cx="330" cy="724" rx="274" ry="19" fill={paint('floor')} />
         <ellipse cx="865" cy="726" rx="472" ry="10" fill={paint('floor')} />
         <g data-ips-flow={flow ?? 'unknown'}>
-          <image
-            href="/assets/ips-meter.webp"
-            x="170"
-            y="310"
-            width="220"
-            height="130"
+          <Steel d="M170 376H348Q368 376 368 396V439" />
+          <use
+            href={'#' + prefix + 'flowBody'}
+            transform="translate(268 376) scale(.74)"
+          />
+          <rect
+            x="262"
+            y="340"
+            width="12"
+            height="23"
+            fill={finish('polished')}
+          />
+          <use
+            href={'#' + prefix + 'sensor'}
+            transform="translate(268 329) scale(1.17)"
+            fill={finish('ocean')}
+          />
+          <use
+            href={'#' + prefix + 'flange'}
+            transform="translate(368 425) rotate(90) scale(.8)"
           />
           <Lcd x={268} y={329} value={flow} blue />
           <Travel
@@ -333,20 +420,39 @@ export function IpsScene({
                 style={{ transform: `translateY(${surface}px)` }}
               >
                 <rect x="262" width="134" height="258" fill={paint('water')} />
-                <image
-                  href="/assets/ips-water.webp"
+                <path
+                  d="M0 4q33 4 70 0t66 0M21 11q13 3 33 0m25 2q19-3 39 0M39 20h18m8 4h24"
+                  transform="translate(262 0)"
+                  fill="none"
+                  stroke="#ebfdff"
+                  strokeWidth="1.8"
+                  opacity=".52"
+                />
+                <rect
                   x="262"
                   width="134"
-                  height="186"
-                  preserveAspectRatio="none"
+                  height="258"
+                  fill={finish('wall')}
+                  opacity=".07"
                 />
-                {wet && flow !== null && flow > 0 && <>
-                  {surface > 453 && <g opacity=".78">
-                    <path d={`M365 ${451-surface}h6l2 ${surface-451}h-10Z`} fill="#64dfff"/>
-                    <path d={`M367 ${451-surface}V0`} stroke="#eeffff" strokeWidth="2" />
-                  </g>}
-                  <SurfaceWake x={368}/>
-                </>}
+                {wet && flow !== null && flow > 0 && (
+                  <>
+                    {surface > 453 && (
+                      <g opacity=".78">
+                        <path
+                          d={`M365 ${451 - surface}h6l2 ${surface - 451}h-10Z`}
+                          fill="#64dfff"
+                        />
+                        <path
+                          d={`M367 ${451 - surface}V0`}
+                          stroke="#eeffff"
+                          strokeWidth="2"
+                        />
+                      </g>
+                    )}
+                    <SurfaceWake x={368} />
+                  </>
+                )}
                 {wet && <Ripples x={262} width={134} depth={708 - surface} />}
                 {wet && (
                   <path
@@ -361,13 +467,7 @@ export function IpsScene({
               </g>
             )}
           </g>
-          <image
-            href="/assets/ips-vessel.webp"
-            x="145"
-            y="436"
-            width="371"
-            height="295"
-          />
+          <use href={'#' + prefix + 'vessel'} />
           <g fill="none" stroke="#0056b6" strokeWidth="2">
             <path d="M175 454v-20C192 398 452 398 471 430v21m-296-8C210 410 439 409 471 441M175 451Q193 428 319 428T471 451" />
             <path d="M194 423v26m32-33v28m42-34v30m50-33v31m72-29v31m41-25v29m28-21v31m16-2v-17q8-9 16 0v26" />
@@ -385,47 +485,39 @@ export function IpsScene({
           />
         ) : (
           <>
-            <image
-              href="/assets/ips-suction.webp"
-              x="470"
-              y="673"
-              width="756"
-              height="62"
+            <Steel d="M473 694H1188Q1212 694 1212 670V642Q1212 618 1236 618H1255M588 694V642Q588 618 612 618H636M909 694V642Q909 618 933 618H953" />
+            <Steel d="M650 581V480Q650 456 674 456H1545M967 581V456M1269 581V456" />
+            <Meter
+              prefix={prefix}
+              x={1341}
+              y={456}
+              value={pressure?.[0]}
+              blue
             />
-            <image
-              href="/assets/ips-header.webp"
-              x="637"
-              y="374"
-              width="919"
-              height="109"
-            />
-            <Lcd x={1341} y={392} value={pressure?.[0]} blue />
-            {pumps.map(({ base, suction, riser }, i) => (
+            {[701, 1015, 1395, 1540].map((x) => (
+              <use key={x} href={'#' + prefix + 'flange'} x={x} y={456} />
+            ))}
+            {pumps.map(({ base, suction, riser, gauge }, i) => (
               <g key={base}>
-                  <ellipse
-                    cx={base + 108}
-                    cy="687"
-                    rx="180"
-                    ry="13"
-                    fill={paint('floor')}
-                  />
-                  <image
-                    href={`/assets/ips-riser-${i + 1}.webp`}
-                    x={riser - 22}
-                    y="480"
-                    width="87"
-                    height="111"
-                  />
-                  <image
-                    href={`/assets/ips-bend-${i + 1}.webp`}
-                    x={suction - 13}
-                    y="595"
-                    width="67"
-                    height="87"
-                  />
+                <Support x={i === 2 ? suction - 26 : suction} />
+                <ellipse
+                  cx={base + 108}
+                  cy="687"
+                  rx="180"
+                  ry="13"
+                  fill={paint('floor')}
+                />
+                <BranchGauge
+                  prefix={prefix}
+                  x={riser}
+                  y={518}
+                  offset={gauge - riser}
+                  value={pressure?.[i + 1]}
+                />
               </g>
             ))}
-            {wet && <WaterRoute d="M473 694H1188" size={16} />}
+            <PipeFittings count={running.length} prefix={prefix} />
+            <SuctionFill wet={wet} active={active} />
             {active.some(Boolean) && (
               <WaterRoute
                 evidence="header"
@@ -433,7 +525,7 @@ export function IpsScene({
                 d="M650 581V480Q650 456 674 456H1545M967 581V456M1269 581V456"
               />
             )}
-            {pumps.map(({ base, suction, riser, gauge }, i) => {
+            {pumps.map(({ base, suction, riser }, i) => {
               const run = running[i] ?? null;
               const rate = branchFlows?.[i] ?? null;
               const bend = 'V642q0-24 24-24H' + (riser - 14);
@@ -445,10 +537,16 @@ export function IpsScene({
                 'M' +
                 riser +
                 ' 581' +
-                (i === 0 ? 'V480Q650 456 674 456' : 'V456');
+                (i === 0
+                  ? 'V480Q650 456 674 456'
+                  : active.slice(0, i).some(Boolean)
+                    ? 'V456'
+                    : 'V468q0-12 12-12');
               const trunk =
                 'M473 694H' +
-                (i === 2 ? '1188Q1212 694 1212 670' : suction) +
+                (i === 2
+                  ? '1188Q1212 694 1212 670'
+                  : `${suction - 12}q12 0 12 -12`) +
                 bend +
                 outlet;
               const full =
@@ -460,36 +558,75 @@ export function IpsScene({
                   data-ips-pump={i + 1}
                   data-running={run ?? 'unknown'}
                 >
-                  <PumpImage
+                  <IpsDrive
                     prefix={prefix}
                     run={run}
-                    href={`/assets/ips-pump-${i + 1}.webp`}
                     x={base}
                     y={570}
-                    height={i === 2 ? 121 : 112}
+                    axis={riser - base}
                   />
-                  <Lcd x={gauge} y={518} value={pressure?.[i + 1]} />
+                  {run && inferRoute?.[i] && (
+                    <WaterRoute waveOnly d={full} size={16} moving />
+                  )}
+                  <Travel d={full} rate={rate} arrow={riser + ' 498'} />
                   <g transform={'translate(' + base + ' 570)'}>
                     <Rotor
                       run={run}
                       flowing={active[i]}
+                      axis={riser - base}
                       reverse={(rate ?? 0) < 0}
                     />
                   </g>
-                  {wet && !active[i] && <WaterRoute d={inlet} size={16} />}
-                  {run && inferRoute?.[i] && (
-                    <WaterRoute d={full} size={16} moving />
+                  {run && active[i] && (rate ?? 1) > 0 && (
+                    <PumpCurrent inlet={inlet} outlet={outlet} />
                   )}
-                  <Travel d={full} rate={rate} arrow={riser + ' 498'} />
                 </g>
               );
             })}
           </>
         )}
-        <PipeFittings count={running.length} prefix={prefix} />
       </g>
     </svg>
   );
+}
+
+// Paint the trunk and its branches in one stroke per shade. Never stack
+// rounded water endpoints at a tee or at the final return bend.
+function SuctionFill({
+  wet = false,
+  active,
+}: {
+  wet?: boolean;
+  active: boolean[];
+}) {
+  if (!wet && !active.some(Boolean)) return null;
+  const last = wet ? active.length - 1 : active.lastIndexOf(true);
+  const visible = (i: number) => wet || active[i];
+  let d: string;
+  if (active.length === 2) {
+    d = 'M473 694H545Q570 694 570 669V615Q570 590 595 590H775';
+    if (visible(0)) d += 'M775 590V519Q775 493 801 493H837';
+    if (visible(1)) d += 'M775 590V679Q775 703 799 703H837';
+  } else if (active.length === 3) {
+    d =
+      'M473 694H' +
+      (last === 2
+        ? '1188Q1212 694 1212 670V642q0-24 24-24H1255'
+        : pumps[last].suction);
+    pumps.slice(0, 2).forEach(({ suction, riser }, i) => {
+      if (visible(i)) d += `M${suction} 694V642q0-24 24-24H${riser - 14}`;
+    });
+  } else {
+    d =
+      'M473 694H' +
+      (last === 4
+        ? '1404Q1428 694 1428 670V652Q1428 628 1452 628H1464'
+        : 560 + 217 * last);
+    for (let i = 0; i < 4; i++) {
+      if (visible(i)) d += `M${560 + 217 * i} 694V652q0-24 24-24h10`;
+    }
+  }
+  return <WaterRoute d={d} size={16} />;
 }
 
 // Local origin is the pipe centreline intersection. Leave the bore open
@@ -497,15 +634,35 @@ export function IpsScene({
 function PipeFittings({ count, prefix }: { count: number; prefix: string }) {
   const metal = prefix + '-coupling';
   const tee = (x: number, y: number, angle = 0) => (
-    <g key={x + '-' + y} transform={`translate(${x} ${y}) rotate(${angle})`} data-ips-tee="">
+    <g
+      key={x + '-' + y}
+      transform={`translate(${x} ${y}) rotate(${angle})`}
+      data-ips-tee=""
+    >
       <path
         d="M-20 -12Q-12 -12 -12 -20H-8Q-8 -8 -20 -8Z M20 -12Q12 -12 12 -20H8Q8 -8 20 -8Z"
-        fill="#a4b5bf" stroke="#536775" strokeWidth=".9"
+        fill="#a4b5bf"
+        stroke="#536775"
+        strokeWidth=".9"
       />
-      <path d="M-19 -10Q-10 -10 -10 -19M19 -10Q10 -10 10 -19" fill="none" stroke="#fff" strokeWidth="1.6" />
-      {[0, -90, 90].map(turn => (
+      <path
+        d="M-19 -10Q-10 -10 -10 -19M19 -10Q10 -10 10 -19"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="1.6"
+      />
+      {[0, -90, 90].map((turn) => (
         <g key={turn} transform={`rotate(${turn})`}>
-          <rect x="-14" y="-24" width="28" height="6" rx="1.6" fill={`url(#${metal})`} stroke="#415766" strokeWidth="1.2" />
+          <rect
+            x="-14"
+            y="-24"
+            width="28"
+            height="6"
+            rx="1.6"
+            fill={`url(#${metal})`}
+            stroke="#415766"
+            strokeWidth="1.2"
+          />
           <path d="M-12 -22.5H12" stroke="white" opacity=".7" />
         </g>
       ))}
@@ -523,16 +680,21 @@ function PipeFittings({ count, prefix }: { count: number; prefix: string }) {
         </linearGradient>
       </defs>
       {count === 2 ? (
-        <>{tee(775, 590, -90)}{tee(1170, 392, 180)}</>
+        <>
+          {tee(775, 590, -90)}
+          {tee(1170, 392, 180)}
+        </>
       ) : count === 3 ? (
         <>
-          {pumps.slice(0, 2).map(p => tee(p.suction, 694))}
-          {pumps.slice(1).map(p => tee(p.riser, 456, 180))}
+          {pumps.slice(0, 2).map((p) => tee(p.suction, 694))}
+          {pumps.slice(1).map((p) => tee(p.riser, 456, 180))}
         </>
       ) : (
         <>
-          {[560, 777, 994, 1211].map(x => tee(x, 694))}
-          {tee(822, 420, 180)}{tee(1039, 420, 180)}{tee(1473, 500, 180)}
+          {[560, 777, 994, 1211].map((x) => tee(x, 694))}
+          {tee(822, 420, 180)}
+          {tee(1039, 420, 180)}
+          {tee(1473, 500, 180)}
         </>
       )}
     </g>
@@ -571,104 +733,98 @@ function Steel({ d }: { d: string }) {
     </g>
   );
 }
+function Support({ x }: { x: number }) {
+  return (
+    <g transform={'translate(' + x + ' 0)'}>
+      <path d="M-8 705h16v14H-8Z" fill="#445461" />
+      <path d="M-17 716h34v15h-34Z" fill="#aea79e" stroke="#847e77" />
+      <path d="M-16 718h32" stroke="#ede9e3" strokeWidth="2" />
+    </g>
+  );
+}
+type SensorProps = {
+  prefix: string;
+  x: number;
+  y: number;
+  value?: number | null;
+};
 function Meter({
+  prefix: p,
   x,
   y,
   value,
   blue = false,
-}: {
-  x: number;
-  y: number;
-  value?: number | null;
-  blue?: boolean;
-}) {
+}: SensorProps & { blue?: boolean }) {
+  const rise = blue ? 51 : 46;
   return (
-    <g transform={`translate(${x} ${y})`}>
-      <path d="M0 -10V-36" stroke="#676b72" strokeWidth="12" />
-      <path d="M-2 -10V-36" stroke="#f1f0ee" strokeWidth="5" />
-      <svg
-        x="-24"
-        y="-70"
-        width="48"
-        height="48"
-        viewBox={blue ? '680 0 48 48' : '44 14 48 48'}
-        overflow="hidden"
-      >
-        {blue ? (
-          <image href="/assets/ips-header.webp" width="919" height="109" />
-        ) : (
-          <image href="/assets/ips-riser-1.webp" width="87" height="111" />
-        )}
-      </svg>
-      <Lcd x={0} y={blue ? -52 : -46} value={value} blue={blue} />
+    <g transform={'translate(' + x + ' ' + y + ')'}>
+      <rect
+        x="-5"
+        y={-rise + 12}
+        width="10"
+        height={rise - 23}
+        fill={'url(#' + p + 'polished)'}
+        stroke="#515c64"
+      />
+      <rect
+        x="-7"
+        y="-20"
+        width="14"
+        height="6"
+        rx="1"
+        fill={'url(#' + p + 'chrome)'}
+      />
+      <use
+        href={'#' + p + 'sensor'}
+        transform={'translate(0 ' + -rise + ') scale(1.05)'}
+        fill={'url(#' + p + (blue ? 'ocean' : 'scarlet') + ')'}
+      />
+      <Lcd x={0} y={-rise} value={value} blue={blue} />
     </g>
   );
 }
-// Preserve instrument and flange proportions on short risers.
-function RiserPart({
+function BranchGauge({
+  prefix: p,
   x,
   y,
-  start,
-  height,
-}: {
-  x: number;
-  y: number;
-  start: number;
-  height: number;
-}) {
+  value,
+  offset = 46,
+}: SensorProps & { offset?: number }) {
   return (
-    <svg
-      x={x - 22}
-      y={y}
-      width="87"
-      height={height}
-      viewBox={'0 ' + start + ' 87 ' + height}
-      overflow="hidden"
-    >
-      <image href="/assets/ips-riser-1.webp" width="87" height="111" />
-    </svg>
+    <g transform={'translate(' + x + ' ' + y + ')'}>
+      <rect
+        x="11"
+        y="-3.5"
+        width={offset - 24}
+        height="7"
+        fill={'url(#' + p + 'chrome)'}
+        stroke="#526273"
+      />
+      <rect
+        x={offset - 23}
+        y="-5"
+        width="5"
+        height="10"
+        rx="1"
+        fill={'url(#' + p + 'chrome)'}
+      />
+      <rect
+        x={offset - 3}
+        y="12"
+        width="6"
+        height="11"
+        rx="1"
+        fill={'url(#' + p + 'polished)'}
+      />
+      <use
+        href={'#' + p + 'sensor'}
+        x={offset}
+        fill={'url(#' + p + 'scarlet)'}
+      />
+      <Lcd x={offset} y={0} value={value} />
+    </g>
   );
 }
-function motorState(run: boolean | null): 'run' | 'off' | 'unknown' {
-  return run === true ? 'run' : run === false ? 'off' : 'unknown';
-}
-
-function PumpImage({
-  prefix,
-  run,
-  href,
-  x,
-  y,
-  height = 112,
-}: {
-  prefix: string;
-  run: boolean | null;
-  href: string;
-  x?: number;
-  y?: number;
-  height?: number;
-}) {
-  const state = motorState(run);
-  const filter =
-    state === 'run'
-      ? `url(#${prefix}-motor-run)`
-      : state === 'unknown'
-        ? `url(#${prefix}-motor-unknown)`
-        : undefined;
-  return (
-    <image
-      href={href}
-      x={x}
-      y={y}
-      width="215"
-      height={height}
-      filter={filter}
-      data-motor-state={state}
-      className="ips-pump-image"
-    />
-  );
-}
-
 function Piping({
   prefix,
   wet,
@@ -694,78 +850,33 @@ function Piping({
           <Steel d="M775 590V519Q775 493 801 493H840M775 590V679Q775 703 799 703H840" />
           <Steel d="M850 674V656Q850 632 874 632H1146Q1170 632 1170 608V392" />
           <Steel d="M850 464V416Q850 392 874 392H1560" />
-          <Meter x={1325} y={392} value={pressure?.[0]} blue />
+          <Meter prefix={prefix} x={1325} y={392} value={pressure?.[0]} blue />
         </>
       ) : (
         <>
           <Steel d="M473 694H1404Q1428 694 1428 670V652Q1428 628 1452 628H1464" />
-          {[560, 777, 994, 1211].map(x => (
+          {[560, 777, 994, 1211].map((x) => (
             <Steel key={x} d={`M${x} 694V652q0-24 24-24h10`} />
           ))}
           <Steel d="M822 600V420M1039 600V420M1473 600V500" />
           <Steel d="M605 600V444Q605 420 629 420H1630" />
           <Steel d="M1256 600V524Q1256 500 1280 500H1630" />
-          <Meter x={1100} y={420} value={pressure?.[0]} blue />
-          <Meter x={1530} y={500} value={pressure?.[6]} blue />
+          <Meter prefix={prefix} x={1100} y={420} value={pressure?.[0]} blue />
+          <Meter prefix={prefix} x={1530} y={500} value={pressure?.[6]} blue />
         </>
       )}
-      <svg
-        x="470"
-        y="673"
-        width="63"
-        height="42"
-        viewBox="0 0 63 42"
-        overflow="hidden"
-      >
-        <image href="/assets/ips-suction.webp" width="756" height="62" />
-      </svg>
       {(pair ? [1100, 1230, 1555] : [688, 924, 1190, 1625, 1345, 1625]).map(
         (x, i) => (
-          <svg
+          <use
             key={i}
-            x={x - 12}
-            y={(pair ? 392 : i < 4 ? 420 : 500) - 20}
-            width="24"
-            height="40"
-            viewBox="49 61 24 40"
-            overflow="hidden"
-          >
-            <image href="/assets/ips-header.webp" width="919" height="109" />
-          </svg>
+            href={'#' + prefix + 'flange'}
+            x={x}
+            y={pair ? 392 : i < 4 ? 420 : 500}
+          />
         ),
       )}
-      {pair && <RiserPart x={850} y={441} start={86} height={25} />}
-      {pair && <RiserPart x={850} y={651} start={86} height={25} />}
-      {!pair && running.map((_, i) => {
-        const x = 605 + 217 * i;
-        return (
-          <g key={x}>
-            {i === 3 ? (
-              <>
-                <RiserPart x={x} y={522} start={10} height={60} />
-                <RiserPart x={x} y={580} start={86} height={25} />
-              </>
-            ) : (
-              <RiserPart
-                x={x}
-                y={i === 4 ? 512 : 494}
-                start={i === 4 ? 18 : 0}
-                height={i === 4 ? 93 : 111}
-              />
-            )}
-          </g>
-        );
-      })}
-      {wet && (
-        <WaterRoute
-          d={
-            pair
-              ? 'M473 694H545Q570 694 570 669V615Q570 590 595 590H775'
-              : 'M473 694H1404'
-          }
-          size={16}
-        />
-      )}
+      <PipeFittings count={running.length} prefix={prefix} />
+      <SuctionFill wet={wet} active={active} />
       {pair ? (
         active.some(Boolean) && (
           <WaterRoute
@@ -808,11 +919,15 @@ function Piping({
               : `M${x - 45} 694V652q0-24 24-24h10`;
           // Shared suction from the vessel to each pump.
           const suction = pair
-            ? 'M473 694H545Q570 694 570 669V615Q570 590 595 590H775' +
+            ? 'M473 694H545Q570 694 570 669V615Q570 590 595 590H763' +
+              (i ? 'q12 0 12 12' : 'q12 0 12 -12') +
               inlet.slice('M775 590'.length)
             : i === 4
               ? 'M473 694H1404Q1428 694 1428 670V652Q1428 628 1452 628H1464'
-              : 'M473 694H' + (x - 45) + inlet.slice(inlet.indexOf('V'));
+              : 'M473 694H' +
+                (x - 57) +
+                'q12 0 12 -12' +
+                inlet.slice(inlet.indexOf('V'));
           const outlet = pair
             ? i
               ? 'M850 674V656Q850 632 874 632H1146Q1170 632 1170 608V392'
@@ -832,59 +947,58 @@ function Piping({
             .some(Boolean);
           const route =
             (feedsSuction ? suction : inlet) +
-            outlet +
+            (feedsHeader && (pair ? i === 1 : i !== 0 && i !== 3)
+              ? outlet.replace(
+                  /V(392|420|500)$/,
+                  (_, y) => `V${Number(y) + 12}q0-12 12-12`,
+                )
+              : outlet) +
             (feedsHeader ? (pair ? 'H1560' : 'H1630') : '');
           return (
             <g key={i} data-ips-pump={i + 1} data-running={run ?? 'unknown'}>
-              <svg
-                x={x - (pair ? 27 : 24)}
-                y={top + 48 * scale - 21}
-                width="17"
-                height="42"
-                viewBox="50 3 17 42"
-                overflow="hidden"
-              >
-                <image href="/assets/ips-bend-1.webp" width="67" height="87" />
-              </svg>
               {pair ? (
-                <>
-
-                  <Meter x={938} y={392 + i * 240} value={pressure?.[i + 1]} />
-                </>
+                <Meter
+                  prefix={prefix}
+                  x={938}
+                  y={392 + i * 240}
+                  value={pressure?.[i + 1]}
+                />
               ) : (
-                <>
-                  <Lcd
-                    x={x + 46}
-                    y={i === 3 ? 550 : 532}
-                    value={pressure?.[i + 1]}
-                  />
-                </>
+                <BranchGauge
+                  prefix={prefix}
+                  x={x}
+                  y={i === 3 ? 550 : 532}
+                  value={pressure?.[i + 1]}
+                />
               )}
               <g
                 transform={`translate(${x - 26 * scale} ${top}) scale(${scale})`}
               >
                 <ellipse cx="108" cy="112" rx="160" ry="13" fill={floor} />
-                <PumpImage
-                  prefix={prefix}
-                  run={run}
-                  href="/assets/ips-pump-1.webp"
-                />
-                <Rotor
-                  run={run}
-                  flowing={active[i]}
-                  reverse={(branchFlows?.[i] ?? 0) < 0}
-                  pair={pair}
-                />
+                <IpsDrive prefix={prefix} run={run} />
               </g>
-              {wet && !active[i] && <WaterRoute d={inlet} size={16} />}
               {run && inferRoute?.[i] && (
-                <WaterRoute moving d={route} size={16} />
+                <WaterRoute waveOnly moving d={route} size={16} />
               )}
               <Travel
                 d={route}
                 rate={branchFlows?.[i] ?? null}
                 arrow={x + ' ' + (top - (pair && i ? 5 : 16))}
               />
+              <g
+                transform={`translate(${x - 26 * scale} ${top}) scale(${scale})`}
+              >
+                <Rotor
+                  run={run}
+                  flowing={active[i]}
+                  reverse={(branchFlows?.[i] ?? 0) < 0}
+                  scale={scale}
+                  pair={pair}
+                />
+              </g>
+              {run && active[i] && (branchFlows?.[i] ?? 1) > 0 && (
+                <PumpCurrent inlet={inlet} outlet={outlet} />
+              )}
             </g>
           );
         })}

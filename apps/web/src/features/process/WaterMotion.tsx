@@ -44,7 +44,7 @@ export function Ripples({
 }
 
 // Sample once per geometry change. Each subpath stops at its fitting or pump.
-function waveFrames(d: string, width: number, distance: number) {
+function waveFrames(d: string, width: number, distance: number, merge: boolean, inletWidth?: number) {
   // Two filled bands share the sampled centreline. Keep both edges inside
   // the bore and restart at each disconnected fitting.
   const layers = [Array<string>(9).fill(''), Array<string>(9).fill('')];
@@ -54,19 +54,27 @@ function waveFrames(d: string, width: number, distance: number) {
     path.setAttribute('d', segment);
     const length = path.getTotalLength();
     if (!length) continue;
-    const count = Math.ceil(length / 5);
+    const count = Math.ceil(length / (inletWidth ? 3 : 5));
+    const axis = path.getPointAtLength(length).y;
+    // Anchor a combined bend/header wave at its downstream end.
+    const origin = inletWidth ? distance - length : distance;
     const samples = Array.from({ length: count + 1 }, (_, i) => {
       const t = (length * i) / count;
       const a = path.getPointAtLength(Math.max(0, t - 1));
       const b = path.getPointAtLength(Math.min(length, t + 1));
       const point = path.getPointAtLength(t);
+      // Narrow a joining stream into the header instead of ending with a flat cap.
+      const u = Math.min(1, Math.max(0, (point.y - axis) / 16));
+      const span = inletWidth
+        ? width + (inletWidth - width) * u * u * (3 - 2 * u)
+        : merge ? width * Math.min(1, (length - t) / 30) : width;
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
       return {
         t,
         at: (offset: number) =>
-          (point.x - width * offset * Math.sin(angle)).toFixed(2) +
+          (point.x - span * offset * Math.sin(angle)).toFixed(2) +
           ' ' +
-          (point.y + width * offset * Math.cos(angle)).toFixed(2),
+          (point.y + span * offset * Math.cos(angle)).toFixed(2),
       };
     });
     layers.forEach((frames, k) => {
@@ -77,7 +85,7 @@ function waveFrames(d: string, width: number, distance: number) {
           const phase =
             2 *
               Math.PI *
-              ((distance + t) / (wavelength * (k ? 1.34 : 1)) - j / 8) +
+              ((origin + t) / (wavelength * (k ? 1.34 : 1)) - j / 8) +
             k * 1.9;
           const swell = Math.sin(phase) + 0.22 * Math.sin(2 * phase + 0.4);
           near.push(at(k ? -0.29 + 0.09 * swell : -0.06 + 0.16 * swell));
@@ -99,12 +107,18 @@ function Wave({
   reverse,
   distance,
   marker,
+  speed,
+  merge,
+  inletWidth,
 }: {
   d: string;
   size: number;
   reverse: boolean;
   distance: number;
   marker: string;
+  speed: number;
+  merge: boolean;
+  inletWidth?: number;
 }) {
   const ref = useRef<SVGGElement>(null);
   useEffect(() => {
@@ -119,9 +133,9 @@ function Wave({
     function update() {
       stop();
       if (media.matches || !el) return;
-      animations = waveFrames(d, size, distance).map((frames, i) => {
+      animations = waveFrames(d, size, distance, merge, inletWidth).map((frames, i) => {
         const animation = el.children[i].animate(frames, {
-          duration: i ? 2460 : 1690,
+          duration: (i ? 2460 : 1690) / speed,
           iterations: Infinity,
           direction: reverse ? 'reverse' : 'normal',
         });
@@ -135,7 +149,7 @@ function Wave({
       media.removeEventListener('change', update);
       stop();
     };
-  }, [d, size, reverse, distance]);
+  }, [d, size, reverse, distance, speed, merge, inletWidth]);
   return (
     <g ref={ref} stroke="none" data-water-layers="2">
       <path
@@ -158,11 +172,17 @@ export function WaterRoute({
   distance = 0,
   marker = 'water-pulse',
   waveOnly = false,
+  speed = 1,
+  merge = false,
+  inletWidth,
 }: {
   d: string;
   size?: number;
   moving?: boolean;
   waveOnly?: boolean;
+  speed?: number;
+  merge?: boolean;
+  inletWidth?: number;
   evidence?:
     | 'pump'
     | 'filter'
@@ -210,7 +230,7 @@ export function WaterRoute({
           />
         </>
       )}
-      {moving && <Wave {...{ d, size, reverse, distance, marker }} />}
+      {moving && <Wave {...{ d, size, reverse, distance, marker, speed, merge, inletWidth }} />}
     </g>
   );
 }

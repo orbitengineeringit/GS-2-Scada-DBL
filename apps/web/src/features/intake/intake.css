@@ -1155,21 +1155,141 @@
 body:has(.intake-expanded) {
   overflow: hidden;
 }
-@media (max-width: 900px), (pointer: coarse) {
+/* Fit the full SVG in the free grid row. The normal page keeps its
+   instrument list, while the expanded view shows the drawing and its controls. */
+#main-content .intake-expanded:has(> .intake-viewport) {
+  z-index: 100;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: 100dvh;
+  padding: 6px;
+  gap: 6px;
+  overflow: clip;
+}
+.intake-expanded > .intake-instruments,
+.intake-expanded > .intake-pipe-key {
+  display: none;
+}
+.intake-expanded .intake-toolbar {
+  margin: 0;
+}
+#main-content .intake-expanded > .intake-viewport {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  min-height: 0;
+  aspect-ratio: auto;
+  container-type: size;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+}
+.intake-expanded > .intake-viewport:has(.intake-map[data-zoomed='false']) {
+  overflow: clip;
+}
+.intake-expanded .intake-viewport > .intake-map {
+  --intake-fit: min(100%, 100cqh * 1600 / 680);
+  position: relative;
+  flex: none;
+  margin: auto;
+  min-width: 0;
+  aspect-ratio: 1600 / 680;
+  container-type: inline-size;
+  overflow: clip;
+  border-radius: inherit;
+  transition: none;
+}
+@media (max-width: 1050px) {
   #main-content .intake-expanded:has(> .intake-viewport) {
-    padding: 6px;
-    overscroll-behavior: contain;
-    z-index: 100;
-    grid-auto-rows: max-content;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   #main-content .intake-expanded .intake-toolbar nav.detail-views {
     display: none;
   }
-  #main-content .intake-expanded .intake-tools {
+  .intake-expanded .intake-tools {
     order: 1;
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    background: var(--surface);
   }
+  #main-content .intake-expanded > .intake-pump-links {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1050px) and (orientation: landscape) {
+  #main-content .intake-expanded:has(> .intake-viewport) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .intake-expanded .intake-kpi {
+    min-height: 44px;
+    font-size: 12px;
+    gap: 3px;
+    padding: 3px;
+    justify-content: center;
+  }
+  .intake-expanded .intake-kpi :is(h1, b) {
+    font-size: 13px;
+  }
+  .intake-expanded .intake-kpi :is(svg, img) {
+    display: none;
+  }
+  .intake-expanded .intake-pump-links button {
+    min-height: 44px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 2px;
+  }
+}
+@media (max-width: 519px) and (orientation: landscape) {
+  .intake-expanded :is(.intake-title, .intake-update) {
+    grid-column: span 2;
+  }
+  .intake-expanded .intake-kpi b {
+    font-size: 11px;
+  }
+}
+@media (min-width: 520px) and (max-width: 1050px) and (orientation: landscape) {
+  #main-content .intake-expanded:has(> .intake-viewport) {
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  .intake-expanded .intake-tools {
+    grid-column: span 2;
+  }
+  #main-content .intake-expanded > .intake-viewport {
+    grid-row: 2;
+  }
+}
+/* Use the spare horizontal space on wide phones for the pump shortcuts. */
+@media (min-width: 520px) and (max-width: 1050px) and (min-aspect-ratio: 17/10) {
+  #main-content .intake-expanded:has(> .intake-viewport) {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  #main-content .intake-expanded > .intake-viewport {
+    grid-column: 1 / 4;
+  }
+  #main-content .intake-expanded > .intake-pump-links {
+    grid-column: 4;
+    grid-row: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: stretch;
+  }
+  .intake-expanded .intake-pump-links button {
+    flex-direction: column;
+  }
+}
+
+.vt-inrush { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .vt-inrush { animation: vt-inrush 1.12s ease-in infinite; }
+}
+@keyframes vt-inrush {
+  0% { transform: translateX(44px) scale(1.14, .65); opacity: 0; }
+  42% { opacity: .48; }
+  80% { transform: translateX(5px) scale(.86, 1); opacity: .95; }
+  100% { transform: translateX(10px) scale(.45, .4); opacity: 0; }
 }

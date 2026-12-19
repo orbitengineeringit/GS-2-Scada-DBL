@@ -1,5 +1,76 @@
 const { launchStack, login, playwright } = require('./verify_intake.cjs');
 const assert = require('node:assert/strict');
+
+// Keep the same dialog open through resizes, including phone rotation.
+async function checkWtpFit(page, snap) {
+  await page.getByLabel('Expand mimic', { exact: true }).click();
+  const modal = page.getByRole('dialog', { name: 'Expanded mimic' });
+  const canvas = modal.locator('.diagram-scroll');
+  const percent = modal.getByLabel('Zoom percentage');
+  await modal.locator('svg.wtp-scene').waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [
+    [1536, 729],
+    [1440, 800],
+    [1024, 550],
+    [768, 1024],
+    [360, 800],
+    [844, 390],
+    [568, 320],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const checkBounds = async () => {
+      assert.equal(await percent.inputValue(), '100');
+      const fits = await canvas.evaluate(async (el) => {
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        );
+        const dialog = el.closest('dialog');
+        const area = el.getBoundingClientRect();
+        const scene = el.querySelector('svg.wtp-scene').getBoundingClientRect();
+        const nav = dialog.querySelector('.wtp-zones').getBoundingClientRect();
+        // Check the actual drawing as well as scrollbars to catch hidden clipping.
+        return (
+          [el, dialog].every(
+            (node) =>
+              node.scrollWidth === node.clientWidth &&
+              node.scrollHeight === node.clientHeight,
+          ) &&
+          scene.width > 0 &&
+          scene.top >= area.top &&
+          scene.bottom <= area.bottom &&
+          scene.left >= area.left &&
+          scene.right <= area.right &&
+          nav.top >= 0 &&
+          nav.bottom <= innerHeight &&
+          nav.left >= 0 &&
+          nav.right <= innerWidth
+        );
+      });
+      assert.ok(fits, 'WTP does not fit ' + width + 'x' + height);
+    };
+    await checkBounds();
+    await snap('unified-wtp-focus-' + width);
+    await modal.getByLabel('Zoom in', { exact: true }).click();
+    assert.equal(await percent.inputValue(), '105');
+    await percent.fill('300');
+    await percent.press('Enter');
+    assert.ok(
+      await canvas.evaluate(
+        (el) =>
+          el.scrollLeft > 0 &&
+          (el.scrollHeight <= el.clientHeight || el.scrollTop > 0),
+      ),
+      '300% zoom should start within the plant at ' + width + 'x' + height,
+    );
+    await modal.getByLabel('Fit process').click();
+    await checkBounds();
+  }
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+}
+
 async function run() {
   const stack = await launchStack(300, {
     env: {
@@ -33,6 +104,17 @@ async function run() {
         path: 'docs/evidence/dashboard/' + name + '.png',
       });
     };
+
+    if (process.argv.includes('--wtp-fit')) {
+      await p.emulateMedia({ reducedMotion: 'reduce' });
+      await p.goto(stack.origin + '/wtp');
+      await checkWtpFit(p, snap);
+      assert.deepEqual(errors, []);
+      console.log(
+        'PASS expanded WTP at Fit, zoom and reset across 8 viewport sizes',
+      );
+      return;
+    }
 
     const nav = p.locator('nav.detail-views');
     const tabs = nav.getByRole('button');
@@ -116,7 +198,9 @@ async function run() {
             name + ' trend heading',
           );
         }
-        if (!i && name !== 'intake') {
+        if (!i && name === 'wtp') {
+          await checkWtpFit(p, snap);
+        } else if (!i && name !== 'intake') {
           for (const width of [360, 1440]) {
             await p.setViewportSize({ width, height: 800 });
             await p
@@ -137,9 +221,7 @@ async function run() {
                 .locator('.diagram-scroll')
                 .evaluate((el) => (el.scrollLeft = el.scrollWidth));
               await p.waitForTimeout(100);
-              const controls = modal.locator(
-                name === 'wtp' ? '.wtp-zones' : '.ips-values',
-              );
+              const controls = modal.locator('.ips-values');
               assert.ok(
                 await controls.evaluate((el) => {
                   const r = el.getBoundingClientRect();
@@ -271,7 +353,9 @@ async function run() {
               );
       }
       await phone
-        .getByRole('button', { name: /^Reset/ })
+        .getByRole('button', {
+          name: path === 'wtp' ? 'Fit process' : /^Reset/,
+        })
         .first()
         .tap();
       await phone

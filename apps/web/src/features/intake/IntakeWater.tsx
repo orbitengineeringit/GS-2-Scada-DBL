@@ -1,3 +1,4 @@
+import { SuctionStrainer } from './IntakeHardware.js';
 import { displayStatus } from '../process/displayStatus.js';
 import { WELL_ART_FILL } from './wellVisual.js';
 import { useEffect, useId, useState, type CSSProperties } from 'react';
@@ -56,14 +57,6 @@ const waterlineBands = [
   { x: 1118.05, width: 67 },
   { x: 1231.22, width: 114 },
 ];
-const pumpWakeTileWidth = 96;
-const pumpWakeTileHeight = 15;
-const pumpWakeOffsets = {
-  'P-01': -51.05,
-  'P-02': -59.9,
-  'P-03': -46.59,
-  'P-04': -45.05,
-} satisfies Record<PumpSlot['name'], number>;
 const causticPatches = [
   { x: 258, y: 12, width: 125, height: 113 },
   { x: 439, y: 7, width: 111, height: 110 },
@@ -277,8 +270,12 @@ export function IntakeWater({ state, layer }: WaterProps) {
     value === null ? BAY_FLOOR : BAY_FLOOR - (value * DEPTH) / 100;
   const flow = state?.signals.flow_m3h;
   const moving =
-    fresh && value !== null && value > 0 &&
-    (!illustration || available(flow) || Object.values(state?.signals ?? {}).some(available));
+    fresh &&
+    value !== null &&
+    value > 0 &&
+    (!illustration ||
+      available(flow) ||
+      Object.values(state?.signals ?? {}).some(available));
   const position = { transform: 'translateY(' + surface + 'px)' };
   if (layer === 'submerged')
     return value === null || value === 0 ? null : (
@@ -579,27 +576,32 @@ export function IntakeWater({ state, layer }: WaterProps) {
               style={position}
             >
               {pumpSlots.map(({ name, x }, index) => (
-                <svg
-                  key={name}
-                  x={x + pumpWakeOffsets[name]}
-                  y="-1.54"
-                  width={pumpWakeTileWidth / referencePixelsPerSceneUnit}
-                  height="14.53"
-                  viewBox={`0 0 ${pumpWakeTileWidth} ${pumpWakeTileHeight}`}
-                  preserveAspectRatio="none"
-                  overflow="hidden"
-                >
-                  <image
-                    href="/assets/intake-pump-waterline-wakes.webp"
+                <g key={name} transform={'translate(' + x + ' 0)'}>
+                  <g
                     className={moving ? 'intake-pump-wake' : undefined}
-                    x={-index * pumpWakeTileWidth}
-                    width={pumpSlots.length * pumpWakeTileWidth}
-                    height={pumpWakeTileHeight}
                     style={
-                      { '--glint-delay': `${index * -0.51}s` } as CSSProperties
+                      { '--glint-delay': index * -0.51 + 's' } as CSSProperties
                     }
-                  />
-                </svg>
+                    fill="none"
+                    strokeLinecap="round"
+                  >
+                    <path
+                      d="M-44 3Q-36 1-23 4T2 5Q11 3 22 4T42 3"
+                      stroke="#aeeffc"
+                      opacity=".65"
+                    />
+                    <path
+                      d="M-29 4Q-22 6-17 4T-6 5T9 5Q16 4 21 5T32 4M-19 8Q-11 10 1 8M6 8Q14 9 18 8"
+                      stroke="#f3feff"
+                      strokeWidth="1.2"
+                    />
+                    <path
+                      d="M-31 7l4 .5m8-5 3 1m4 7h3m13-1h3m6-7 3-1m3 6h6"
+                      stroke="#c7ffff"
+                      strokeWidth=".85"
+                    />
+                  </g>
+                </g>
               ))}
             </g>
           </g>
@@ -926,15 +928,12 @@ export function IntakeWater({ state, layer }: WaterProps) {
                   key={x}
                   transform={`translate(${x + strainerXOffset} ${STRAINER_BASE})`}
                 >
-                  <image
-                    href="/assets/intake-vt-strainer.webp"
-                    x="-24"
-                    width="48"
-                    height="22"
-                    transform="translate(0 22) scale(1 -1)"
-                    preserveAspectRatio="none"
-                    filter={`url(#${id}strainer-ripples)`}
-                  />
+                  <g
+                    transform="translate(0 22) scale(1 -.63)"
+                    filter={'url(#' + id + 'strainer-ripples)'}
+                  >
+                    <SuctionStrainer />
+                  </g>
                 </g>
               ))}
             </g>
@@ -967,14 +966,20 @@ export function IntakeWater({ state, layer }: WaterProps) {
                       >
                         <g mask={`url(#${id}caustic)`}>
                           <image
-                            href="/assets/intake-ref-water.webp" style={{filter:"hue-rotate(-19deg) saturate(.72)"}}
+                            href="/assets/intake-ref-water.webp"
+                            style={{
+                              filter: 'hue-rotate(-19deg) saturate(.72)',
+                            }}
                             x={-index * 87}
                             width="348"
                             height="118"
                             opacity=".29"
                           />
                           <image
-                            href="/assets/intake-ref-water.webp" style={{filter:"hue-rotate(-19deg) saturate(.72)"}}
+                            href="/assets/intake-ref-water.webp"
+                            style={{
+                              filter: 'hue-rotate(-19deg) saturate(.72)',
+                            }}
                             x={-index * 87}
                             width="348"
                             height="118"

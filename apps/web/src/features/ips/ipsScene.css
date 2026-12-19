@@ -60,3 +60,7 @@
     animation: ips-spin 1.65s linear infinite;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .ips-current { display: none; }
+}

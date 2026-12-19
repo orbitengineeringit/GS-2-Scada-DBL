@@ -1,0 +1,14 @@
+/* The overview reuses Intake's SVG without loading the separate Intake page. */
+@media (prefers-reduced-motion: no-preference) {
+  .wtp-scene .intake-impeller.spinning {
+    animation: wtp-turn 0.38s linear infinite;
+  }
+  .wtp-scene .intake-coupling-spin {
+    animation: wtp-intake-coupling 0.8s linear infinite;
+  }
+}
+@keyframes wtp-intake-coupling {
+  to {
+    stroke-dashoffset: -10;
+  }
+}

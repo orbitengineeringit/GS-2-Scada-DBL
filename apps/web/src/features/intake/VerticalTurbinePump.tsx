@@ -1,7 +1,10 @@
-import { DrawIn } from '../process/FluidDetails.js';
 import { WaterRoute } from '../process/WaterMotion.js';
 import { useId } from 'react';
-import { pumpSlots } from './readings.js';
+import {
+  SuctionStrainer,
+  TurbineMotor,
+  CouplingGuard,
+} from './IntakeHardware.js';
 
 const steel = 'var(--intake-post)';
 export const STRAINER_TOP = 616;
@@ -83,8 +86,6 @@ export function VerticalTurbinePump({
   const cast = `url(#${id}-head)`;
   const bevel = `url(#${id}-bevel)`;
   const flange = `url(#${id}-flange)`;
-  // The west bay catches the cylindrical reflection from the opposite side.
-  const columnSkinX = x === pumpSlots[0].x ? -23 : -21;
   const cutaway = detail
     ? 'M-16 568q16-6 32 0l-2 17q-14 8-28 0Z'
     : 'M-10 571q10-3 20 0l-1.5 12q-8.5 5-17 0Z';
@@ -145,29 +146,11 @@ export function VerticalTurbinePump({
         <clipPath id={id + '-window'}>
           <path d={cutaway} />
         </clipPath>
-        <clipPath id={id + '-column'}>
-          <path d={columnProfile} />
-        </clipPath>
-        <filter id={id + '-strainer-finish'} colorInterpolationFilters="sRGB">
-          <feComponentTransfer>
-            <feFuncR type="linear" slope="1.55" intercept="-.22" />
-            <feFuncG type="linear" slope="1.55" intercept="-.22" />
-            <feFuncB type="linear" slope="1.55" intercept="-.22" />
-          </feComponentTransfer>
-        </filter>
       </defs>
 
       <ellipse cx="2" cy="465" rx="47" ry="4" fill="#1e2e35" opacity=".48" />
       <path d={columnProfile} fill={casing} stroke="#083e59" strokeWidth="1" />
-      <image
-        href="/assets/intake-vt-column.webp"
-        x={columnSkinX}
-        y="449"
-        width="46"
-        height="175"
-        preserveAspectRatio="none"
-        clipPath={`url(#${id}-column)`}
-      />
+
       <path
         d="M-12 471v80m1 55v7"
         stroke="#67adbc"
@@ -193,9 +176,17 @@ export function VerticalTurbinePump({
         strokeLinecap="round"
         opacity=".58"
       />
-      {running && hydraulic && <g data-vt-water="active">
-        <WaterRoute moving evidence="impeller" size={13} d="M0 617V596M0 582V453"/>
-      </g>}
+      {running && hydraulic && (
+        <g data-vt-water="active">
+          <WaterRoute
+            moving
+            speed={3.5}
+            evidence="impeller"
+            size={17}
+            d="M0 617V596M0 582V453"
+          />
+        </g>
+      )}
       {/* Cutaway through the bowl, looking obliquely down the vertical shaft. */}
       <g
         transform="translate(0 13)"
@@ -224,14 +215,22 @@ export function VerticalTurbinePump({
             cy="577"
             rx="15.4"
             ry="7.1"
-            fill={running && hydraulic?"#009ecf":"#102b38"}
+            fill={running && hydraulic ? '#009ecf' : '#102b38'}
             stroke="#5c8896"
             strokeWidth=".85"
           />
           <g transform="translate(0 576.5) scale(1 .52)">
-            {running && hydraulic && <g className="process-eddy" fill="#8dfaff">
-              {[0,120,240].map(a=><path key={a} transform={`rotate(${a})`} d="M-2 -4C15 -9 18 7 6 13Q16 0 -2 -4"/>)}
-            </g>}
+            {running && hydraulic && (
+              <g className="process-eddy" fill="#8dfaff">
+                {[0, 120, 240].map((a) => (
+                  <path
+                    key={a}
+                    transform={`rotate(${a})`}
+                    d="M-2 -4C15 -9 18 7 6 13Q16 0 -2 -4"
+                  />
+                ))}
+              </g>
+            )}
             <g
               className={'intake-impeller' + (running ? ' spinning' : '')}
               data-running={running}
@@ -242,7 +241,7 @@ export function VerticalTurbinePump({
                   type="rotate"
                   from="0"
                   to="360"
-                  dur="0.7s"
+                  dur="0.38s"
                   repeatCount="indefinite"
                 />
               )}
@@ -299,17 +298,12 @@ export function VerticalTurbinePump({
       {[497, 522, 554, 582, STRAINER_TOP - 4].map((y) => (
         <ColumnFlange y={y} finish={flange} key={y} />
       ))}
-      {running && hydraulic && <DrawIn x={strainerXOffset} y={STRAINER_TOP+18} scale={1.35}/>}
       <g aria-label="Cylindrical suction strainer">
-        <image
-          href="/assets/intake-vt-strainer.webp"
-          x={strainerXOffset - 24}
-          y={STRAINER_TOP}
-          width="48"
-          height={STRAINER_HEIGHT}
-          preserveAspectRatio="none"
-          filter={`url(#${id}-strainer-finish)`}
-        />
+        <g
+          transform={'translate(' + strainerXOffset + ' ' + STRAINER_TOP + ')'}
+        >
+          <SuctionStrainer />
+        </g>
       </g>
 
       {/* Cast discharge head on the sole plate, aligned with the branch centreline. */}
@@ -337,24 +331,9 @@ export function VerticalTurbinePump({
         stroke="#123f54"
       />
       <ColumnFlange y={461} finish={flange} radius={39} />
-      <image
-        href="/assets/intake-vt-discharge.webp"
-        x="-43"
-        y="379.5"
-        width="85"
-        height="34"
-        preserveAspectRatio="none"
-      />
 
       {/* Static motor skin. The coupling and bowl section below are separate live parts. */}
-      <image
-        href="/assets/intake-ref-motor.webp"
-        x="-38"
-        y="257"
-        width="88"
-        height="108"
-        preserveAspectRatio="none"
-      />
+      <TurbineMotor casing={casing} flange={flange} />
       <path
         d="M40 347c0 9-3 11-2 20"
         fill="none"
@@ -388,14 +367,7 @@ export function VerticalTurbinePump({
           strokeWidth="3"
         />
       </g>
-      <image
-        href="/assets/intake-vt-guard.webp"
-        x="-47.5"
-        y="340.5"
-        width="84"
-        height="45.5"
-        preserveAspectRatio="none"
-      />
+      <CouplingGuard casing={casing} flange={flange} />
     </g>
   );
 }

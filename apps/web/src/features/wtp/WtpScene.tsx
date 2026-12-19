@@ -1,18 +1,38 @@
-import { Convey } from './Convey.js';
-import { DrawIn, SurfaceWake } from '../process/FluidDetails.js';
-import { Circulation } from './Circulation.js';
-import { Joint } from './WtpEquipment.js';
-import { ImpellerWindow, WaterRoute } from '../process/WaterMotion.js';
+import { Convey } from "./Convey.js";
+import { DrawIn, SurfaceWake } from "../process/FluidDetails.js";
+import { Circulation } from "./Circulation.js";
+import { Joint } from "./WtpEquipment.js";
+import { WaterRoute } from "../process/WaterMotion.js";
+import { VerticalTurbinePump } from "../intake/VerticalTurbinePump.js";
+import { available } from "../intake/readings.js";
+import "./wtpIntake.css";
 import { SludgeDetail } from "./SludgeDetail.js";
 import { useLiveTelemetryStore } from "../live/useLiveTelemetry.js";
-import { useNavigate } from 'react-router-dom';
-import { ChemicalHouse, FilterSection, Bed } from "./WtpSections.js";
-import { useContext, useId, useMemo } from "react";
-import type { WtpLiveState, WtpSignalId } from "@dbl-scada/contracts";
+import { useNavigate } from "react-router-dom";
+import {
+  ChemicalHouse,
+  DosingBank,
+  FilterSection,
+  Bed,
+} from "./WtpSections.js";
+import {
+  createContext,
+  useContext,
+  useId,
+  useMemo,
+  type CSSProperties,
+} from "react";
+import type {
+  IntakeLiveState,
+  WtpLiveState,
+  WtpSignalId,
+} from "@dbl-scada/contracts";
 import {
   SceneData,
   MaterialDefs,
-  PumpRoute, useActiveFilterColumn,
+  Part,
+  PumpRoute,
+  useActiveFilterColumn,
   Pipe,
   Pump,
   Tank,
@@ -26,7 +46,7 @@ import {
   useReading,
   useLevelPercent,
 } from "./WtpEquipment.js";
-import { Clarifier, Blower, FilterBank, filterLeftEdges } from "./WtpUnits.js";
+import { Clarifier, Blower, FilterBank } from "./WtpUnits.js";
 import { equipmentReading, signalZone, type WtpZone } from "./wtpReadings.js";
 
 function PipeFitting({
@@ -251,7 +271,8 @@ function InletBasin() {
   const waterHeight = (waterDepth * (displayedLevel ?? 0)) / 100;
   const waterline = waterDepth - waterHeight;
   const waterPlane = `translate(${innerX} ${openingTop}) scale(1 ${openingScale})`;
-  const agitated = inletFlow !== null && inletFlow > 0 && displayedLevel !== null;
+  const agitated =
+    inletFlow !== null && inletFlow > 0 && displayedLevel !== null;
 
   return (
     <g>
@@ -263,13 +284,6 @@ function InletBasin() {
           <stop offset=".56" stopColor="#005478" stopOpacity=".44" />
           <stop offset=".76" stopColor="#005579" stopOpacity=".49" />
           <stop offset="1" stopColor="#004b70" stopOpacity=".61" />
-        </linearGradient>
-        <linearGradient id={finishId + "-submerged-leg"}>
-          <stop stopColor="#0c5b7d" />
-          <stop offset=".24" stopColor="#51b9da" />
-          <stop offset=".45" stopColor="#c3f1fb" />
-          <stop offset=".68" stopColor="#197ea5" />
-          <stop offset="1" stopColor="#074d6e" />
         </linearGradient>
         <radialGradient id={finishId + "-foam"}>
           <stop stopColor="#a6f2ff" stopOpacity=".64" />
@@ -304,13 +318,18 @@ function InletBasin() {
           opacity=".34"
           filter={paint("cast-shadow")}
         />
-        <image
-          href="/assets/wtp-inlet-frame.webp"
+        <rect
           x={basin.x}
           y={basin.y}
           width={basin.w}
-          height={basin.h}
-          preserveAspectRatio="none"
+          height={floor + 17 - basin.y}
+          fill={paint("sill")}
+          stroke="#53616a"
+          strokeWidth=".65"
+        />
+        <path
+          d={`M${basin.x} ${floor + 17}h${basin.w}l-5 2H${basin.x + 5}Z`}
+          fill="#46515b"
         />
         <g transform={waterPlane}>
           <Water
@@ -355,26 +374,6 @@ function InletBasin() {
         />
       </Hit>
       <g aria-hidden="true" pointerEvents="none">
-        {inletPumps.map((x) => (
-          <g key={x}>
-            <image
-              href="/assets/intake-vt-column.webp"
-              x={x - 5}
-              y={basin.y + 4}
-              width="10"
-              height="34"
-              preserveAspectRatio="none"
-            />
-            <image
-              href="/assets/intake-vt-strainer.webp"
-              x={x - 5.5}
-              y={basin.y + 37}
-              width="11"
-              height="8"
-              preserveAspectRatio="none"
-            />
-          </g>
-        ))}
         <path
           d={`M58 ${basin.y + 1}h300v4H58Z`}
           fill={paint("aluminium")}
@@ -406,18 +405,6 @@ function InletBasin() {
               height="60"
               fill={`url(#${finishId}-depth)`}
             />
-            {inletPumps.map((x) => (
-              <rect
-                key={x}
-                x={x - innerX - 3}
-                y={3 / openingScale - waterline}
-                className={displayedLevel !== null ? "wtp-water-window" : undefined}
-                width="6"
-                height={26 / openingScale}
-                rx="1.3"
-                fill={`url(#${finishId}-submerged-leg)`}
-              />
-            ))}
           </svg>
         )}
         {agitated && waterHeight > 0 && (
@@ -506,32 +493,82 @@ const aerationFallingFlecks = Array.from({ length: 82 }, (_, index) => {
   return `M${x.toFixed(1)} ${y.toFixed(1)}l${drift.toFixed(1)} ${drop.toFixed(1)}`;
 }).join("");
 
-function InletMotor({ x, id }: { x: number; id: string }) {
+const intakeEvidence = createContext<IntakeLiveState | null>(null);
+
+function InletMotor({ x, index }: { x: number; index: number }) {
+  const id = "inlet_p" + slot(index) + "_run";
+  const intake = useContext(intakeEvidence);
+  const branch =
+    intake?.signals[
+      `p${slot(index)}_flow_m3h` as keyof IntakeLiveState["signals"]
+    ];
+  const header = useReading("inlet_flow_m3h").number;
   const status = useDrive(id);
   const running = status === "RUN";
-  const badge = running ? "#087841" : status === "TRIP" ? "#a33e06" :
-    status === "OFF" ? "#b91c2c" : "#34465c";
+  // An installed branch meter takes precedence over the RUN-based illustration.
+  const hydraulic =
+    running &&
+    (!branch || branch.status === "UNMAPPED"
+      ? header !== null && header > 0
+      : available(branch) &&
+        typeof branch.value === "number" &&
+        branch.value > 0);
+  const paint = useMaterial();
+  const materials = {
+    "--intake-post": paint("aluminium"),
+    "--intake-metal": paint("steel"),
+    "--intake-branch-steel": paint("steel"),
+  } as CSSProperties;
+  const badge = running
+    ? "#087841"
+    : status === "TRIP"
+      ? "#a33e06"
+      : status === "OFF"
+        ? "#b91c2c"
+        : "#34465c";
   return (
     <Hit id={id}>
-      <g transform={`translate(${x} 0)`} data-wtp-drive={id} data-running={running}>
-        <rect x="-8" y="98" width="16" height="22" rx="2" fill="#053d68" />
-        <image href="/assets/intake-ref-motor.webp" x="-8.4" y="75" width="19.4" height="24" />
-        <rect x="-3" y="94" width="6" height="8" fill="#b8d8e7" />
-        <path
-          className={running ? "wtp-coupling" : undefined}
-          d="M-2 94v8M1 94v8"
-          stroke="#234766"
-          strokeDasharray="2 3"
-          strokeWidth="1.6"
+      <g
+        transform={`translate(${x} 0)`}
+        data-wtp-drive={id}
+        data-running={running}
+        style={materials}
+      >
+        <WaterRoute
+          d="M-7 107H-18Q-27 107-27 98V45"
+          size={4}
+          moving={hydraulic}
+          speed={3.4}
         />
-        <image href="/assets/intake-vt-guard.webp" x="-10.5" y="93.5" width="19" height="10" />
-        <image href="/assets/intake-vt-discharge.webp" x="-9.5" y="101.5" width="19" height="7.6" />
-        {running && <>
-          <WaterRoute d="M0 153V122M0 108V104H-11" size={4} moving/>
-          <ImpellerWindow x={0} y={148} r={6.7}/>
-        </>}
-        <rect x="-19" y="109" width="38" height="11" rx="3" fill={badge} stroke="#fff" strokeWidth=".6" />
-        <text y="117" textAnchor="middle" fontSize="7" fontWeight="800" fill="white">
+        {/* Align the Intake discharge casting at y=414 with this branch at y=107. */}
+        <g transform="translate(0 107) scale(.24 .208) translate(0 -414)">
+          <VerticalTurbinePump
+            x={0}
+            strainerXOffset={0}
+            running={running}
+            hydraulic={hydraulic}
+            animateImpeller={false}
+            detail
+          />
+        </g>
+        {hydraulic && <DrawIn x={0} y={153} scale={0.48} />}
+        <rect
+          x="-19"
+          y="111"
+          width="38"
+          height="11"
+          rx="3"
+          fill={badge}
+          stroke="#fff"
+          strokeWidth=".6"
+        />
+        <text
+          y="119"
+          textAnchor="middle"
+          fontSize="7"
+          fontWeight="800"
+          fill="white"
+        >
           {status}
         </text>
       </g>
@@ -540,28 +577,53 @@ function InletMotor({ x, id }: { x: number; id: string }) {
 }
 
 // Scope the shared Intake readings to the pump bank. The fountain has its own WTP meter.
-function IntakeBank({children}: React.PropsWithChildren) {
+function IntakeBank({ children }: React.PropsWithChildren) {
   const ctx = useContext(SceneData);
   const navigate = useNavigate();
-  const intake = useLiveTelemetryStore(s => s.wsConnected ? s.intake : null);
+  const intake = useLiveTelemetryStore((s) =>
+    s.wsConnected ? s.intake : null,
+  );
   const plant = ctx.state;
-  if (plant?.isDemo || (plant && plant.signals.inlet_p01_run.status !== "UNMAPPED")) return <>{children}</>;
-  const state = plant && intake && !intake.isDemo ? {
-    ...plant, signals: {
-      ...plant.signals,
-      inlet_flow_m3h: intake.signals.flow_m3h,
-      inlet_totalizer_m3: intake.signals.totalizer_m3,
-      inlet_pressure_bar: intake.signals.header_pressure_bar,
-    },
-  } : null;
-  if (state && intake) for (const n of ["01","02","03","04"] as const) {
-    state.signals[`inlet_p${n}_run`] = intake.signals[`p${n}_run`];
-    state.signals[`inlet_p${n}_pressure_bar`] = intake.signals[`pt${n}_bar`];
-  }
-  return <SceneData.Provider value={{...ctx,state,select:ctx.select ? () => navigate("/intake") : undefined}}><g data-intake-bank="true">{children}</g></SceneData.Provider>;
+  if (
+    plant?.isDemo ||
+    (plant && plant.signals.inlet_p01_run.status !== "UNMAPPED")
+  )
+    return <>{children}</>;
+  const state =
+    plant && intake && !intake.isDemo
+      ? {
+          ...plant,
+          signals: {
+            ...plant.signals,
+            inlet_flow_m3h: intake.signals.flow_m3h,
+            inlet_totalizer_m3: intake.signals.totalizer_m3,
+            inlet_pressure_bar: intake.signals.header_pressure_bar,
+          },
+        }
+      : null;
+  if (state && intake)
+    for (const n of ["01", "02", "03", "04"] as const) {
+      state.signals[`inlet_p${n}_run`] = intake.signals[`p${n}_run`];
+      state.signals[`inlet_p${n}_trip`] = intake.signals[`p${n}_trip`];
+      state.signals[`inlet_p${n}_pressure_bar`] = intake.signals[`pt${n}_bar`];
+    }
+  return (
+    <SceneData.Provider
+      value={{
+        ...ctx,
+        state,
+        select: ctx.select ? () => navigate("/intake") : undefined,
+      }}
+    >
+      <intakeEvidence.Provider value={state ? intake : null}>
+        <g data-intake-bank="true">{children}</g>
+      </intakeEvidence.Provider>
+    </SceneData.Provider>
+  );
 }
 
 function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
+  const finish = useMaterial();
   const aeration = useReading("inlet_flow_m3h").number;
   const level = useLevelPercent("aeration_level_pct");
   const basinClip = useId().replace(/[^a-z0-9]/gi, "") + "basin";
@@ -579,71 +641,71 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
   return (
     <g>
       <IntakeBank>
-      <Pipe
-        d={
-          fountainOnly
-            ? "M35 362H203Q222 362 222 343V287"
-            : "M332 45H44Q27 45 27 62V340Q27 362 46 362H203Q222 362 222 343V287"
-        }
-        id="inlet_flow_m3h"
-        size={15}
-      />
-      {!fountainOnly && (
-        <>
-          <ReservoirUnion x={334} y={45} horizontal scale={1.33}/>
-          <ReservoirUnion x={27} y={323} scale={1.28}/>
-          <ReservoirUnion x={65} y={362} horizontal scale={1.28}/>
-          <InletBasin />
-          <text x="143" y="198" textAnchor="middle" className="wtp-engraved">INTAKE WELL</text>
-          <PipeFitting x={50} y={45} handwheel />
-          <g aria-hidden="true" pointerEvents="none" fill="none">
-            <path d="M18 60q9 2 18 0" stroke="#4a535a" strokeWidth="3.1" />
-            <path
-              d="M18.5 59q8.5 1.4 17 0"
-              stroke="#e7ebeb"
-              strokeWidth="1.6"
-            />
-          </g>
-          <Readout id="inlet_pressure_bar" w={57} x={97} y={19} unit="bar" />
-          <text x="162" y="23" textAnchor="end" className="wtp-engraved">
-            Flow
-          </text>
-          <Readout id="inlet_flow_m3h" x={214} y={19} w={91} unit="m³/h" />
-          <text x="330" y="23" textAnchor="end" className="wtp-engraved">
-            Totalized
-          </text>
-          <Readout id="inlet_totalizer_m3" x={378} y={19} w={82} unit="m³" />
-          {inletPumps.map((x, i) => {
-            const takeoffX = x - 27;
-            return (
-              <g key={x} data-wtp-fitting="inlet-pump">
-                <Pipe d={`M${takeoffX} 45V95Q${takeoffX} 104 ${takeoffX+9} 104H${x}V125`} size={6}/>
-                <Joint x={takeoffX} y={45} size={8}/>
-                <ReservoirUnion x={takeoffX} y={55} scale={.66}/>
-                <ReservoirUnion x={takeoffX} y={92} scale={.59}/>
-                <ReservoirUnion x={x-13} y={104} horizontal scale={.58}/>
-                <PumpRoute id={"inlet_p"+slot(i+1)+"_run"} size={4}
-                  d={`M${x} 125V104H${takeoffX+9}Q${takeoffX} 104 ${takeoffX} 95V45`}/>
-                <InletMotor
-                  x={x}
-                  id={"inlet_p" + slot(i + 1) + "_run"}
-                />
-                <Readout
-                  x={x + 3}
-                  y={64}
-                  w={46}
-                  unit="bar"
-                  id={"inlet_p" + slot(i + 1) + "_pressure_bar"}
-                />
-              </g>
-            );
-          })}
-        </>
-      )}
+        <Pipe
+          d={
+            fountainOnly
+              ? "M35 362H203Q222 362 222 343V287"
+              : "M332 45H44Q27 45 27 62V340Q27 362 46 362H203Q222 362 222 343V287"
+          }
+          id="inlet_flow_m3h"
+          size={15}
+        />
+        {!fountainOnly && (
+          <>
+            <ReservoirUnion x={334} y={45} horizontal scale={1.33} />
+            <ReservoirUnion x={27} y={323} scale={1.28} />
+            <ReservoirUnion x={65} y={362} horizontal scale={1.28} />
+            <InletBasin />
+            <text x="143" y="198" textAnchor="middle" className="wtp-engraved">
+              INTAKE WELL
+            </text>
+            <PipeFitting x={50} y={45} handwheel />
+            <g aria-hidden="true" pointerEvents="none" fill="none">
+              <path d="M18 60q9 2 18 0" stroke="#4a535a" strokeWidth="3.1" />
+              <path
+                d="M18.5 59q8.5 1.4 17 0"
+                stroke="#e7ebeb"
+                strokeWidth="1.6"
+              />
+            </g>
+            <Readout id="inlet_pressure_bar" w={57} x={97} y={19} unit="bar" />
+            <text x="162" y="23" textAnchor="end" className="wtp-engraved">
+              Flow
+            </text>
+            <Readout id="inlet_flow_m3h" x={214} y={19} w={91} unit="m³/h" />
+            <text x="330" y="23" textAnchor="end" className="wtp-engraved">
+              Totalized
+            </text>
+            <Readout id="inlet_totalizer_m3" x={378} y={19} w={82} unit="m³" />
+            {inletPumps.map((x, i) => {
+              const takeoffX = x - 27;
+              return (
+                <g key={x} data-wtp-fitting="inlet-pump">
+                  <Pipe
+                    d={`M${takeoffX} 45V98Q${takeoffX} 107 ${takeoffX + 9} 107H${x - 7}`}
+                    size={6}
+                  />
+                  <Joint x={takeoffX} y={45} size={8} />
+                  <ReservoirUnion x={takeoffX} y={55} scale={0.66} />
+                  <ReservoirUnion x={takeoffX} y={92} scale={0.59} />
+                  <ReservoirUnion x={x - 13} y={107} horizontal scale={0.58} />
+                  <InletMotor x={x} index={i + 1} />
+                  <Readout
+                    x={x + 3}
+                    y={64}
+                    w={46}
+                    unit="bar"
+                    id={"inlet_p" + slot(i + 1) + "_pressure_bar"}
+                  />
+                </g>
+              );
+            })}
+          </>
+        )}
       </IntakeBank>
       <defs>
         <clipPath id={basinClip}>
-          <path d="M161 257h119v39h-34v46h-47v-46h-38Z" />
+          <path d="M161 257h119v33h-34v52h-47v-52h-38Z" />
         </clipPath>
         <linearGradient id={sheetFinish} x2="0%" y2="100%">
           <stop stopColor="#70f5ff" />
@@ -689,14 +751,6 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
         <g id={fallingSpray} fill="none" strokeLinecap="round">
           <g clipPath={`url(#${fallingSheet})`}>
             <rect width="36" height="56" fill={`url(#${sheetFinish})`} />
-            <image
-              href="/assets/wtp-cascade.webp"
-              x="-3"
-              width="42"
-              height="56"
-              preserveAspectRatio="none"
-              opacity=".93"
-            />
             <rect width="36" height="56" fill={`url(#${chuteShade})`} />
             <path
               d="M1 1q6 1 9 5m-2-2c2 3 6 4 6 8s4 6 4 9m-3-18c-1 6 3 8 2 12s2 5 1 9c-1 5 3 7 2 11s-2 4-1 7m14-39c-8 2-6 5-10 6s-4 3-6 6m14 15q-5 1-7 5l-4 1m-9-6q2 6 8 8m1 5q3 4-2 7m1 0 1 5"
@@ -756,15 +810,6 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
               d="M163 266q28 1 51-1t65 0v25h-37q-7 0-9 5h-23q-2-5-9-5h-38Z"
               fill={`url(#${sheetFinish})`}
             />
-            <image
-              href="/assets/wtp-weir.webp"
-              x="162"
-              y="264"
-              width="118"
-              height="30"
-              preserveAspectRatio="none"
-              opacity=".98"
-            />
             <ellipse
               cx="221"
               cy="284"
@@ -800,7 +845,9 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
               opacity=".56"
             />
           </g>
-          {waterline !== null && waterline > 286 && waterline < 338 && <SurfaceWake x={222} y={waterline} scale={.62}/>}
+          {waterline !== null && waterline > 286 && waterline < 338 && (
+            <SurfaceWake x={222} y={waterline} scale={0.62} />
+          )}
           {waterline !== null && waterline > 286 && (
             <svg
               x="201"
@@ -850,14 +897,16 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
           )}
         </g>
       )}
-      <image
-        x="150"
-        y="251"
-        width="141"
-        height="109"
-        href="/assets/wtp-weir-frame.webp"
-        pointerEvents="none"
-      />
+      <g stroke="#6a757a" strokeWidth=".55">
+        <path
+          d="M156 251h8v39h-8zM274 251h8v39h-8zM195 289h8v57h-8zM239 289h8v57h-8z"
+          fill={finish("masonry")}
+        />
+        <path
+          d="M157 286h46v5h-46zM239 286h43v5h-43zM195 340h52v8h-52zM164 255h110v4H164z"
+          fill={finish("steel")}
+        />
+      </g>
       <g fill="none" pointerEvents="none" aria-hidden="true">
         <path
           d="M168 262h38m31 0h35M157 287h42m47 0h34"
@@ -873,7 +922,7 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
           opacity=".72"
         />
       </g>
-      <ReservoirUnion x={222} y={349} scale={1.32}/>
+      <ReservoirUnion x={222} y={349} scale={1.32} />
       <Strip x={160} y={240} w={137} text="AERATION FOUNTAIN" />
       <rect
         x="60"
@@ -930,8 +979,8 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
     </g>
   );
 }
-function Mixer({detail=false}:{detail?:boolean}) {
-  const status=useDrive("flash_mixer_run");
+function Mixer() {
+  const status = useDrive("flash_mixer_run");
   const running = status === "RUN";
   const { number: level, r: flashSignal } = useReading("flash_level_pct");
   const displayedLevel = useLevelPercent("flash_level_pct");
@@ -939,8 +988,6 @@ function Mixer({detail=false}:{detail?:boolean}) {
   const bladeFinish = `${turbulenceId}-blade`;
   const shaftFinish = `${turbulenceId}-shaft`;
   const concreteFinish = `${turbulenceId}-concrete`;
-  const apronClip = `${turbulenceId}-apron`;
-  const curbClip = `${turbulenceId}-curbs`;
   const dryWallFinish = `${turbulenceId}-dry-wall`;
   const basinFinish = `${turbulenceId}-basin`;
   const microbubbles = useMemo(() => {
@@ -993,12 +1040,6 @@ function Mixer({detail=false}:{detail?:boolean}) {
           <stop offset=".93" stopColor="#a5a49e" />
           <stop offset="1" stopColor="#777976" />
         </linearGradient>
-        <clipPath id={apronClip}>
-          <path d="M571 325h171v22H571Z" />
-        </clipPath>
-        <clipPath id={curbClip}>
-          <path d="M571 249h12v27h-12Zm159 0h12v27h-12ZM571 295h10v31h-10Zm161 0h10v31h-10Z" />
-        </clipPath>
         <linearGradient
           id={dryWallFinish}
           gradientUnits="userSpaceOnUse"
@@ -1031,10 +1072,10 @@ function Mixer({detail=false}:{detail?:boolean}) {
       </defs>
       <g pointerEvents="none">
         <rect x="278" y="276" width="665" height="8" fill={paint("masonry")} />
-        <rect x="251" y="296" width="711" height="11" fill={paint("sill")} />
+        <rect x="245" y="296" width="717" height="11" fill={paint("sill")} />
       </g>
       <Pipe d="M274 291H574" id="inlet_flow_m3h" size={14} tone="aqua" />
-      <ReservoirUnion x={280} y={291} horizontal scale={1.28}/>
+      <ReservoirUnion x={280} y={291} horizontal scale={1.28} />
       <Pipe d="M733 291H940" size={14} tone="aqua" />
       <g
         aria-hidden="true"
@@ -1163,16 +1204,6 @@ function Mixer({detail=false}:{detail?:boolean}) {
           opacity=".46"
         />
         <path d="M574.5 346.7h163v1h-163Z" fill="#656867" />
-        <image
-          href="/assets/wtp-mixer-housing.webp"
-          x="571"
-          y="249"
-          width="171"
-          height="98"
-          clipPath={`url(#${apronClip})`}
-          pointerEvents="none"
-          aria-hidden="true"
-        />
         <text
           x="656.5"
           y="340.4"
@@ -1217,14 +1248,6 @@ function Mixer({detail=false}:{detail?:boolean}) {
           strokeWidth=".65"
           pointerEvents="none"
         />
-        <image
-          href="/assets/wtp-mixer-housing.webp"
-          x="571"
-          y="249"
-          width="171"
-          height="98"
-          clipPath={`url(#${curbClip})`}
-        />
         <Pipe
           d="M598 248Q603 254 603 261V276M718 248Q712 254 712 261V276"
           size={9}
@@ -1265,250 +1288,252 @@ function Mixer({detail=false}:{detail?:boolean}) {
         ))}
         <Pipe d="M658 219v6" size={7} />
       </g>
-      {running && (level !== null || flashSignal?.status === "UNMAPPED") && waterline < 303 && (
-        <g
-          data-wtp-agitation="flash-mixer"
-          pointerEvents="none"
-          aria-hidden="true"
-        >
-          <defs>
-            <clipPath id={turbulenceId + "-clip"}>
-              <rect x="584" y={waterline} width="144" height={waterHeight} />
-            </clipPath>
-            <radialGradient id={turbulenceId + "-wash"}>
-              <stop stopColor="#91e8fa" stopOpacity=".58" />
-              <stop offset=".51" stopColor="#32d7f7" stopOpacity=".36" />
-              <stop offset="1" stopColor="#22b8e2" stopOpacity="0" />
-            </radialGradient>
-            <radialGradient id={turbulenceId + "-foam-density"}>
-              <stop stopColor="white" />
-              <stop offset=".57" stopColor="white" stopOpacity=".83" />
-              <stop offset="1" stopColor="white" stopOpacity="0" />
-            </radialGradient>
-            <radialGradient id={turbulenceId + "-plume"}>
-              <stop stopColor="#baf6ff" stopOpacity=".55" />
-              <stop offset=".43" stopColor="#83efff" stopOpacity=".42" />
-              <stop offset="1" stopColor="#30d3f4" stopOpacity="0" />
-            </radialGradient>
-            <linearGradient
-              id={turbulenceId + "-submerged-collars"}
-              gradientUnits="userSpaceOnUse"
-              x1="584"
-              y1="265"
-              x2="584"
-              y2="282"
-            >
-              <stop stopColor="#007594" stopOpacity=".7" />
-              <stop offset=".56" stopColor="#007394" stopOpacity=".68" />
-              <stop offset=".8" stopColor="#018eae" stopOpacity=".14" />
-              <stop offset="1" stopColor="#009cbc" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id={turbulenceId + "-collar-fade"}>
-              <stop stopColor="white" />
-              <stop offset=".14" stopColor="white" />
-              <stop offset=".25" stopColor="white" stopOpacity="0" />
-              <stop offset=".75" stopColor="white" stopOpacity="0" />
-              <stop offset=".87" stopColor="white" />
-              <stop offset="1" stopColor="white" />
-            </linearGradient>
-            <mask
-              id={turbulenceId + "-collar-mask"}
-              x="584"
-              y="255"
-              width="144"
-              height="27"
-              maskUnits="userSpaceOnUse"
-            >
+      {running &&
+        (level !== null || flashSignal?.status === "UNMAPPED") &&
+        waterline < 303 && (
+          <g
+            data-wtp-agitation="flash-mixer"
+            pointerEvents="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <clipPath id={turbulenceId + "-clip"}>
+                <rect x="584" y={waterline} width="144" height={waterHeight} />
+              </clipPath>
+              <radialGradient id={turbulenceId + "-wash"}>
+                <stop stopColor="#91e8fa" stopOpacity=".58" />
+                <stop offset=".51" stopColor="#32d7f7" stopOpacity=".36" />
+                <stop offset="1" stopColor="#22b8e2" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id={turbulenceId + "-foam-density"}>
+                <stop stopColor="white" />
+                <stop offset=".57" stopColor="white" stopOpacity=".83" />
+                <stop offset="1" stopColor="white" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id={turbulenceId + "-plume"}>
+                <stop stopColor="#baf6ff" stopOpacity=".55" />
+                <stop offset=".43" stopColor="#83efff" stopOpacity=".42" />
+                <stop offset="1" stopColor="#30d3f4" stopOpacity="0" />
+              </radialGradient>
+              <linearGradient
+                id={turbulenceId + "-submerged-collars"}
+                gradientUnits="userSpaceOnUse"
+                x1="584"
+                y1="265"
+                x2="584"
+                y2="282"
+              >
+                <stop stopColor="#007594" stopOpacity=".7" />
+                <stop offset=".56" stopColor="#007394" stopOpacity=".68" />
+                <stop offset=".8" stopColor="#018eae" stopOpacity=".14" />
+                <stop offset="1" stopColor="#009cbc" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id={turbulenceId + "-collar-fade"}>
+                <stop stopColor="white" />
+                <stop offset=".14" stopColor="white" />
+                <stop offset=".25" stopColor="white" stopOpacity="0" />
+                <stop offset=".75" stopColor="white" stopOpacity="0" />
+                <stop offset=".87" stopColor="white" />
+                <stop offset="1" stopColor="white" />
+              </linearGradient>
+              <mask
+                id={turbulenceId + "-collar-mask"}
+                x="584"
+                y="255"
+                width="144"
+                height="27"
+                maskUnits="userSpaceOnUse"
+              >
+                <rect
+                  x="584"
+                  y="255"
+                  width="144"
+                  height="27"
+                  fill={`url(#${turbulenceId}-collar-fade)`}
+                />
+              </mask>
+              <linearGradient
+                id={turbulenceId + "-aerated-depth"}
+                x2="0%"
+                y2="100%"
+              >
+                <stop stopColor="white" stopOpacity="0" />
+                <stop offset=".27" stopColor="white" stopOpacity=".05" />
+                <stop offset=".42" stopColor="white" stopOpacity=".64" />
+                <stop offset=".67" stopColor="white" stopOpacity=".83" />
+                <stop offset="1" stopColor="white" stopOpacity=".47" />
+              </linearGradient>
+              <mask
+                id={turbulenceId + "-aerated-volume"}
+                maskUnits="userSpaceOnUse"
+                x="584"
+                y="260"
+                width="144"
+                height="65"
+              >
+                <rect
+                  x="584"
+                  y="260"
+                  width="144"
+                  height="65"
+                  fill={`url(#${turbulenceId}-aerated-depth)`}
+                />
+              </mask>
+              <pattern
+                id={turbulenceId + "-microbubbles"}
+                width="37.49"
+                height="24.99"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(-13)"
+              >
+                <g fill="none" strokeLinecap="round">
+                  <path
+                    d={microbubbles.shadow}
+                    stroke="#07597d"
+                    strokeWidth=".72"
+                  />
+                  <path
+                    d={microbubbles.bright}
+                    stroke="#f1fcff"
+                    strokeWidth=".84"
+                  />
+                </g>
+              </pattern>
+              <mask
+                id={turbulenceId + "-foam-mask"}
+                maskUnits="userSpaceOnUse"
+                x="575"
+                y="260"
+                width="166"
+                height="74"
+              >
+                <ellipse
+                  cx="655"
+                  cy="297"
+                  rx="57"
+                  ry="24"
+                  transform="rotate(-9 655 297)"
+                  fill={`url(#${turbulenceId}-foam-density)`}
+                />
+              </mask>
+              <pattern
+                id={turbulenceId + "-bubbles"}
+                width="14"
+                height="11"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(17)"
+              >
+                <path
+                  d="M1 1l.6.3m2 3 1-.3m1.1-2.5.6-.5m3 .4.45.35m1.7 2.4.7-.3M2 8l.25.4m2 2 .6-.4m1.2-3.5.9.2m2 4 1-.6m1.1-2.8.7.3m1-1.8.4-.2"
+                  stroke="#75e9ff"
+                  strokeWidth=".9"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M1 5.5l.45.3m4-2.1.65-.3m1.7 2.3.45.4m3.1 2.1.4-.3m-4.9 1.6.5.25m5.3-8.1.4.3"
+                  stroke="#f4feff"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+              </pattern>
+            </defs>
+            <g clipPath={`url(#${turbulenceId}-clip)`}>
               <rect
                 x="584"
                 y="255"
                 width="144"
                 height="27"
-                fill={`url(#${turbulenceId}-collar-fade)`}
+                fill={`url(#${turbulenceId}-submerged-collars)`}
+                mask={`url(#${turbulenceId}-collar-mask)`}
               />
-            </mask>
-            <linearGradient
-              id={turbulenceId + "-aerated-depth"}
-              x2="0%"
-              y2="100%"
-            >
-              <stop stopColor="white" stopOpacity="0" />
-              <stop offset=".27" stopColor="white" stopOpacity=".05" />
-              <stop offset=".42" stopColor="white" stopOpacity=".64" />
-              <stop offset=".67" stopColor="white" stopOpacity=".83" />
-              <stop offset="1" stopColor="white" stopOpacity=".47" />
-            </linearGradient>
-            <mask
-              id={turbulenceId + "-aerated-volume"}
-              maskUnits="userSpaceOnUse"
-              x="584"
-              y="260"
-              width="144"
-              height="65"
-            >
+              <ellipse
+                cx="653"
+                cy="295"
+                rx="61"
+                ry="23"
+                fill={`url(#${turbulenceId}-wash)`}
+              />
+              <ellipse
+                cx="653"
+                cy="287"
+                rx="34"
+                ry="13"
+                transform="rotate(-11 653 287)"
+                fill={`url(#${turbulenceId}-plume)`}
+              />
+              <ellipse
+                cx="629"
+                cy="283"
+                rx="25"
+                ry="8.5"
+                transform="rotate(16 629 283)"
+                fill={`url(#${turbulenceId}-plume)`}
+              />
+              <ellipse
+                cx="678"
+                cy="283"
+                rx="24"
+                ry="8"
+                transform="rotate(-22 678 283)"
+                fill={`url(#${turbulenceId}-plume)`}
+              />
               <rect
                 x="584"
                 y="260"
                 width="144"
                 height="65"
-                fill={`url(#${turbulenceId}-aerated-depth)`}
+                fill={`url(#${turbulenceId}-microbubbles)`}
+                mask={`url(#${turbulenceId}-aerated-volume)`}
               />
-            </mask>
-            <pattern
-              id={turbulenceId + "-microbubbles"}
-              width="37.49"
-              height="24.99"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(-13)"
-            >
-              <g fill="none" strokeLinecap="round">
-                <path
-                  d={microbubbles.shadow}
-                  stroke="#07597d"
-                  strokeWidth=".72"
-                />
-                <path
-                  d={microbubbles.bright}
-                  stroke="#f1fcff"
-                  strokeWidth=".84"
+              <g mask={`url(#${turbulenceId}-foam-mask)`}>
+                <rect
+                  x="578"
+                  y="262"
+                  width="160"
+                  height="73"
+                  fill={`url(#${turbulenceId}-bubbles)`}
+                  className="wtp-glints"
                 />
               </g>
-            </pattern>
-            <mask
-              id={turbulenceId + "-foam-mask"}
-              maskUnits="userSpaceOnUse"
-              x="575"
-              y="260"
-              width="166"
-              height="74"
-            >
-              <ellipse
-                cx="655"
-                cy="297"
-                rx="57"
-                ry="24"
-                transform="rotate(-9 655 297)"
-                fill={`url(#${turbulenceId}-foam-density)`}
-              />
-            </mask>
-            <pattern
-              id={turbulenceId + "-bubbles"}
-              width="14"
-              height="11"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(17)"
-            >
-              <path
-                d="M1 1l.6.3m2 3 1-.3m1.1-2.5.6-.5m3 .4.45.35m1.7 2.4.7-.3M2 8l.25.4m2 2 .6-.4m1.2-3.5.9.2m2 4 1-.6m1.1-2.8.7.3m1-1.8.4-.2"
-                stroke="#75e9ff"
-                strokeWidth=".9"
-                strokeLinecap="round"
-              />
-              <path
-                d="M1 5.5l.45.3m4-2.1.65-.3m1.7 2.3.45.4m3.1 2.1.4-.3m-4.9 1.6.5.25m5.3-8.1.4.3"
-                stroke="#f4feff"
-                strokeWidth="1.2"
-                strokeLinecap="round"
-              />
-            </pattern>
-          </defs>
-          <g clipPath={`url(#${turbulenceId}-clip)`}>
-            <rect
-              x="584"
-              y="255"
-              width="144"
-              height="27"
-              fill={`url(#${turbulenceId}-submerged-collars)`}
-              mask={`url(#${turbulenceId}-collar-mask)`}
-            />
-            <ellipse
-              cx="653"
-              cy="295"
-              rx="61"
-              ry="23"
-              fill={`url(#${turbulenceId}-wash)`}
-            />
-            <ellipse
-              cx="653"
-              cy="287"
-              rx="34"
-              ry="13"
-              transform="rotate(-11 653 287)"
-              fill={`url(#${turbulenceId}-plume)`}
-            />
-            <ellipse
-              cx="629"
-              cy="283"
-              rx="25"
-              ry="8.5"
-              transform="rotate(16 629 283)"
-              fill={`url(#${turbulenceId}-plume)`}
-            />
-            <ellipse
-              cx="678"
-              cy="283"
-              rx="24"
-              ry="8"
-              transform="rotate(-22 678 283)"
-              fill={`url(#${turbulenceId}-plume)`}
-            />
-            <rect
-              x="584"
-              y="260"
-              width="144"
-              height="65"
-              fill={`url(#${turbulenceId}-microbubbles)`}
-              mask={`url(#${turbulenceId}-aerated-volume)`}
-            />
-            <g mask={`url(#${turbulenceId}-foam-mask)`}>
-              <rect
-                x="578"
-                y="262"
-                width="160"
-                height="73"
-                fill={`url(#${turbulenceId}-bubbles)`}
-                className="wtp-glints"
-              />
-            </g>
-            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-              <path
-                d={upperCrests}
-                stroke="#81eaff"
-                strokeWidth="2.65"
-                opacity=".54"
-              />
-              <path
-                d={upperCrests}
-                stroke="#edffff"
-                strokeWidth=".86"
-                strokeDasharray="1.7 .85 3.5 1.35"
-                opacity=".84"
-              />
-              <path
-                d="M621 293l6-2 3-4 5-1m-9 7 5-1 2-3m-9 10 6-3 6-1m-16 5 4-1m9-13 5-3m-9 20 8-3 4-4m-5-5 6-1 4-3m-7 11 6-2m-5 9 6-3m12-6 5-6 4 1 3-5m-7 5 5-6 6-2m-5 11 6-3 4-6m-7 11 8-3 4-4m-15 13 5-2m10-8 8-4m0 3 5-1m-35 17 8-2 6 2 8-2m-42-4-8 3-7-1m48 9 8-2"
-                stroke="#9feeff"
-                strokeWidth="2.5"
-                opacity=".51"
-              />
-              <path
-                d="M621 293l6-2 3-4 4-1m-9 7 6-1m-8 8 7-4 6-1m-16 6 4-2m9-13 5-3m-8 20 7-3 4-4m-6-5 6-1 4-3m-7 11 6-2m-5 9 6-3m12-6 5-6 4 1 3-5m-7 5 5-6 5-2m-4 11 6-3 4-6m-7 11 8-3 3-4m-14 13 4-2m11-8 7-4m1 3 3-1m-35 17 8-2 6 2 6-2m-40-4-8 3-6-1m47 9 7-2m-59-23 2-1m18-12 1-2m30-1 2-3m-6 6 2-1m24 16 2 1"
-                stroke="#efffff"
-                strokeWidth=".9"
-                opacity=".86"
-              />
-              <path
-                className="wtp-spray"
-                d="M651 300c-11-4-16-11-23-16m33 17c7-8 13-12 17-22m-22 24c-16 1-22 6-33 11m40-13c11-5 16-12 27-13m-65 12q8-4 15-4m37 8q8-4 14-4m-82-22q14-2 32 19m48-19q-15 2-28 18"
-                stroke="#e1fcff"
-                strokeDasharray=".7 1.5 2.4 3"
-                strokeWidth="1.2"
-              />
+              <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+                <path
+                  d={upperCrests}
+                  stroke="#81eaff"
+                  strokeWidth="2.65"
+                  opacity=".54"
+                />
+                <path
+                  d={upperCrests}
+                  stroke="#edffff"
+                  strokeWidth=".86"
+                  strokeDasharray="1.7 .85 3.5 1.35"
+                  opacity=".84"
+                />
+                <path
+                  d="M621 293l6-2 3-4 5-1m-9 7 5-1 2-3m-9 10 6-3 6-1m-16 5 4-1m9-13 5-3m-9 20 8-3 4-4m-5-5 6-1 4-3m-7 11 6-2m-5 9 6-3m12-6 5-6 4 1 3-5m-7 5 5-6 6-2m-5 11 6-3 4-6m-7 11 8-3 4-4m-15 13 5-2m10-8 8-4m0 3 5-1m-35 17 8-2 6 2 8-2m-42-4-8 3-7-1m48 9 8-2"
+                  stroke="#9feeff"
+                  strokeWidth="2.5"
+                  opacity=".51"
+                />
+                <path
+                  d="M621 293l6-2 3-4 4-1m-9 7 6-1m-8 8 7-4 6-1m-16 6 4-2m9-13 5-3m-8 20 7-3 4-4m-6-5 6-1 4-3m-7 11 6-2m-5 9 6-3m12-6 5-6 4 1 3-5m-7 5 5-6 5-2m-4 11 6-3 4-6m-7 11 8-3 3-4m-14 13 4-2m11-8 7-4m1 3 3-1m-35 17 8-2 6 2 6-2m-40-4-8 3-6-1m47 9 7-2m-59-23 2-1m18-12 1-2m30-1 2-3m-6 6 2-1m24 16 2 1"
+                  stroke="#efffff"
+                  strokeWidth=".9"
+                  opacity=".86"
+                />
+                <path
+                  className="wtp-spray"
+                  d="M651 300c-11-4-16-11-23-16m33 17c7-8 13-12 17-22m-22 24c-16 1-22 6-33 11m40-13c11-5 16-12 27-13m-65 12q8-4 15-4m37 8q8-4 14-4m-82-22q14-2 32 19m48-19q-15 2-28 18"
+                  stroke="#e1fcff"
+                  strokeDasharray=".7 1.5 2.4 3"
+                  strokeWidth="1.2"
+                />
+              </g>
             </g>
           </g>
-        </g>
-      )}
+        )}
       <Hit id="flash_mixer_run" label="Flash mixer drive">
-        {detail && <Strip x={705} y={242} w={61} text={status}/>}
+        <Strip x={705} y={242} w={61} text={status} />
         <g data-wtp-drive="flash_mixer_run" data-running={running}>
           <path
             d="M655.4 242h7.2v60.6q-3.6 1.4-7.2 0Z"
@@ -1518,12 +1543,10 @@ function Mixer({detail=false}:{detail?:boolean}) {
           />
           <path d="M655 255h8v5l-1.4 2.5h-5.2L655 260Z" fill={paint("steel")} />
           <path d="M655 259.5h8" stroke="#647981" strokeWidth=".65" />
-          <image
-            href="/assets/wtp-mixer-drive.webp"
-            x="644"
-            y="219"
-            width="30"
-            height="39"
+          <Part
+            name="motor"
+            transform="translate(659 238) rotate(-90) scale(1 1.03)"
+            status={status}
           />
           <ellipse
             cx="659"
@@ -1533,11 +1556,15 @@ function Mixer({detail=false}:{detail?:boolean}) {
             fill="#123641"
             opacity=".45"
           />
-          {running && (level !== null || flashSignal?.status === "UNMAPPED") && waterline < 303 && (
-            <g clipPath={`url(#${turbulenceId}-clip)`}>
-              <g transform="translate(659 302) scale(1.21 .52)"><Circulation kind="flash"/></g>
-            </g>
-          )}
+          {running &&
+            (level !== null || flashSignal?.status === "UNMAPPED") &&
+            waterline < 303 && (
+              <g clipPath={`url(#${turbulenceId}-clip)`}>
+                <g transform="translate(659 302) scale(1.21 .52)">
+                  <Circulation kind="flash" />
+                </g>
+              </g>
+            )}
           <g transform="translate(659 303) scale(1 .45)">
             <g className={running ? "wtp-blower-motion" : ""}>
               {[18, 108, 198, 288].map((angle) => (
@@ -1613,77 +1640,87 @@ function DosingLabel({
     </Hit>
   );
 }
-function Chemical() {
-  const paint = useMaterial();
+// Only feedback on the dedicated chlorine line can confirm its routing.
+function DosingFeed({ id, d }: { id: string; d: string }) {
+  const line = id === "alum_run" ? "alum" : id === "lime_run" ? "lime" : null;
   return (
     <g>
-      <Pipe d="M313 299v131q0 12 12 12H511" size={7} tone="gold" />
-      <Pipe
-        d="M209 425H293Q305 425 305 413V292M211 416v-5q0-5 7-5h69q10 0 10-10V291"
-        size={5}
-        tone="gold"
-      />
-      <g aria-hidden="true" pointerEvents="none" fill="none">
-        <path
-          d="M311.8 302v123q0 15 15 15h180m-287-35h67q9 0 9-10V293"
-          stroke="#fff1b3"
-          strokeWidth="1.3"
-          opacity=".85"
+      <Pipe d={d} size={5} tone="gold" />
+      {line ? (
+        <Convey
+          medium={line}
+          id={line + "01_pump_run"}
+          alternate={line + "02_pump_run"}
+          size={3}
+          d={d}
         />
-        <path
-          d="M299 302v93q0 12-11 13h-53m79 17v5q0 10 11 10h33m36 0h16m36 0h16"
-          stroke="#c65d24"
-          strokeWidth="1.2"
-          opacity=".64"
-        />
-        <path
-          d="M315 432q1 9 12 11h174"
-          stroke="#805323"
-          strokeWidth=".75"
-          opacity=".72"
-        />
-        <path
-          d="M293 307h8m-8 36h8m7 69h10m-10 8h10m180 17v10"
-          stroke={paint("steel")}
-          strokeWidth="2"
-        />
+      ) : (
+        <Convey medium="chlorine" direct id={id} size={3} d={d} />
+      )}
+    </g>
+  );
+}
+
+function Chemical() {
+  const paint = useMaterial();
+  // The compact bank shares the exact tanks, drive feedback and level paths
+  // with Chemical House. The two outlet coordinates are scaled with the bank.
+  const alum =
+    "M398 478.3 H405 Q415 478.3 415 468 V355 Q415 345 405 345 H315 Q305 345 305 335 V291";
+  const lime =
+    "M398 472 Q406 472 406 462 V363 Q406 353 396 353 H307 Q297 353 297 343 V291";
+  const pre =
+    "M511 442 H435 Q425 442 425 432 V347 Q425 337 415 337 H323 Q313 337 313 327 V291";
+  const post = "M534 477H510Q500 477 500 487V512Q500 522 510 522H547";
+  return (
+    <g>
+      <DosingFeed id="alum_run" d={alum} />
+      <DosingFeed id="lime_run" d={lime} />
+      <DosingFeed id="prechlorine_run" d={pre} />
+      <g transform="translate(140 385) scale(.30)">
+        <DosingBank compact />
       </g>
-      <Convey medium="alum" id="alum01_pump_run" alternate="alum02_pump_run" size={3} d="M211 416v-5q0-5 7-5h69q10 0 10-10V291"/>
-      <Convey medium="lime" id="lime01_pump_run" alternate="lime02_pump_run" size={3} d="M209 425H293Q305 425 305 413V292"/>
-      <Convey medium="chlorine" direct id="prechlorine_run" d="M511 442H325q-12 0-12-12V299"/>
+      <Joint x={398} y={472} size={5} angle={90} union />
+      <Joint x={398} y={478.3} size={5} angle={90} union />
       <DosingLabel
         id="alum_run"
-        x={260}
-        y={387}
+        x={202}
+        y={498}
         name="ALUM DOSING"
-        width={77}
+        width={92}
       />
       <DosingLabel
         id="lime_run"
-        x={270}
-        y={414}
+        x={344}
+        y={498}
         name="LIME DOSING"
-        width={75}
-      />
-      <DosingLabel
-        id="prechlorine_run"
-        x={451}
-        y={423}
-        name="PRE CHLORINE"
-        width={89}
-      />
-      <DosingLabel
-        id="postchlorine_run"
-        x={451}
-        y={477}
-        name="POST CHLORINE"
         width={92}
       />
-      <g data-wtp-fitting="chlorine-header">
-        <Pipe
-          d="M511 442H534M534 477H510Q500 477 500 487V512Q500 522 510 522H547"
-          size={6}
+      <g transform="translate(468 415) scale(.78)">
+        <DosingLabel
+          id="prechlorine_run"
+          x={0}
+          y={0}
+          name="PRE CHLORINE"
+          width={102}
         />
+        <DosingLabel
+          id="postchlorine_run"
+          x={-6}
+          y={55}
+          name="POST CHLORINE"
+          width={112}
+        />
+      </g>
+      <g data-wtp-fitting="chlorine-header">
+        <Pipe d={"M511 442H534" + post} size={6} />
+        <Convey
+          direct
+          medium="chlorine"
+          id="prechlorine_run"
+          d="M534 442H511"
+        />
+        <Convey direct medium="chlorine" id="postchlorine_run" d={post} />
         {[442, 477].map((y) => (
           <g key={y} transform={"translate(512 " + y + ")"}>
             <rect
@@ -1717,39 +1754,6 @@ function Chemical() {
           </g>
         ))}
       </g>
-      <g aria-hidden="true" pointerEvents="none">
-        <path
-          d="M153 490l12 15h58l23-17-19-15Z"
-          fill="#253946"
-          opacity=".4"
-          filter={paint("cast-shadow")}
-        />
-        <path
-          d="M154 486v9h53l23-14v-9l-23 14Z"
-          fill={paint("aluminium")}
-          stroke="#59636a"
-          strokeWidth=".65"
-        />
-        <path d="M155 494h51l22-13" fill="none" stroke="#425058" />
-      </g>
-      <Hit id="alum_run">
-        <image
-          x="151"
-          y="395"
-          width="81"
-          height="101"
-          href="/assets/wtp-cabinet.webp"
-        />
-      </Hit>
-      <g aria-hidden="true" pointerEvents="none" fill="none">
-        <path
-          d="M153 489v-74l47-17m7 92v-76l22-13M211 478l17-10m-17 2 17-10m-17 2 17-10"
-          stroke="#edf1eb"
-          strokeWidth=".8"
-          opacity=".66"
-        />
-        <path d="M205 416v74m7-14 14-8" stroke="#454b4f" opacity=".8" />
-      </g>
       <Pipe
         d="M575 389H544Q534 389 534 399V481Q534 491 544 491H575M534 442H575"
         size={6}
@@ -1758,11 +1762,17 @@ function Chemical() {
         d="M580 381V375Q580 369 586 369H646Q656 369 656 379V461Q656 471 646 471H586Q580 471 580 477V483M656 420H586Q580 420 580 426V434"
         size={5}
       />
-      <Joint x={534} y={442} angle={-90} size={6}/>
-      <Joint x={656} y={420} angle={90} size={5}/>
+      <Joint x={534} y={442} angle={-90} size={6} />
+      <Joint x={534} y={477} angle={90} size={6} />
+      <Joint x={656} y={420} angle={90} size={5} />
       {[389, 442, 491].map((y, i) => (
         <g key={y}>
-          <Convey medium="chlorine" id={"chlorine_p"+slot(i+1)+"_run"} d={`M575 ${y}H${i===1?534:544}`} size={3.5}/>
+          <Convey
+            medium="chlorine"
+            id={"chlorine_p" + slot(i + 1) + "_run"}
+            d={`M575 ${y}H${i === 1 ? 534 : 544}`}
+            size={3.5}
+          />
           <ReservoirUnion x={563} y={y} horizontal scale={0.68} />
           <ReservoirUnion x={580} y={y - 11} scale={0.55} />
           <Pump
@@ -1780,8 +1790,8 @@ function Chemical() {
         d="M656 441H670M837 416H833Q829 416 829 412V399Q829 389 819 389H680Q670 389 670 399V451Q670 463 682 463H819Q829 463 829 473V488Q829 492 833 492H837"
         size={5}
       />
-      <Joint x={656} y={441} angle={-90} size={5}/>
-      <Joint x={670} y={441} angle={90} size={5}/>
+      <Joint x={656} y={441} angle={-90} size={5} />
+      <Joint x={670} y={441} angle={90} size={5} />
       <g aria-hidden="true" pointerEvents="none">
         {[409, 485].map((y, row) =>
           [712, 785, 857].map((x) => (
@@ -1808,25 +1818,9 @@ function Chemical() {
                 />
               )}
               <ReservoirUnion x={x - 28} y={y - 1} scale={0.54} />
-              <image
-                x={x - 30}
-                y={y - 13}
-                width="61"
-                height="40"
-                href="/assets/wtp-cylinder.webp"
-              />
-              <path
-                d={`M${x - 3} ${y - 11}v-4h14v4`}
-                fill="none"
-                stroke="#b57a19"
-                strokeWidth="1.1"
-              />
-              <path
-                d={`M${x - 20} ${y - 7}q-4 11-1 25m40-25q4 9 0 24`}
-                fill="none"
-                stroke="#fff0b5"
-                strokeWidth="1.1"
-                opacity=".8"
+              <Part
+                name="bottle"
+                transform={`translate(${x + 2} ${y + 7}) scale(.635)`}
               />
             </g>
           )),
@@ -1871,9 +1865,6 @@ function WashWaterTank({
   return (
     <g transform={`translate(${x} ${y})`}>
       <defs>
-        <clipPath id={`${rim}-frame`}>
-          <rect width={width} height={floor + 1} />
-        </clipPath>
         <linearGradient id={`${rim}-face`} x2="0" y2="1">
           <stop stopColor="#e2dcd3" />
           <stop offset=".24" stopColor="#bab6b2" />
@@ -1925,14 +1916,37 @@ function WashWaterTank({
           opacity={backwash ? 0.3 : 1}
           pointerEvents="none"
         />
-        <image
-          href={`/assets/wtp-${variant}-frame.webp`}
-          width={width}
-          height={height}
-          preserveAspectRatio="none"
-          clipPath={`url(#${rim}-frame)`}
-          pointerEvents="none"
-        />
+        <g stroke="#526572" strokeWidth=".6" pointerEvents="none">
+          {[0, width - inset].map((side) => (
+            <rect
+              key={side}
+              x={side}
+              y="2"
+              width={inset}
+              height={floor - 2}
+              fill={material(backwash ? "masonry" : "aluminium")}
+            />
+          ))}
+          <rect
+            x={inset}
+            y={top - 4}
+            width={width - 2 * inset}
+            height="4"
+            fill={material("steel")}
+          />
+          {backwash &&
+            [26, width - 26].map((cx) => (
+              <g key={cx} transform={`translate(${cx} 8)`}>
+                <rect
+                  x="-3"
+                  width="6"
+                  height="6"
+                  fill={material("aluminium")}
+                />
+                <path d="M-6 0v-2l2-2h8l2 2v2Z" fill={material("steel")} />
+              </g>
+            ))}
+        </g>
         <path
           d={`M${inset - 0.5} ${top}v${floor - top}m${width - inset * 2 + 1} -${floor - top}v${floor - top}`}
           fill="none"
@@ -1969,15 +1983,26 @@ function WashWaterTank({
   );
 }
 
-function SuctionWake({id,x,surface}:{id:string;x:number;surface:number|null}){
-  const run=useDrive(id);
-  const level=useReading("cwr_level_pct");
-  const meters=useReading("cwr_level_m");
-  const valid=level.number!==null || (level.r?.status==="UNMAPPED" && meters.number!==null);
-  return run==="RUN" && valid && surface!==null && surface<798
-    ? <DrawIn x={x} y={798} scale={Math.min(.78,(798-surface)/12)}/> : null;
+function SuctionWake({
+  id,
+  x,
+  surface,
+}: {
+  id: string;
+  x: number;
+  surface: number | null;
+}) {
+  const run = useDrive(id);
+  const level = useReading("cwr_level_pct");
+  const meters = useReading("cwr_level_m");
+  const valid =
+    level.number !== null ||
+    (level.r?.status === "UNMAPPED" && meters.number !== null);
+  return run === "RUN" && valid && surface !== null && surface < 798 ? (
+    <DrawIn x={x} y={798} scale={Math.min(0.78, (798 - surface) / 12)} />
+  ) : null;
 }
-function Wash({ detail = false }: { detail?: boolean }) {
+function Wash() {
   return (
     <g>
       <Pipe
@@ -1988,22 +2013,27 @@ function Wash({ detail = false }: { detail?: boolean }) {
         d="M1374 167V150Q1374 141 1383 141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547M1483 167V141"
         size={5}
       />
-      <Convey medium="air" id={detail?"blower02_run":"blower01_run"} d="M1211 54h42q12 0 12 13V136"/>
-      <Convey medium="air" id={detail?"blower01_run":"blower02_run"} d="M1209 193H1253Q1265 193 1265 181V136"/>
-      <Convey medium="air" id="blower01_run" alternate="blower02_run" d="M1265 136H1155"/>
-      <Joint x={1265} y={136} angle={90}/>
-      <Joint x={1483} y={141} size={5}/>
-      <Blower x={1067} y={18} index={detail ? 2 : 1} />
-      <Blower x={1067} y={141} index={detail ? 1 : 2} />
-      {[40, 164].map((y) => (
-        <image
+      <Convey medium="air" id="blower02_run" d="M1211 54h42q12 0 12 13V136" />
+      <Convey
+        medium="air"
+        id="blower01_run"
+        d="M1209 193H1253Q1265 193 1265 181V136"
+      />
+      <Convey
+        medium="air"
+        id="blower01_run"
+        alternate="blower02_run"
+        d="M1265 136H1155"
+      />
+      <Joint x={1265} y={136} angle={90} />
+      <Joint x={1483} y={141} size={5} />
+      <Blower x={1067} y={18} index={2} />
+      <Blower x={1067} y={141} index={1} />
+      {[54, 193].map((y) => (
+        <Part
           key={y}
-          x="1228"
-          y={y}
-          width="28"
-          height="38"
-          href="/assets/wtp-blower-valve.webp"
-          pointerEvents="none"
+          name="airValve"
+          transform={`translate(1242 ${y}) scale(1.2)`}
         />
       ))}
       <text x="1057" y="133" className="wtp-engraved">
@@ -2036,10 +2066,21 @@ function Wash({ detail = false }: { detail?: boolean }) {
       {[1398, 1507].map((x, i) => (
         <g key={x} data-wtp-fitting="wash-pump">
           <Pipe d={`M${x - 47} 222V181q0-8 8-8h12`} size={6} />
-          <PumpRoute id={"wash_p"+slot(i+1)+"_run"} source="cwr_level_m" size={4}
-            d={`M${x-47} 222V181q0-8 8-8h12`}/>
-          <PumpRoute id={"wash_p"+slot(i+1)+"_run"} size={3.5}
-            d={i ? "M1483 167V141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547" : "M1374 167V150Q1374 141 1383 141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547"}/>
+          <PumpRoute
+            id={"wash_p" + slot(i + 1) + "_run"}
+            source="cwr_level_m"
+            size={4}
+            d={`M${x - 47} 222V181q0-8 8-8h12`}
+          />
+          <PumpRoute
+            id={"wash_p" + slot(i + 1) + "_run"}
+            size={3.5}
+            d={
+              i
+                ? "M1483 167V141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547"
+                : "M1374 167V150Q1374 141 1383 141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547"
+            }
+          />
           <ReservoirUnion x={x - 24} y={155} scale={0.57} />
           <ReservoirUnion x={x - 37} y={173} horizontal scale={0.6} />
           <ReservoirUnion x={x - 47} y={189} scale={0.68} />
@@ -2098,17 +2139,18 @@ function ReservoirUnion({
   );
 }
 
-function Reservoir() {
+function Reservoir({ pump }: { pump?: string }) {
   const activeFilter = useActiveFilterColumn();
   const level = useLevelPercent("cwr_level_pct");
   const surfaceY = level === null ? null : 809 - (76 * level) / 100;
   const material = useMaterial();
   const suctionSteel = useId().replace(/[^a-z0-9]/gi, "") + "suction-steel";
-  const valveShadow = `${suctionSteel}-shadow`;
   const headerSteel = `${suctionSteel}-header`;
   const returnSteel = `${suctionSteel}-return`;
   const headerY = 580;
   const mainHeader = `M607 ${headerY}H85`;
+  const postFeed =
+    "M547 522H834Q844 522 844 532V660Q844 670 834 670H768Q758 670 758 680V687";
   const returnPipe = "M968 428H932Q918 428 918 442V735Q918 747 906 747H717";
   return (
     <g>
@@ -2138,15 +2180,6 @@ function Reservoir() {
           <stop offset=".78" stopColor="#929da5" />
           <stop offset="1" stopColor="#495964" />
         </linearGradient>
-        <filter id={valveShadow} x="-20%" y="-35%" width="155%" height="195%">
-          <feDropShadow
-            dx="5"
-            dy="6"
-            stdDeviation="3.5"
-            floodColor="#33475d"
-            floodOpacity=".30"
-          />
-        </filter>
       </defs>
       <Pipe d={returnPipe} size={14} />
       <g fill="none" aria-hidden="true" pointerEvents="none">
@@ -2171,7 +2204,9 @@ function Reservoir() {
         <ReservoirUnion x={918} y={735} scale={0.97} />
         <ReservoirUnion x={726} y={747} horizontal scale={1.06} />
       </g>
-      {activeFilter>=0 && <WaterRoute moving evidence="filter" d={returnPipe} size={8}/>}
+      {activeFilter >= 0 && (
+        <WaterRoute moving evidence="filter" d={returnPipe} size={8} />
+      )}
       <Pipe d={mainHeader} size={13} />
       <g aria-hidden="true" pointerEvents="none">
         <rect
@@ -2198,16 +2233,13 @@ function Reservoir() {
         <ReservoirUnion x={174} y={headerY} horizontal scale={0.82} />
         <ReservoirUnion x={453} y={headerY} horizontal />
         <ReservoirUnion x={501} y={headerY} horizontal scale={1.08} />
-        <image
-          href="/assets/wtp-cwr-inlet-valve.webp"
-          x="141"
-          y={headerY - 25}
-          width="49"
-          height="40"
+        <Part
+          name="suctionValve"
+          transform={`translate(165 ${headerY}) rotate(-90)`}
         />
         <Pipe d={`M370 ${headerY}V555`} size={6} />
         <PipeFitting x={370} y={headerY} />
-        {[481, 542, 594].map((x) => (
+        {[481, 538, 595].map((x) => (
           <g key={x} transform={`translate(${x} ${headerY})`}>
             <path
               d="M-8 1q4-2 4-6v-8h8v8q0 4 4 6Z"
@@ -2253,15 +2285,9 @@ function Reservoir() {
         <path d="M568 643.7H817" stroke="#edf3f6" strokeWidth=".9" />
         <ReservoirUnion x={653} y={646} horizontal scale={0.65} />
         <Pipe d="M711 646v-16" size={4} />
-        <image
-          x="701.5"
-          y="620"
-          width="19"
-          height="27"
-          href="/assets/wtp-inlet-transmitter.webp"
-        />
+        <Part name="transmitter" transform="translate(711 627) scale(.61)" />
       </g>
-      <Joint x={711} y={646} angle={180} size={5}/>
+      <Joint x={711} y={646} angle={180} size={5} />
       <Pipe d="M665 646H817" size={7} id="booster_flow_m3h" embedded />
       {(["cwr_flow_m3h", "booster_flow_m3h"] as const).map((id, index) => (
         <Hit key={id} id={id}>
@@ -2342,7 +2368,7 @@ function Reservoir() {
         <ReservoirUnion x={466} y={731} horizontal scale={0.72} />
         <ReservoirUnion x={698} y={728} horizontal scale={0.8} />
       </g>
-      <Readout x={370} y={774} w={66} id="cwr_level_m" unit="m" />
+      {!pump && <Readout x={370} y={774} w={66} id="cwr_level_m" unit="m" />}
       <rect
         x="182"
         y="524"
@@ -2361,21 +2387,16 @@ function Reservoir() {
       <Readout x={291} y={538} w={99} id="cwr_flow_m3h" unit="m³/h" />
       <Readout x={291} y={559} w={99} id="cwr_totalizer_m3" unit="m³" />
       <Hit id="cwr_pressure_bar" label="Clear water header pressure">
-        <image
-          href="/assets/wtp-inlet-transmitter.webp"
-          x="354"
-          y="533"
-          width="33"
-          height="49"
-        />
+        <Part name="transmitter" transform="translate(370 546)" />
       </Hit>
       <Readout x={416} y={548} w={56} id="cwr_pressure_bar" unit="bar" />
       <Readout dial x={481} y={548} w={46} id="cwr_ph" unit="pH" />
-      <Readout dial x={542} y={548} w={46} id="cwr_chlorine_mgl" unit="mg/L" />
-      <Readout dial x={594} y={548} w={46} id="cwr_turbidity_ntu" unit="NTU" />
+      <Readout dial x={538} y={548} w={46} id="cwr_chlorine_mgl" unit="mg/L" />
+      <Readout dial x={595} y={548} w={46} id="cwr_turbidity_ntu" unit="NTU" />
       {[208, 292, 376, 460, 577, 685].map((x, i) => {
         const small = i >= 4,
           unit = small ? "booster_p" + slot(i - 3) : "cwr_p" + slot(i + 1);
+        if (pump && pump !== unit) return null;
         const y = small ? 685 : 677;
         // Centre the valve and header saddle directly over the pump outlet.
         const discharge = x - (small ? 20 : 25);
@@ -2384,7 +2405,7 @@ function Reservoir() {
         const riser = `M${discharge} ${y}V${small ? (i === 4 ? 666 : 646) : headerY + 3}`;
         return (
           <g key={x} data-wtp-fitting={unit}>
-            <SuctionWake id={unit+"_run"} x={suction} surface={surfaceY}/>
+            <SuctionWake id={unit + "_run"} x={suction} surface={surfaceY} />
             <Pipe
               d={`M${suction} 734V${inletY + 9}q0-9 9-9H${discharge}`}
               size={small ? 9 : 11}
@@ -2432,10 +2453,14 @@ function Reservoir() {
                 pointerEvents="none"
               />
             )}
-            <PumpRoute id={unit+"_run"} source="cwr_level_m" size={6}
-              d={`M${suction} 798V${inletY+9}q0-9 9-9H${discharge}`}/>
+            <PumpRoute
+              id={unit + "_run"}
+              source="cwr_level_m"
+              size={6}
+              d={`M${suction} 798V${inletY + 9}q0-9 9-9H${discharge}`}
+            />
             <Pipe d={riser} size={8} />
-            {i===5 && <Joint x={discharge} y={646} size={7}/>}
+            {i === 5 && <Joint x={discharge} y={646} size={7} />}
             <g aria-hidden="true" pointerEvents="none">
               <path
                 d={riser}
@@ -2464,19 +2489,9 @@ function Reservoir() {
                 </g>
               )}
               {!small ? (
-                <image
-                  href="/assets/wtp-cwr-discharge-tee.webp"
-                  x={discharge - 8}
-                  y="593"
-                  width="48"
-                  height="39"
-                  filter={`url(#${valveShadow})`}
-                />
+                <Part name="branch" transform={`translate(${discharge} 614)`} />
               ) : (
-                <g
-                  transform={`translate(${discharge} 647) scale(.69)`}
-                  filter={`url(#${valveShadow})`}
-                >
+                <g transform={`translate(${discharge} 647) scale(.69)`}>
                   <rect
                     x="-2"
                     y="-1.5"
@@ -2487,27 +2502,7 @@ function Reservoir() {
                     stroke="#41546b"
                     strokeWidth=".75"
                   />
-                  <image
-                    href="/assets/wtp-branch-valve.webp"
-                    x="-8"
-                    y="-19"
-                    width="50"
-                    height="36"
-                  />
-                  <path
-                    d="M17-16v-2h3v2m2 0v-2h3v2m-8 1h8m-4 0v4"
-                    fill="none"
-                    stroke="#8f7024"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M17-16.5v-2h3v2m2 0v-2h3v2m-8 1h8"
-                    fill="none"
-                    stroke="#ffe084"
-                    strokeWidth="1.3"
-                    strokeLinecap="round"
-                  />
+                  <Part name="branch" />
                   <path
                     d="M28 2h8M1 2h5"
                     fill="none"
@@ -2519,29 +2514,26 @@ function Reservoir() {
                   <ReservoirUnion x={33} y={-1} horizontal scale={0.7} />
                 </g>
               )}
-              <image
-                href="/assets/wtp-suction-flange.webp"
-                x={suction - 10}
-                y="694"
-                width="27"
-                height="29"
+              <Part
+                name="suctionValve"
+                transform={`translate(${suction} 710)`}
               />
               <path
-                d={`M${suction + 10} 712h7`}
+                d={`M${suction + 10} 710h7`}
                 stroke="#b68d36"
                 strokeWidth="2.6"
                 strokeLinecap="round"
               />
               <path
-                d={`M${suction + 11} 711.4h5`}
+                d={`M${suction + 11} 709.4h5`}
                 stroke="#ffde76"
                 strokeWidth="1.4"
                 strokeLinecap="round"
               />
             </g>
-            <PumpRoute id={unit+"_run"} d={riser} size={5}/>
+            <PumpRoute id={unit + "_run"} d={riser} size={5} />
             <Pump
-              x={small ? x : x - 4}
+              x={discharge + 24 * (small ? 0.91 : 0.93)}
               y={y}
               scale={small ? 0.91 : 0.93}
               id={unit + "_run"}
@@ -2577,14 +2569,23 @@ function Reservoir() {
               unit="bar"
             />
             <text
-              x={small ? x : x - 4}
+              x={discharge + 24 * (small ? 0.91 : 0.93)}
               y={y + 25}
               className="wtp-engraved"
               textAnchor="middle"
               aria-hidden="true"
               pointerEvents="none"
             >
-              {["P1 · 275 kW","P1 · 500 kW","P2 · 500 kW","P2 · 275 kW","P1 · 22 kW","P2 · 22 kW"][i]}
+              {
+                [
+                  "P1 · 275 kW",
+                  "P1 · 500 kW",
+                  "P2 · 500 kW",
+                  "P2 · 275 kW",
+                  "P1 · 22 kW",
+                  "P2 · 22 kW",
+                ][i]
+              }
             </text>
           </g>
         );
@@ -2607,19 +2608,11 @@ function Reservoir() {
       <Readout x={625} y={601} w={92} id="booster_flow_m3h" unit="m³/h" />
       <Readout x={625} y={622} w={92} id="booster_totalizer_m3" unit="m³" />
       <Readout x={711} y={610} w={62} id="booster_pressure_bar" unit="bar" />
-      <Pipe
-        d="M547 522H834Q844 522 844 532V660Q844 670 834 670H768Q758 670 758 680V687"
-        size={6}
-      />
+      <Pipe d={postFeed} size={6} />
+      <Convey medium="chlorine" direct id="postchlorine_run" d={postFeed} />
       <Pipe d="M758 721Q758 731 748 731H709Q699 731 699 741V761" size={5} />
       <Hit id="postchlorine_run" label="Post chlorine dosing">
-        <image
-          x="738"
-          y="674"
-          width="40"
-          height="68"
-          href="/assets/wtp-post-chlorine.webp"
-        />
+        <Part name="postTank" transform="translate(758 708)" />
         <text x="784" y="712" className="wtp-engraved">
           Post chlorine
         </text>
@@ -2628,394 +2621,9 @@ function Reservoir() {
   );
 }
 function Sludge() {
-  const paint = useMaterial();
-  const finish = useId().replace(/[^a-z0-9]/gi, "") + "-gallery";
-  const galleryEdges = [1189, 1240, 1292, 1346, 1399, 1452, 1505, 1557, 1605];
-  // Common mounting height. The horizontal pump asset is mirrored about its centre.
-  const pumpY = 757;
-  const returnPumps = [
-    [1102, 1138, "recirc_p01_run", true],
-    [1224, 1188, "recirc_p02_run", false],
-    [1322, 1372, "drying_p01_run", true],
-    [1508, 1459, "drying_p02_run", false],
-  ] as const;
-  const dischargeX = (x: number, left: boolean) => x + (left ? 19 : -19);
-  const lastOutlet = dischargeX(returnPumps[3][0], returnPumps[3][3]);
-  const galleryLeft = galleryEdges[0];
-  const galleryWidth = galleryEdges[galleryEdges.length - 1] - galleryLeft;
-  const sludgePumps = [1030, 1128];
-  const outlet = (x: number) => x + 18;
-  const beds = galleryEdges.slice(0, -1).map((left, index) => {
-    const width = galleryEdges[index + 1] - left;
-    return { left, width, center: left + Math.round(width / 2) };
-  });
-  const first = beds[0].center;
-  const last = beds[beds.length - 1].center;
-  const supplyHeader = `M${outlet(sludgePumps[0])} 684V643a11 11 0 0 1 11-11H${last - 11}a11 11 0 0 1 11 11V647`;
-  const galleryReturn = `M${first} 696v5a6 6 0 0 0 6 6H${last}M${last} 696V770a9 9 0 0 1-9 9H1549`;
   return (
-    <g>
-      <defs>
-        <linearGradient id={finish + "-sill"} x2="0" y2="1">
-          <stop stopColor="#f8f6ef" />
-          <stop offset=".19" stopColor="#ced1cb" />
-          <stop offset=".6" stopColor="#979c9a" />
-          <stop offset="1" stopColor="#515f63" />
-        </linearGradient>
-        <linearGradient id={finish + "-post"}>
-          <stop stopColor="#697775" />
-          <stop offset=".31" stopColor="#f3f1e8" />
-          <stop offset=".61" stopColor="#e1e4da" />
-          <stop offset="1" stopColor="#617375" />
-        </linearGradient>
-        <linearGradient id={finish + "-shade"} x2="0" y2="1">
-          <stop stopColor="#233d44" stopOpacity=".23" />
-          <stop offset=".24" stopColor="#5c777b" stopOpacity="0" />
-          <stop offset=".79" stopColor="#b3d3d0" stopOpacity=".07" />
-          <stop offset="1" stopColor="#243f45" stopOpacity=".17" />
-        </linearGradient>
-        <linearGradient id={finish + "-tank-rim"} x2="0" y2="1">
-          <stop stopColor="#93918a" />
-          <stop offset=".23" stopColor="#f7f6ef" />
-          <stop offset=".48" stopColor="#ced1cc" />
-          <stop offset=".76" stopColor="#9caaa9" />
-          <stop offset="1" stopColor="#667877" />
-        </linearGradient>
-      </defs>
-      {beds.slice(1, -1).map(({ center }) => (
-        <Pipe key={center} d={`M${center} 696V707`} size={4.8} />
-      ))}
-      <Pipe d={galleryReturn} size={6} />
-      {beds.slice(1,-1).map(({center})=><Joint key={center} x={center} y={707} size={6} angle={180}/>)}
-      <Joint x={last} y={707} size={6} angle={90}/>
-      <g aria-hidden="true" pointerEvents="none">
-        <ReservoirUnion x={1551} y={779} horizontal scale={0.77} />
-        <path
-          data-wtp-fitting="drying-return"
-          d="M1557 778h15q8 0 8-8v-19"
-          fill="none"
-          stroke="#f7f6f4"
-          strokeWidth="1.2"
-          opacity=".85"
-        />
-      </g>
-      <Tank
-        x={969}
-        y={645}
-        w={214}
-        h={76}
-        id="sludge_level_pct"
-        ports={[90, 188, 3]}
-        label="SLUDGE TANK"
-        brick
-      />
-      <Pipe d="M962 643H989a9 9 0 0 1 9 9v12" size={7} />
-      <ReservoirUnion x={998} y={661} scale={0.78} />
-      <g data-wtp-fitting="sludge-header">
-        <Pipe d={`M${outlet(sludgePumps[1])} 684V632`} size={7} />
-        {beds.slice(0, -1).map(({ center }) => (
-          <Pipe key={center} d={`M${center} 632V638`} size={4.8} />
-        ))}
-        <Pipe d={supplyHeader} size={7} />
-        <Convey medium="sludge" id="sludge_p01_run" alternate="sludge_p02_run" d={`M${outlet(sludgePumps[1])} 632H${last-11}a11 11 0 0 1 11 11V647`}/>
-        <Joint x={outlet(sludgePumps[1])} y={632}/>
-        {beds.slice(0,-1).map(({center})=><Joint key={center} x={center} y={632} size={6}/>)}
-        <ReservoirUnion x={1064} y={632} horizontal scale={0.67} />
-        <ReservoirUnion x={outlet(sludgePumps[1])} y={640} scale={0.7} />
-      </g>
-      <Readout x={1097} y={655} w={63} id="sludge_level_m" unit="m" />
-      {sludgePumps.map((x, i) => (
-        <g key={x} data-wtp-fitting="sludge-pump">
-          <Pipe d={`M${x + 24} 691h7a6 6 0 0 1 6 6v5`} size={5.5} />
-          <ReservoirUnion x={x + 26} y={691} horizontal scale={0.57} />
-          <Convey medium="sludge" id={"sludge_p"+slot(i+1)+"_run"} d={i===0?`M${outlet(x)} 684V643a11 11 0 0 1 11-11H${outlet(sludgePumps[1])}`:`M${outlet(x)} 684V632`} size={4}/>
-          <ReservoirUnion x={outlet(x)} y={680} scale={0.72} />
-          <Pump
-            x={x}
-            y={691}
-            scale={0.76}
-            id={"sludge_p" + slot(i + 1) + "_run"}
-            motorOnLeft
-          />
-        </g>
-      ))}
-      <g aria-hidden="true" pointerEvents="none">
-        <rect
-          x={galleryLeft}
-          y="664"
-          width={galleryWidth}
-          height="29"
-          rx="1.2"
-          fill="#52666d"
-          stroke="#74848a"
-          strokeWidth="1"
-        />
-        <path
-          d={`M${galleryLeft} 690h${galleryWidth}v8H${galleryLeft}Z`}
-          fill={`url(#${finish}-sill)`}
-          stroke="#687477"
-          strokeWidth=".8"
-        />
-        <path
-          d={`M${galleryLeft + 2} 690.4h${galleryWidth - 4}`}
-          stroke="#f8f5ea"
-          strokeWidth="1.45"
-        />
-        <path
-          d={`M${galleryLeft + 1} 696h${galleryWidth - 2}`}
-          stroke="#4f5a59"
-          opacity=".39"
-        />
-      </g>
-      {beds.map(({ left, width: cellWidth, center }) => {
-        const nozzle = center - left;
-        return (
-          <g
-            key={left}
-            data-wtp-fitting="sludge-bed"
-            transform={`translate(${left} 0)`}
-            aria-hidden="true"
-            pointerEvents="none"
-          >
-            <rect
-              x="3"
-              y="664"
-              width={cellWidth - 4}
-              height="26"
-              fill="#6f8c92"
-              stroke="#a7b6b4"
-              strokeWidth="1.2"
-            />
-            <image
-              x="4"
-              y="665"
-              width={cellWidth - 6}
-              height="24"
-              preserveAspectRatio="none"
-              href="/assets/wtp-sludge-cell.webp"
-            />
-            <rect
-              x="4"
-              y="665"
-              width={cellWidth - 6}
-              height="24"
-              fill={`url(#${finish}-shade)`}
-            />
-            <Pipe
-              d={`M${nozzle} ${center === last ? 647 : 638}V670`}
-              size={center === last ? 7 : 4.8}
-            />
-            <path
-              d={`M3 664h${cellWidth - 4}m-${cellWidth - 4} 26h${cellWidth - 4}M4 665v23`}
-              fill="none"
-              stroke="#eeeee2"
-              strokeWidth="1.05"
-            />
-            <path
-              d="M1 661q0-1 1-1h1.4q1 0 1 1v30H1Z"
-              fill={`url(#${finish}-post)`}
-              stroke="#788480"
-              strokeWidth=".55"
-            />
-            <path
-              d={`M2.2 661v30m2.3-21h${cellWidth - 10}`}
-              stroke="#eef0e4"
-              strokeWidth=".7"
-              opacity=".52"
-            />
-            {center === last ? (
-              <ReservoirUnion x={nozzle} y={647} scale={0.7} />
-            ) : (
-              <ReservoirUnion x={nozzle} y={638} scale={0.51} />
-            )}
-            <ReservoirUnion x={nozzle} y={669} scale={0.63} />
-            <ReservoirUnion x={nozzle} y={697} scale={0.58} />
-          </g>
-        );
-      })}
-      <path
-        d="M1605 661q0-1 1-1h1.4q1 0 1 1v37h-3.4Z"
-        fill={`url(#${finish}-post)`}
-        stroke="#788480"
-        strokeWidth=".55"
-        pointerEvents="none"
-        aria-hidden="true"
-      />
-      <g data-wtp-fitting="open-channel-header">
-        {returnPumps.slice(0, -1).map(([x, , id, left]) => (
-          <Pipe
-            key={id}
-            d={`M${dischargeX(x, left)} ${pumpY}V737`}
-            size={6.2}
-          />
-        ))}
-        <Pipe
-          d={`M1046 737H${lastOutlet - 10}a10 10 0 0 1 10 10V${pumpY}`}
-          size={6.2}
-        />
-        <ReservoirUnion x={1056} y={737} horizontal scale={0.67} />
-        {returnPumps.map(([x, , id, left], i) => {
-          const port = dischargeX(x, left);
-          return (
-            <g key={id}>
-              {i < 3 && (
-                <path
-                  d={`M${port - 3} 741h6`}
-                  stroke="#849398"
-                  strokeWidth="1.1"
-                />
-              )}
-              <ReservoirUnion x={port} y={748} scale={0.64} />
-            </g>
-          );
-        })}
-      </g>
-      <Tank
-        x={1077}
-        y={768}
-        w={172}
-        h={56}
-        id="recirc_level_pct"
-        ports={[53, 103, 7]}
-        label="RECIRCULATION TANK"
-        brick
-      />
-      <Tank
-        x={1293}
-        y={768}
-        w={253}
-        h={56}
-        id="drying_level_pct"
-        ports={[71, 158, 7]}
-        label="SLUDGE DRYING BED (SDB) TANK"
-        brick
-      />
-      <Pipe d="M1046 781H1095Q1102 781 1102 788V792" size={6} />
-      <Joint x={1549} y={779} angle={90} size={6} union/>
-      <ReservoirUnion x={1056} y={781} horizontal scale={0.67} />
-      <Pipe d="M1549 779H1526Q1520 779 1520 785V790" size={6} />
-      {[
-        [1077, 172],
-        [1293, 253],
-      ].map(([x, width]) => (
-        <g
-          key={x}
-          transform={`translate(${x} 0)`}
-          aria-hidden="true"
-          pointerEvents="none"
-        >
-          <path
-            d={`M-2 769h${width + 4}v4H-2Z`}
-            fill={`url(#${finish}-tank-rim)`}
-            stroke="#6a7776"
-            strokeWidth=".55"
-          />
-          <path
-            d={`M0 769.7h${width}M7 773v35h${width - 14}v-35`}
-            fill="none"
-            stroke="#e7e7da"
-            strokeWidth="1.1"
-            opacity=".94"
-          />
-          <path
-            d={`M8.7 774v32.8h${width - 17.4}V774`}
-            fill="none"
-            stroke="#405962"
-            strokeWidth="1.03"
-            opacity=".8"
-          />
-          <path
-            d={`M1 773.9v48h${width - 2}v-48`}
-            fill="none"
-            stroke="#613f35"
-            strokeWidth="1.1"
-            opacity=".62"
-          />
-          <path
-            d={`M2 820.8h${width - 4}`}
-            stroke="#aa6856"
-            strokeWidth="1.1"
-            opacity=".58"
-          />
-        </g>
-      ))}
-      {returnPumps.map(([x, suction, id, motorOnLeft]) => {
-        const towardPump = motorOnLeft ? -1 : 1;
-        const port = x - towardPump * 26;
-        return (
-          <g key={id} data-wtp-fitting={id}>
-            <Pipe
-              d={`M${suction} 801V${pumpY + 7}a7 7 0 0 ${motorOnLeft ? 0 : 1} ${7 * towardPump} -7H${port}`}
-              size={6.2}
-            />
-            <PumpRoute id={id} source={id.startsWith("recirc")?"recirc_level_m":"drying_level_m"} size={4}
-              d={`M${suction} 801V${pumpY+7}a7 7 0 0 ${motorOnLeft?0:1} ${7*towardPump} -7H${port}`}/>
-            <PumpRoute id={id} size={4}
-              d={`M${dischargeX(x,motorOnLeft)} ${pumpY}V737H1046`}/>
-            <ReservoirUnion
-              x={port - towardPump * 2}
-              y={pumpY}
-              horizontal
-              scale={0.61}
-            />
-            <g aria-hidden="true" pointerEvents="none">
-              <rect
-                x={suction - 3.65}
-                y="778"
-                width="7.3"
-                height="1.8"
-                rx=".45"
-                fill="#d4dfdc"
-                stroke="#61777e"
-                strokeWidth=".45"
-              />
-              <path
-                d={`M${suction - 1.2} 774v24.8m-1.7 1.7h5.8`}
-                stroke="#edf6ee"
-                strokeWidth=".95"
-              />
-            </g>
-            <Pump
-              x={x}
-              y={pumpY}
-              id={id}
-              scale={0.82}
-              motorOnLeft={motorOnLeft}
-            />
-          </g>
-        );
-      })}
-      <Readout x={1163} y={792} w={40} id="recirc_level_m" unit="m" />
-      <Readout x={1416} y={792} w={57} id="drying_level_m" unit="m" />
-      {["TO OPEN", "FROM"].map((name, i) => (
-        <g key={name} transform={`translate(978 ${737 + i * 44})`}>
-          <path
-            d="M0 2 12-10H63L75 2 63 14H12Z"
-            fill="#514333"
-            opacity=".35"
-            filter={paint("cast-shadow")}
-          />
-          <path
-            d="M0 0 12-12H63L75 0 63 12H12Z"
-            fill={paint("yellow-plate")}
-            stroke="#ca911f"
-          />
-          <path d="M4-1 13-9h48" fill="none" stroke="white" opacity=".7" />
-          <text
-            x="38"
-            y="-1"
-            textAnchor="middle"
-            fontWeight="800"
-            fontSize="9"
-            fill="#152639"
-          >
-            {name}
-            <tspan x="38" dy="10">
-              {i === 0 ? "CHANNEL" : "FILTER BED"}
-            </tspan>
-          </text>
-        </g>
-      ))}
+    <g transform="translate(955 622) scale(.66)">
+      <SludgeDetail compact />
     </g>
   );
 }
@@ -3051,12 +2659,6 @@ function GroundShadows({ prefix }: { prefix: string }) {
           strokeWidth="20"
           opacity=".34"
         />
-        <path d="M972 605h675" strokeWidth="21" opacity=".36" />
-        <path
-          d="M1201 707h404m-627 21h197m-87 99h151m72 0h233"
-          strokeWidth="17"
-          opacity=".29"
-        />
       </g>
       <g
         fill="none"
@@ -3067,7 +2669,7 @@ function GroundShadows({ prefix }: { prefix: string }) {
         <path d="M1077 111h139" strokeWidth="4.5" opacity=".13" />
         <path d="M1077 234h139" strokeWidth="4.5" opacity=".21" />
         <path d="M1349 95h199m-215 155h229" strokeWidth="5.5" opacity=".25" />
-        <path d="M157 500h64m468 3h188" strokeWidth="5" opacity=".32" />
+        <path d="M625 503h188" strokeWidth="5" opacity=".32" />
       </g>
     </g>
   );
@@ -3075,29 +2677,30 @@ function GroundShadows({ prefix }: { prefix: string }) {
 
 const views: Record<WtpZone, string> = {
   inlet: "0 0 420 377",
-  clf: "375 0 592 352",
-  chemical: "142 362 756 159",
-  filter: "941 251 728 372",
-  blower: "1050 0 537 255",
-  cwr: "50 520 879 308",
-  sludge: "953 622 664 207",
+  clf: "0 -4 996 396",
+  chemical: "0 0 885 535",
+  filter: "0 0 982 446",
+  blower: "1040 -10 566 274",
+  cwr: "36 493 948 343",
+  sludge: "0 0 1000 495",
 };
 const equipmentViews: Record<string, string> = {
-  cwr_p01: "106 575 185 234",
-  cwr_p02: "186 575 185 234",
-  cwr_p03: "277 575 185 234",
-  cwr_p04: "356 575 185 234",
-  booster_p01: "477 589 190 222",
-  booster_p02: "580 589 190 222",
-  flash: "547 205 214 154",
+  cwr_p01: "138 572 125 238",
+  cwr_p02: "222 572 125 238",
+  cwr_p03: "306 572 125 238",
+  cwr_p04: "390 572 125 238",
+  booster_p01: "511 632 127 178",
+  booster_p02: "622 632 112 178",
+  flash: "566 209 184 150",
   aeration: "83 182 327 190",
-  blower01: "1051 6 232 131",
-  blower02: "1051 137 232 131",
+  blower01: "1051 140 232 117",
+  blower02: "1051 6 232 118",
   wash: "1310 119 273 139",
   backwash: "1324 5 241 112",
-  chlorine: "488 373 196 150",
-  recirc: "1060 722 211 108",
-  drying: "1280 722 318 108",
+  chlorine: "0 320 885 215",
+  sludge: "2 4 576 244",
+  recirc: "4 264 404 228",
+  drying: "598 6 397 290",
 };
 
 function ClarifierManifold() {
@@ -3233,31 +2836,91 @@ function ClarifierFilterFeed() {
 }
 
 function ClarifierInstruments() {
-  const {state}=useContext(SceneData);
-  const columns=['01','02','03'];
-  const rows=['level_pct','agitator01_run','agitator02_run','agitator03_run','agitator04_run']
-    .map((suffix,i)=>({
-      label:i?'Agitator '+i:'Level',
-      ids:columns.map(n=>('clf'+n+'_'+suffix) as WtpSignalId),
-    })).filter(row=>row.ids.some(id=>state?.signals[id] && state.signals[id].status!=='UNMAPPED'));
-  if(!rows.length) return null;
-  return <g transform="translate(24 22)" data-clf-instruments="" fontSize="12" fontWeight="700" fill="#123557">
-    <rect width="330" height={32+rows.length*24} rx="8" fill="#f8fbff" stroke="#b8cfe2"/>
-    {columns.map((n,i)=><text key={n} x={121+i*81} y="18" textAnchor="middle">CLF {n}</text>)}
-    {rows.map(({label,ids},i)=><g key={label} transform={`translate(0 ${39+i*24})`}>
-      <text x="10" y="4">{label}</text>
-      {ids.map((id,j)=>{
-        const value=state?.signals[id]?.status==='UNMAPPED'?'—':equipmentReading(id,state);
-        return <Hit key={id} id={id}><rect x={83+j*81} y="-10" width="76" height="20" rx="4" fill={value==='RUN'?'#007457':value==='TRIP'?'#b42318':'#173854'}/>
-          <text x={121+j*81} y="4" fontSize={value.length>8?9:12} fill="white" textAnchor="middle">{value}</text>
-        </Hit>
-      })}
-    </g>)}
-  </g>
+  const { state } = useContext(SceneData);
+  const columns = ["01", "02", "03"];
+  const rows = [
+    "level_pct",
+    "agitator01_run",
+    "agitator02_run",
+    "agitator03_run",
+    "agitator04_run",
+  ]
+    .map((suffix, i) => ({
+      label: i ? "Agitator " + i : "Level",
+      ids: columns.map((n) => ("clf" + n + "_" + suffix) as WtpSignalId),
+    }))
+    .filter((row) =>
+      row.ids.some(
+        (id) => state?.signals[id] && state.signals[id].status !== "UNMAPPED",
+      ),
+    );
+  if (!rows.length) return null;
+  return (
+    <g
+      transform="translate(24 22)"
+      data-clf-instruments=""
+      fontSize="12"
+      fontWeight="700"
+      fill="#123557"
+    >
+      <rect
+        width="330"
+        height={32 + rows.length * 24}
+        rx="8"
+        fill="#f8fbff"
+        stroke="#b8cfe2"
+      />
+      {columns.map((n, i) => (
+        <text key={n} x={121 + i * 81} y="18" textAnchor="middle">
+          CLF {n}
+        </text>
+      ))}
+      {rows.map(({ label, ids }, i) => (
+        <g key={label} transform={`translate(0 ${39 + i * 24})`}>
+          <text x="10" y="4">
+            {label}
+          </text>
+          {ids.map((id, j) => {
+            const value =
+              state?.signals[id]?.status === "UNMAPPED"
+                ? "—"
+                : equipmentReading(id, state);
+            return (
+              <Hit key={id} id={id}>
+                <rect
+                  x={83 + j * 81}
+                  y="-10"
+                  width="76"
+                  height="20"
+                  rx="4"
+                  fill={
+                    value === "RUN"
+                      ? "#007457"
+                      : value === "TRIP"
+                        ? "#b42318"
+                        : "#173854"
+                  }
+                />
+                <text
+                  x={121 + j * 81}
+                  y="4"
+                  fontSize={value.length > 8 ? 9 : 12}
+                  fill="white"
+                  textAnchor="middle"
+                >
+                  {value}
+                </text>
+              </Hit>
+            );
+          })}
+        </g>
+      ))}
+    </g>
+  );
 }
 
 export function WtpScene({
-  section,
+  section: requestedSection,
   state,
   focus,
   onSelect,
@@ -3268,52 +2931,66 @@ export function WtpScene({
   onSelect?: (id: WtpSignalId) => void;
 }) {
   const prefix = "wtp" + useId().replace(/[^a-z0-9]/gi, "");
-  const zone =
-    section ??
+  // Direct equipment links and clicks in the overview use the same artwork
+  // and coordinate system as the corresponding section.
+  const section =
+    requestedSection ??
     (focus
       ? Object.hasOwn(views, focus)
         ? (focus as WtpZone)
         : signalZone(focus as WtpSignalId)
-      : null);
-  let view = zone ? views[zone] : "8 0 1656 831";
-  if (focus && focus !== zone) {
+      : undefined);
+  let view = section ? views[section] : "8 0 1656 831";
+  const bed = Number(focus?.match(/^filter(\d{2})_/)?.[1]);
+  const bedView = section === "filter" && bed >= 1 && bed <= 16;
+  const clarifier =
+    section === "clf" ? Number(focus?.match(/^clf0([1-3])_/)?.[1]) : 0;
+  const clarifierX = [467, 656, 845];
+  let focusPrefix: string | undefined;
+  if (focus && focus !== section) {
     const equipment = focus.match(/^(?:cwr|booster)_p\d+|^[a-z]+\d*/)?.[0];
-    if (equipment && Object.hasOwn(equipmentViews, equipment))
+    if (
+      equipment &&
+      Object.hasOwn(equipmentViews, equipment) &&
+      signalZone(focus as WtpSignalId) === section
+    ) {
       view = equipmentViews[equipment];
+      focusPrefix = equipment;
+    }
+    if (bedView)
+      view = 4 + ((bed - 1) % 8) * 119 + " " + (bed > 8 ? 202 : 0) + " 124 244";
+    if (clarifier) {
+      focusPrefix = equipment;
+      view = clarifierX[clarifier - 1] - 92 + " 0 184 197";
+    }
+    if (section === "chemical") {
+      const tank = focus.match(/^(alum|lime)(0[12])/);
+      if (tank) {
+        focusPrefix = tank[0];
+        view =
+          [104, 304, 579, 779][
+            (tank[1] === "lime" ? 2 : 0) + Number(tank[2]) - 1
+          ] -
+          98 +
+          (tank[1] === "lime" ? " 10 196 291" : " 10 196 312");
+      } else if (focus.includes("chlorine")) {
+        view = equipmentViews.chlorine;
+        focusPrefix = "chlorine";
+      }
+    }
+    if (section === "blower" && focus.startsWith("cwr_")) {
+      view = equipmentViews.wash;
+      focusPrefix = "wash";
+    }
   }
-  if (!section && focus?.startsWith("filter") && /^filter[0-9]/.test(focus))
-    view = filterLeftEdges[Number(focus.slice(6, 8)) - 1] - 28 + " 248 144 365";
-  if (focus?.startsWith("clf0"))
-    view = 365 + (Number(focus.slice(3, 5)) - 1) * 190 + " 5 205 183";
-  const bed = Number(focus?.match(/^filter(\d+)/)?.[1]);
-  const bedView =
-    !!bed && !focus?.includes("outlet") && (section === "filter" || bed > 8);
-  if (section === "chemical" || /^(lime|alum)0/.test(focus ?? ""))
-    view = "0 0 885 535";
-  if (section === "filter" && !focus) view = "0 0 982 446";
-  if (bedView)
-    view = 4 + ((bed - 1) % 8) * 119 + " " + (bed > 8 ? 210 : 0) + " 124 236";
-  if (section === "chemical" && focus) {
-    const tank = focus.match(/^(alum|lime)(0[12])/);
-    if (tank)
-      view =
-        [104, 304, 579, 779][
-          (tank[1] === "lime" ? 2 : 0) + Number(tank[2]) - 1
-        ] -
-        98 +
-        " 10 196 308";
-    else if (focus.startsWith("chlorine") || focus.includes("chlorine"))
-      view = "0 320 885 215";
-  }
-  if (section === "cwr" && !focus) view = "36 493 948 343";
-  if (section === "clf" && !focus) view = "0 -4 996 396";
-  if (section === "blower" && focus?.startsWith("cwr_"))
-    view = equipmentViews.wash;
-  if (section === "blower" && focus?.startsWith("blower")) view = focus.startsWith("blower02") ? equipmentViews.blower01 : equipmentViews.blower02;
-  if (section === "blower" && !focus) view = "1040 -10 566 274";
-  if (section === "sludge" && !focus) view = "0 0 1000 495";
+  // SVG's default "meet" scaling may reveal adjacent machines in the
+  // letterbox area. Limit the selected viewport on wide and tall screens.
+  const [left, top, width, height] = view.split(" ").map(Number);
+  const crop = focusPrefix && prefix + "equipment-window";
   return (
-    <SceneData.Provider value={{ state, select: onSelect, prefix }}>
+    <SceneData.Provider
+      value={{ state, select: onSelect, prefix, focusPrefix }}
+    >
       <svg
         viewBox={view}
         data-testid="wtp-scene"
@@ -3322,85 +2999,119 @@ export function WtpScene({
         className="wtp-scene"
       >
         <MaterialDefs prefix={prefix} />
-        {bedView ? (
-          <Bed index={bed} />
-        ) : section === "filter" && !focus ? (
-          <FilterSection />
-        ) : section === "chemical" || /^(lime|alum)0/.test(focus ?? "") ? (
-          <ChemicalHouse />
-        ) : section === "blower" ? (
-          <>
-            <Wash detail />
-          </>
-        ) : section === "cwr" ? (
-          <>
-            <Reservoir />
-            <Strip x={908} y={510} w={120} text="FROM FILTERS" kind="blue" />
-          </>
-        ) : section === "sludge" ? (
-          focus ? <Sludge /> : <SludgeDetail />
-        ) : (
-          <>
-            {!section && <GroundShadows prefix={prefix} />}
-            {section === "clf" ? <Inlet fountainOnly /> : <Inlet />}
-            <Pipe
-              d="M504 153 538 194q10 19 23 26l30 22q12 8 12 19v15M809 153l-31 37q-7 19-18 28l-35 24q-13 9-13 19v15"
-              size={9}
-            />
-            <ClarifierManifold />
-            {[530, 720, 909].map((x) => (
-              <g key={x}>
-                <Pipe d={`M${x} 54h49`} size={8} />
-                <path d={`M${x + 49} 49l10 5-10 5Z`} fill="#1377ca" />
-              </g>
-            ))}
-            {[551, 741, 934].map((x) => (
-              <PipeFitting key={x} x={x} y={54} handwheel />
-            ))}
-            {[467, 656, 845].map((x, i) => (
-              <Clarifier detailed key={x} x={x} index={i + 1} />
-            ))}
-            <Mixer detail={section==="clf" && !focus} />
-            {section === "clf" && [554,744,935].map(x => <text key={x} textAnchor="middle" x={x} y={14} className="wtp-engraved" style={{fontSize:9}}>SLUDGE SUMP</text>)}
-            {!section && <Strip x={838} y={272} w={116} text="BYPASS CHANNEL" />}
-            {section === "clf" ? (
-              <>
-                {!focus && <ClarifierInstruments/>}
-                <ClarifierFilterFeed />
-                <Strip x={921} y={174} w={106} text="TO FILTER BED" kind="blue" />
-                <Strip x={835} y={272} w={122} text="BYPASS CHANNEL" />
-                <Strip x={82} y={377} w={100} text="FROM INTAKE" />
-                {(["alum_run", "lime_run", "prechlorine_run"] as const).map(
-                  (id, i) => (
-                    <g key={id}>
-                      <Pipe
-                        d={`M${329 + i * 95} 291V332`}
-                        size={5}
-                        tone="gold"
-                      />
-                      <DosingLabel
-                        width={90}
-                        x={329 + i * 95}
-                        y={340}
-                        id={id}
-                        name={["ALUM", "LIME", "PRE CHLORINE"][i]}
-                      />
-                    </g>
-                  ),
-                )}
-              </>
-            ) : (
-              <>
-                <Wash />
-                <Chemical />
-                <Reservoir />
-                <FilterBank />
-                <ClarifierFilterFeed />
-                <Sludge />
-              </>
-            )}
-          </>
+        {crop && (
+          <clipPath id={crop}>
+            <rect x={left} y={top} width={width} height={height} />
+          </clipPath>
         )}
+        <g clipPath={crop ? "url(#" + crop + ")" : undefined}>
+          {bedView ? (
+            <Bed index={bed} />
+          ) : clarifier ? (
+            <Clarifier
+              detailed
+              x={clarifierX[clarifier - 1]}
+              index={clarifier}
+            />
+          ) : section === "inlet" ? (
+            <Inlet />
+          ) : section === "filter" ? (
+            <FilterSection />
+          ) : section === "chemical" ? (
+            <ChemicalHouse />
+          ) : section === "blower" ? (
+            <Wash />
+          ) : section === "cwr" ? (
+            <>
+              <Reservoir pump={focusPrefix} />
+              <Strip x={908} y={510} w={120} text="FROM FILTERS" kind="blue" />
+            </>
+          ) : section === "sludge" ? (
+            <SludgeDetail />
+          ) : (
+            <>
+              {!section && <GroundShadows prefix={prefix} />}
+              {section === "clf" ? <Inlet fountainOnly /> : <Inlet />}
+              <Pipe
+                d="M504 153 538 194q10 19 23 26l30 22q12 8 12 19v15M809 153l-31 37q-7 19-18 28l-35 24q-13 9-13 19v15"
+                size={9}
+              />
+              <ClarifierManifold />
+              {[530, 720, 909].map((x) => (
+                <g key={x}>
+                  <Pipe d={`M${x} 54h49`} size={8} />
+                  <path d={`M${x + 49} 49l10 5-10 5Z`} fill="#1377ca" />
+                </g>
+              ))}
+              {[551, 741, 934].map((x) => (
+                <PipeFitting key={x} x={x} y={54} handwheel />
+              ))}
+              {clarifierX.map((x, i) => (
+                <Clarifier detailed key={x} x={x} index={i + 1} />
+              ))}
+              <Mixer />
+              {section === "clf" &&
+                [554, 744, 935].map((x) => (
+                  <text
+                    key={x}
+                    textAnchor="middle"
+                    x={x}
+                    y={14}
+                    className="wtp-engraved"
+                    style={{ fontSize: 9 }}
+                  >
+                    SLUDGE SUMP
+                  </text>
+                ))}
+              {!section && (
+                <Strip x={838} y={272} w={116} text="BYPASS CHANNEL" />
+              )}
+              {section === "clf" ? (
+                <>
+                  {!focus && <ClarifierInstruments />}
+                  <ClarifierFilterFeed />
+                  <Strip
+                    x={921}
+                    y={174}
+                    w={106}
+                    text="TO FILTER BED"
+                    kind="blue"
+                  />
+                  <Strip x={835} y={272} w={122} text="BYPASS CHANNEL" />
+                  <Strip x={82} y={377} w={100} text="FROM INTAKE" />
+                  {(["alum_run", "lime_run", "prechlorine_run"] as const).map(
+                    (id, i) => (
+                      <g key={id}>
+                        <DosingFeed
+                          id={id}
+                          d={"M" + (329 + i * 95) + " 332V291"}
+                        />
+                        <DosingLabel
+                          width={90}
+                          x={329 + i * 95}
+                          y={340}
+                          id={id}
+                          name={["ALUM", "LIME", "PRE CHLORINE"][i]}
+                        />
+                      </g>
+                    ),
+                  )}
+                </>
+              ) : (
+                <>
+                  <Wash />
+                  <Chemical />
+                  <Reservoir />
+                  <FilterBank />
+                  <ClarifierFilterFeed />
+                  <Joint x={973} y={292} size={12} angle={90} union />
+                  <Joint x={967} y={428} size={13} angle={90} union />
+                  <Sludge />
+                </>
+              )}
+            </>
+          )}
+        </g>
       </svg>
     </SceneData.Provider>
   );

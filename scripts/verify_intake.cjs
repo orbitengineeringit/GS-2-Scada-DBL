@@ -91,6 +91,7 @@ function createMqttFixture(
   fixtureTopic = topic,
   deviceId = 'INTAKE-01',
   tagPrefix = 'fixture_',
+  relayOhtDemo = false,
 ) {
   const sockets = new Set();
   const subscribers = new Set();
@@ -118,6 +119,26 @@ function createMqttFixture(
         });
       }
       if (packet.cmd === 'pingreq') respond({ cmd: 'pingresp' });
+      // Optional loopback for the project's OHT simulator. Only relay its
+      // /demo/+/telemetry subscription, never any field topic.
+      if (
+        relayOhtDemo &&
+        packet.cmd === 'publish' &&
+        packet.topic.replace(
+          /\/demo\/[^/]+\/telemetry$/,
+          '/demo/+/telemetry',
+        ) === fixtureTopic
+      ) {
+        if (packet.qos === 1)
+          respond({ cmd: 'puback', messageId: packet.messageId });
+        const message = mqttPacket.generate({
+          cmd: 'publish',
+          qos: 0,
+          topic: packet.topic,
+          payload: packet.payload,
+        });
+        for (const subscriber of subscribers) subscriber.write(message);
+      }
     });
   });
   return {
@@ -168,6 +189,8 @@ async function launchStack(staleSeconds = 300, options = {}) {
     options.topic,
     options.deviceId,
     options.tagPrefix,
+    options.env?.ENABLE_DEMO_SIMULATOR === 'true' &&
+      options.topic?.endsWith('/demo/+/telemetry'),
   );
   const brokerPort = await listen(fixture.server);
   const availablePort = net.createServer();

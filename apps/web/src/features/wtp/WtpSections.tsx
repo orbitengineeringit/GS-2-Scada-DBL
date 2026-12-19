@@ -1,9 +1,11 @@
+import { WaterRoute } from '../process/WaterMotion.js';
 import { Convey } from './Convey.js';
 import { Circulation } from './Circulation.js';
 import { MixerDrive, PitchedRotor } from './MixerDrive.js';
 import {
   Hit,
   Joint,
+  useActiveFilterColumn,
   useLevelPercent,
   Pipe,
   Pump,
@@ -11,6 +13,7 @@ import {
   Strip,
   Tank,
   useDrive,
+  Part,
   useMaterial,
   useReading,
   slot,
@@ -136,10 +139,12 @@ function DosingTank({ x, name, id }: { x: number; name: string; id: string }) {
     </g>
   );
 }
-export function ChemicalHouse() {
+export function DosingBank({ compact = false }: { compact?: boolean }) {
   return (
     <>
-      <Strip x={90} y={15} text="FROM WASH WATER" w={143} kind="blue" />
+      {!compact && (
+        <Strip x={90} y={15} text="FROM WASH WATER" w={143} kind="blue" />
+      )}
       <Pipe d="M21 34H820Q829 34 829 43V106" size={8} />
       <Pipe
         d="M160 272V302Q160 311 169 311H860M360 272V311M635 272V281Q635 290 644 290H860M835 272V290"
@@ -175,7 +180,15 @@ export function ChemicalHouse() {
       {[290, 311].map((y) => (
         <Joint key={y} x={859} y={y} angle={90} union />
       ))}
-      <Strip x={770} y={332} w={177} text="TO RAW WATER CHANNEL" kind="blue" />
+      {!compact && (
+        <Strip
+          x={770}
+          y={332}
+          w={177}
+          text="TO RAW WATER CHANNEL"
+          kind="blue"
+        />
+      )}
       {['alum01', 'alum02', 'lime01', 'lime02'].map((id, i) => (
         <DosingTank
           key={id}
@@ -184,6 +197,14 @@ export function ChemicalHouse() {
           name={(i < 2 ? 'ALUM' : 'LIME') + ' TANK ' + ((i % 2) + 1)}
         />
       ))}
+    </>
+  );
+}
+
+export function ChemicalHouse() {
+  return (
+    <>
+      <DosingBank />
       <Strip x={194} y={332} w={158} text="CHLORINE BANK" kind="blue" />
       <Pipe
         d="M65 398H59Q53 398 53 392V372Q53 364 61 364H396Q405 364 405 373V501Q405 510 396 510H61Q53 510 53 502V484Q53 478 59 478H65M405 437H514M621 373V363Q621 355 613 355H522Q514 355 514 363V467Q514 475 522 475H613Q621 475 621 483V493M514 415H613Q621 415 621 423V433"
@@ -198,13 +219,7 @@ export function ChemicalHouse() {
                 size={7}
               />
             )}
-            <image
-              href="/assets/wtp-cylinder.webp"
-              x={x - 48}
-              y={y - 24}
-              width="96"
-              height="63"
-            />
+            <Part name="bottle" transform={`translate(${x + 3} ${y + 8})`} />
           </g>
         )),
       )}
@@ -258,15 +273,32 @@ export function ChemicalHouse() {
   );
 }
 
-export function Bed({ index }: { index: number }) {
+const bedCenter = (column: number, pitch = 119) => 66 + column * pitch;
+
+export function Bed({ index, columnX }: { index: number; columnX?: number }) {
   const unit = 'filter' + slot(index),
     lower = index > 8;
+  const material = useMaterial();
   const pct = unit + '_inlet_level_pct';
   const fill = useReading(pct);
-  const y = lower ? 268 : 56,
-    x = 66 + ((index - 1) % 8) * 119;
+  const flow = useReading(unit + '_flow_m3h');
+  const y = lower ? 268 : 56;
+  const x = columnX ?? bedCenter((index - 1) % 8);
   return (
     <g transform={'translate(' + x + ' 0)'} data-bed={index}>
+      {columnX === undefined && (
+        <>
+          <Pipe
+            d={lower ? 'M-62 402H62' : 'M-62 38H62'}
+            tone="aqua"
+            size={13}
+          />
+          <Pipe d="M-62 216H62" size={17} />
+          {(flow.number ?? 0) > 0 && (
+            <WaterRoute d="M0 216H-62" evidence="filter" size={10} moving />
+          )}
+        </>
+      )}
       <Pipe d={lower ? 'M0 402V365' : 'M0 38V62'} size={12} tone="aqua" />
       <Pipe
         d={
@@ -292,7 +324,19 @@ export function Bed({ index }: { index: number }) {
       <Joint x={0} y={lower ? 402 : 38} angle={lower ? 180 : 0} size={12} />
       <Joint x={0} y={lower ? 251 : 181} angle={90} size={9} />
       <Joint x={0} y={lower ? 229 : 203} size={17} union />
-      <Hit id={unit + '_inlet_level_m'}>
+      <Tank x={-53} y={y} w={106} h={108} id={pct} label="INLET" />
+      <rect
+        x="-8"
+        y={lower ? y + 107 : y - 1}
+        width="16"
+        height="4"
+        rx=".8"
+        fill={material('steel')}
+        stroke="#526877"
+        strokeWidth=".6"
+        pointerEvents="none"
+      />
+      <Hit id={unit + '_inlet_level_m'} label={'Filter ' + index}>
         <Strip
           x={0}
           y={lower ? 428 : 14}
@@ -301,45 +345,66 @@ export function Bed({ index }: { index: number }) {
           kind="red"
         />
       </Hit>
-      <Tank
-        x={-53}
-        y={y}
-        w={106}
-        h={108}
-        id={unit + '_inlet_level_pct'}
-        label="INLET"
-      />
+      <Hit
+        id={unit + '_flow_m3h'}
+        label={'Filter ' + index + ' underdrain flow'}
+      >
+        <rect
+          x="-53"
+          y={lower ? 225 : 164}
+          width="106"
+          height="43"
+          fill="transparent"
+        />
+      </Hit>
       {fill.r && fill.r.status !== 'UNMAPPED' && (
-        <Readout x={24} y={lower ? 383 : 192} w={55} id={pct} unit="%" />
+        <Readout x={33} y={lower ? 247 : 186} w={43} id={pct} unit="%" />
       )}
       <Readout
         x={0}
-        y={lower ? 310 : 74}
+        y={lower ? 304 : 73}
         id={unit + '_inlet_level_m'}
+        label={'Filter ' + index + ' inlet level'}
         unit="m"
         w={86}
       />
       <Readout
         x={0}
-        y={lower ? 282 : 100}
+        y={lower ? 282 : 95}
         id={unit + '_flow_m3h'}
+        label={'Filter ' + index + ' flow'}
         unit="m³/h"
         w={102}
       />
     </g>
   );
 }
-export function FilterSection() {
+
+export function FilterSection({ compact = false }: { compact?: boolean }) {
+  const pitch = compact ? 111 : 119;
+  const right = bedCenter(7, pitch) + 65;
+  const lastActive = useActiveFilterColumn();
   return (
     <>
       <Pipe
-        d="M10 38H936Q964 38 964 66V374Q964 402 936 402H10"
+        d={`M10 38H${right - 28}q28 0 28 28V374q0 28-28 28H10`}
         tone="aqua"
         size={13}
       />
-      <Pipe d="M10 216H948" size={17} />
-      {Array.from({ length: 16 }, (_, i) => (
-        <Bed index={i + 1} key={i} />
+      <Pipe d={`M10 216H${right - 16}`} size={17} />
+      {lastActive >= 0 && (
+        <WaterRoute
+          d={`M${bedCenter(lastActive, pitch)} 216H10`}
+          evidence="filter"
+          size={10}
+          moving
+        />
+      )}
+      {Array.from({ length: 8 }, (_, i) => (
+        <g key={i} data-wtp-filter={i + 1} data-wtp-lower-filter={i + 9}>
+          <Bed index={i + 1} columnX={bedCenter(i, pitch)} />
+          <Bed index={i + 9} columnX={bedCenter(i, pitch)} />
+        </g>
       ))}
     </>
   );

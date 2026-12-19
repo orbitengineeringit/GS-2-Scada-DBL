@@ -32,9 +32,13 @@ describe('SCADA UI Engineering Verification', () => {
     const render = () => renderToStaticMarkup(createElement(IntakeScene, { state }));
     const scene = render();
     expect(scene).toContain('data-intake-fill="illustrative"');
+    expect(scene.match(/data-vt-motor=/g)).toHaveLength(pumpSlots.length);
+    expect(scene).not.toMatch(/intake-(?:vt-|ref-motor|header-pt|pressure-pt|flow-meter-).*?\.webp/);
     expect(scene).not.toContain('intake-gallery-return-elbow');
     expect(scene).toContain('V228.5a36 36 0 0 1 36 -36');
     expect(scene).toContain('M375 192.5H1283');
+    expect(scene.match(/data-vt-suction=/g)).toHaveLength(1);
+    expect(scene).toContain('data-vt-suction="P-02"');
     // One branch, three forward header segments and the metered outlet.
     expect(scene.match(/data-flow-direction="forward"/g)).toHaveLength(5);
     for (const pump of pumpSlots) {
@@ -44,6 +48,9 @@ describe('SCADA UI Engineering Verification', () => {
     state.signals.flow_m3h = sample(0);
     state.signals.p02_flow_m3h = sample(0);
     expect(render()).not.toContain('data-flow-direction=');
+    expect(render()).not.toContain('data-vt-suction');
+    state.signals.p02_flow_m3h.status = 'STALE';
+    expect(render()).not.toContain('data-vt-suction');
   });
   it('keeps all Intake fittings visible without animating missing telemetry', async () => {
     const { IntakeScene } = await import('./features/intake/IntakeScene.js');
@@ -55,6 +62,7 @@ describe('SCADA UI Engineering Verification', () => {
       expect(html).toContain(`data-intake-bend="${pump}"`);
     }
     expect(html).not.toContain('intake-flow-motion');
+    expect(html).not.toContain('data-vt-suction');
   });
   it('A02: Strict branding verification - NO AMRUT 2.0', () => {
     expect(SCADA_TOKENS.client).toBe('Dilip Buildcon Limited (DBL)');
@@ -1381,6 +1389,30 @@ describe('SCADA UI Engineering Verification', () => {
     expect(dashSrc).not.toMatch(/label:\s*'1\.0'|\/\s*1\.0\b|Math\.min\(0,\s*Math\.min\(1\.0|Math\.min\(1\.0,/);
   });
 
+  it('OHT zoom details preserve installed instruments and isolate SVG references', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { OhtZoomDetails } = await import('./components/scada/OhtZoomDetails.js');
+    const { isFlowMeterSupported } = await import('./features/ohts/ohtMetadata.js');
+    const allIds = new Set<string>();
+    for (const meta of CONFIGURED_OHTS) {
+      const html = renderToStaticMarkup(
+        React.createElement(OhtZoomDetails, { id: meta.id, hasFlowMeter: isFlowMeterSupported(meta) })
+      );
+      expect(html.includes('data-oht-zoom="ft"'), meta.id).toBe(meta.id !== 'OHT-03');
+      expect(html, meta.id).toContain('data-oht-zoom="cl"');
+      expect(html, meta.id).not.toMatch(/<text|<image/);
+      const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+      for (const [, ref] of html.matchAll(/(?:href="#|url\(#)([^")]+)/g)) {
+        expect(ids.has(ref!), ref).toBe(true);
+      }
+      for (const id of ids) {
+        expect(allIds.has(id!), id).toBe(false);
+        allIds.add(id!);
+      }
+    }
+  });
+
   it('OHMBR-01 (OHT-03) No-Flow Capability: omits FT-01, TT-01, Flow, and Totalizer across mimic, KPIs, grid, history, and trends', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
@@ -1468,6 +1500,24 @@ describe('SCADA UI Engineering Verification', () => {
       isDemo: false,
       activeAlarmsCount: 0,
     };
+
+    // The pipe clip must cover both moving and stationary layers, never the LT leader.
+    for (const meta of CONFIGURED_OHTS) {
+      const html = renderToStaticMarkup(
+        React.createElement(OHTDetailProcess, {
+          metadata: meta,
+          state: { ...liveBesala, ohtId: meta.id },
+        })
+      );
+      expect(html, meta.id).not.toContain('data-oht-zoom=');
+      const clip = html.match(/<clipPath id="(pipeBores_[^"]+)"/)?.[1];
+      expect(clip, meta.id).toBeTruthy();
+      const group = html.indexOf(`<g clip-path="url(#${clip})">`);
+      expect(group, meta.id).toBeGreaterThan(html.indexOf('lt01-leader-line'));
+      const pipes = html.slice(group, html.indexOf('</svg>', group));
+      expect(pipes, meta.id).toContain(isFlowMeterSupported(meta) ? 'inlet-pipe-flow-active' : 'inlet-pipe-flow-stopped');
+      expect(pipes, meta.id).toContain('outlet-pipe-flow-stopped');
+    }
 
     const gridItem03 = buildOhtGridItem(oht03Meta, liveBesala);
     expect(gridItem03.hasFlowMeter).toBe(false);
@@ -2441,6 +2491,12 @@ describe('SCADA UI Engineering Verification', () => {
       const scene = renderToStaticMarkup(React.createElement(IpsScene, {
         level: 45, flow: 0, running, inferRoute: running,
       }));
+      expect(scene.match(/data-water-route="suction"/g), id).toHaveLength(1);
+      expect(scene.indexOf('data-ips-tee='), id).toBeLessThan(scene.indexOf('data-water-route="suction"'));
+      expect(scene, id).not.toContain('/assets/ips-');
+      expect(scene.match(/data-motor-state=/g), id).toHaveLength(running.length);
+      expect(scene.match(/data-ips-current="suction"/g), id).toHaveLength(1);
+      expect(scene.match(/data-ips-current="discharge"/g), id).toHaveLength(1);
       const headers = id === 'IPS-04' ? 2 : 1;
       expect(scene.match(/data-ips-tee=/g), id).toHaveLength(2 * running.length - 1 - headers);
     }
@@ -2470,6 +2526,13 @@ describe('SCADA UI Engineering Verification', () => {
       level: 50, flow: 1, running: [true, false], branchFlows: [0, 3],
     }));
     expect(zeroBranch).not.toContain('data-impeller-water');
+    expect(zeroBranch).not.toContain('data-ips-current');
+    for (const flow of [-1, null, 5]) {
+      const html = renderToStaticMarkup(React.createElement(IpsScene, {
+        level: 50, flow: 0, running: [true, false], branchFlows: [flow, null],
+      }));
+      expect(html.includes('data-ips-current')).toBe(flow === 5);
+    }
     expect(ipsPair).toContain('data-water-route="header"');
     expect(ipsPair).toContain('M850 464V416Q850 392 874 392H1560');
     expect(ipsPair.match(/data-water-route="pump"/g)).toHaveLength(1);

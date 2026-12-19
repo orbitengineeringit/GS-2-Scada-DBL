@@ -57,15 +57,24 @@ body:has(.diagram-focus[open]) {
   background: #dbeafe;
 }
 .diagram-scroll {
+  /* Size the drawing against the actual space left by the controls. */
+  container-type: size;
+  min-width: 0;
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   flex: 1;
   display: flex;
   flex-direction: column;
 }
+.diagram-scroll[data-zoomed='false'] {
+  overflow: clip;
+}
 .diagram-scroll > div {
   flex: none;
-  margin-block: auto;
+  margin: auto;
+  /* Zoom handlers measure the new size immediately, even in reduced motion. */
+  transition: none;
 }
 #main-content .diagram-scroll :is(.ips-stage[data-count], .wtp-viewport) {
   width: 100%;
@@ -79,7 +88,29 @@ body:has(.diagram-focus[open]) {
   height: auto;
 }
 #main-content .diagram-scroll .oht-mimic-fit {
+  display: flex;
+  flex-direction: column;
   max-width: 1380px;
+  max-height: 100cqh;
+}
+.diagram-scroll .oht-mimic-fit > [role='region'] {
+  min-height: 0;
+  container-type: size;
+}
+.diagram-scroll .oht-mimic-fit > :last-child {
+  flex: none;
+}
+.oht-process-page .diagram-bar b {
+  flex: 1;
+  text-align: left;
+}
+/* The global reduced-motion duration otherwise starts a one-frame transition
+   on every size change, including ResizeObserver measurements and Reset. */
+@media (prefers-reduced-motion: reduce) {
+  .diagram-focus[open],
+  .diagram-focus[open] * {
+    transition: none;
+  }
 }
 .dark
   #main-content
@@ -96,29 +127,5 @@ body:has(.diagram-focus[open]) {
     flex-basis: 100%;
     text-align: center;
     font-size: 13px;
-  }
-}
-
-/* Keep the controls reachable while the operator pans the enlarged drawing. */
-@media (max-width: 1050px) {
-  #main-content .diagram-scroll .wtp-viewport {
-    overflow: clip;
-  }
-  #main-content .diagram-scroll :is(.wtp-zones, .wtp-area-help) {
-    position: sticky;
-    left: 0;
-    width: calc(100dvw - 16px);
-    margin-inline: 0;
-  }
-}
-@media (max-width: 900px) {
-  #main-content
-    .diagram-scroll
-    .ips-stage
-    :is(.ips-hint, .ips-inlet, .ips-values, .ips-pumps) {
-    position: sticky;
-    left: 0;
-    width: calc(100dvw - 14px);
-    margin-inline: 0;
   }
 }

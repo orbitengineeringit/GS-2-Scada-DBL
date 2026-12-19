@@ -1,5 +1,9 @@
 import { displayStatus, formatOnOff } from '../process/displayStatus.js';
-import { DiagramFocus, useDiagramFocus } from '../process/DiagramFocus.js';
+import {
+  DiagramFocus,
+  useDiagramFocus,
+  useMediaQuery,
+} from '../process/DiagramFocus.js';
 import {
   DetailViews,
   useDetailView,
@@ -141,6 +145,8 @@ function Station({ id }: { id: IpsStationId }) {
   const { panel, setPanel, trend } = useDetailView(signals, 'flow_m3h');
   const mimic = useRef<HTMLDivElement>(null);
   const diagram = useDiagramFocus(panel === 'process');
+  const compact = useMediaQuery('(max-width: 900px)');
+  const dockReadings = diagram.expanded && compact;
   useMimicFit(mimic, panel === 'process' && !diagram.expanded);
   const [selected, select] = useState<IpsSignalId | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -221,7 +227,11 @@ function Station({ id }: { id: IpsStationId }) {
     'header_pressure_bar',
     ...pumps.map((n) => `pt${n}_bar` as const),
   ];
-  if (pumps.length === 5) keys.push('header2_pressure_bar');
+  if (pumps.length === 5) {
+    // Keep both header readings together above the five pump pressures in the dock.
+    if (dockReadings) keys.splice(4, 0, 'header2_pressure_bar');
+    else keys.push('header2_pressure_bar');
+  }
   const focus = selected?.startsWith('p')
     ? Number(selected.match(/\d+/)?.[0])
     : selected === 'header_pressure_bar'
@@ -247,6 +257,66 @@ function Station({ id }: { id: IpsStationId }) {
           }}
         />
       )}
+    </>
+  );
+  const readings = (
+    <>
+      {meta.inletFrom === 'OHMBR-1' ? (
+        <Link className="ips-inlet" to="/oht/OHT-03">
+          {inletContent}
+        </Link>
+      ) : (
+        <span className="ips-inlet">{inletContent}</span>
+      )}
+      <div className="ips-values">
+        {keys.map((key) => {
+          const Icon =
+            key === 'totalizer_m3'
+              ? Database
+              : key.endsWith('_bar')
+                ? Gauge
+                : Waves;
+          return (
+            <button
+              key={key}
+              data-ips-signal={key}
+              onClick={() => select(key)}
+              aria-label={label(key) + ' ' + display(key)}
+            >
+              <Icon />
+              <span>
+                <small>{label(key)}</small>
+                <b>{display(key)}</b>{' '}
+                {state?.signals[key]?.status === 'STALE' && (
+                  <SampleAge compact sampledAt={state.signals[key].sampledAt} />
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <small className="ips-short ips-hint">Tap a pump for a close-up</small>
+      <div className="ips-pumps">
+        {pumps.map((n, i) => (
+          <button
+            key={n}
+            onClick={() => select(`p${n}_run`)}
+            data-running={running[i]}
+          >
+            <span>
+              P-{n} ·{' '}
+              {(sample(`p${n}_trip`) as unknown) === true ||
+              (sample(`p${n}_trip`) as unknown) === 'TRIP'
+                ? 'TRIP'
+                : running[i] === null
+                  ? '—'
+                  : running[i]
+                    ? 'ON'
+                    : 'OFF'}
+            </span>
+          </button>
+        ))}
+      </div>
     </>
   );
   return (
@@ -283,70 +353,26 @@ function Station({ id }: { id: IpsStationId }) {
         </header>
         {panel === 'process' ? (
           <>
-            <DiagramFocus focus={diagram} title={title(id) + ' · ' + meta.routeName + ' · ' + displayStatus(status)}>
+            <DiagramFocus
+              focus={diagram}
+              title={
+                title(id) +
+                ' · ' +
+                meta.routeName +
+                ' · ' +
+                displayStatus(status)
+              }
+              footer={
+                dockReadings && (
+                  <div className="ips-reading-dock" data-count={pumps.length}>
+                    {readings}
+                  </div>
+                )
+              }
+            >
               <div ref={mimic} className="ips-stage" data-count={pumps.length}>
                 <IpsScene {...scene} />
-                {meta.inletFrom === 'OHMBR-1' ? (
-                  <Link className="ips-inlet" to="/oht/OHT-03">
-                    {inletContent}
-                  </Link>
-                ) : (
-                  <span className="ips-inlet">{inletContent}</span>
-                )}
-                <div className="ips-values">
-                  {keys.map((key) => {
-                    const Icon =
-                      key === 'totalizer_m3'
-                        ? Database
-                        : key.endsWith('_bar')
-                          ? Gauge
-                          : Waves;
-                    return (
-                      <button
-                        key={key}
-                        data-ips-signal={key}
-                        onClick={() => select(key)}
-                        aria-label={label(key) + ' ' + display(key)}
-                      >
-                        <Icon />
-                        <span>
-                          <small>{label(key)}</small>
-                          <b>{display(key)}</b>
-                          {state?.signals[key]?.status === 'STALE' && (
-                            <SampleAge
-                              compact
-                              sampledAt={state.signals[key].sampledAt}
-                            />
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <small className="ips-short ips-hint">
-                  Tap a pump for a close-up
-                </small>
-                <div className="ips-pumps">
-                  {pumps.map((n, i) => (
-                    <button
-                      key={n}
-                      onClick={() => select(`p${n}_run`)}
-                      data-running={running[i]}
-                    >
-                      <span>
-                        P-{n} ·{' '}
-                        {(sample(`p${n}_trip`) as unknown) === true ||
-                        (sample(`p${n}_trip`) as unknown) === 'TRIP'
-                          ? 'TRIP'
-                          : running[i] === null
-                            ? '—'
-                            : running[i]
-                              ? 'ON'
-                              : 'OFF'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
+                {!dockReadings && readings}
               </div>
             </DiagramFocus>
           </>
