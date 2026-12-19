@@ -1,7 +1,6 @@
 import { displayStatus, formatOnOff } from '../process/displayStatus.js';
 import type {
   IntakeSignal,
-  ProcessSourceStatus,
   WtpLiveState,
   WtpSignalId,
 } from '@dbl-scada/contracts';
@@ -206,15 +205,13 @@ export function getStationStatusSummary(
 
 export function formatStationStatusNote(
   summary: StationStatusSummary,
-  sourceStatus?: ProcessSourceStatus | null,
 ): string | null {
-  const visuOff = sourceStatus === 'visu_off';
   if (
     !summary.mappedCount ||
     summary.liveCount === 0 ||
     summary.liveCount === summary.mappedCount
   ) {
-    return visuOff ? 'Visu+ Off (upstream capture paused)' : null;
+    return null;
   }
   const parts = [`${summary.liveCount}/${summary.mappedCount} live`];
   if (summary.faultCount > 0) parts.push(`${summary.faultCount} fault`);
@@ -222,7 +219,6 @@ export function formatStationStatusNote(
   if (summary.offlineCount > 0) parts.push(`${summary.offlineCount} offline`);
   if (summary.unavailableCount > 0)
     parts.push(`${summary.unavailableCount} unavailable`);
-  if (visuOff) parts.push('Visu+ Off');
   return parts.join(' · ');
 }
 
@@ -230,20 +226,12 @@ export function formatStationStatusLabel(
   status: ReturnType<typeof plantStatus>,
   summary: StationStatusSummary,
   onlineLabel = 'Online (Live)',
-  sourceStatus?: ProcessSourceStatus | null,
 ) {
   if (status === 'LIVE') return onlineLabel;
   if (status === 'PARTIAL' && summary.mappedCount > 0) {
     return `${summary.liveCount}/${summary.mappedCount} Live`;
   }
-  const label = displayStatus(status);
-  if (
-    sourceStatus === 'visu_off' &&
-    (status === 'STALE' || status === 'OFFLINE')
-  ) {
-    return `${label} · Visu+ Off`;
-  }
-  return label;
+  return displayStatus(status);
 }
 
 export function plantStatus(

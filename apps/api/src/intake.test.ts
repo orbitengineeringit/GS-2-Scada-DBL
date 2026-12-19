@@ -319,7 +319,7 @@ it('clears sticky stale and sourceStatus on fresh unchanged ProcessStore packet 
   expect(store.state.sourceStatus).toBe('live');
 
   expect(store.markSourceStale(start + 1000, 'visu_off')).toBe(true);
-  expect(store.state.sourceStatus).toBe('visu_off');
+  expect(store.state.sourceStatus).toBe('stale');
   expect(store.state.signals.pt02_bar.status).toBe('STALE');
 
   // Same exact sampledAt & value as packet 1 -> records.length === 0, MUST recover!

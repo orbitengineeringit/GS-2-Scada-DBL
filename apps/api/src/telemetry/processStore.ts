@@ -151,6 +151,8 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
   }
 
   markSourceStale(ms: number, sourceStatus: ProcessSourceStatus = 'stale') {
+    const normalizedStatus: ProcessSourceStatus =
+      sourceStatus === 'visu_off' ? 'stale' : sourceStatus;
     const refMs =
       this.lastPublishedMs ??
       (this.state.sampledAt ? Date.parse(this.state.sampledAt) : null);
@@ -159,13 +161,13 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
     if (
       this.staleSince !== null &&
       ms === this.staleSince &&
-      this.state.sourceStatus === sourceStatus
+      this.state.sourceStatus === normalizedStatus
     ) {
       return false;
     }
-    let changed = this.state.sourceStatus !== sourceStatus;
+    let changed = this.state.sourceStatus !== normalizedStatus;
     this.staleSince = ms;
-    this.state.sourceStatus = sourceStatus;
+    this.state.sourceStatus = normalizedStatus;
     for (const id of this.ids) {
       if (!this.mapping[id]) continue;
       const signal = this.state.signals[id];

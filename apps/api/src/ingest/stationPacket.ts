@@ -2,7 +2,6 @@ import { z } from 'zod';
 import {
   DEFAULT_MAX_FUTURE_SKEW_MS,
   isValidTelemetryTimestamp,
-  type ProcessSourceStatus,
 } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
 
@@ -36,7 +35,7 @@ const packet = z
     source: z.enum(['opcua_direct', 'passive_npcap']),
     ts_ist: z.string().datetime({ offset: true }),
     ts_unix: z.number().int().safe(),
-    status: z.enum(['live', 'stale', 'offline', 'visu_off']),
+    status: z.string().min(1).max(64).optional(),
     last_rx_age_sec: z.number().finite().nonnegative().nullable(),
     tags_live: z.number().int().nonnegative(),
     tags_total: z.number().int().positive().max(4096),
@@ -58,7 +57,7 @@ export function ingestStation<T>(
         onStateChange?: () => void;
       },
     ) => T[];
-    markSourceStale: (ms: number, sourceStatus?: ProcessSourceStatus) => boolean;
+    markSourceStale: (ms: number, sourceStatus?: 'live' | 'stale' | 'offline' | 'visu_off') => boolean;
   },
   id: string,
   raw: unknown,
@@ -116,16 +115,15 @@ export function ingestStation<T>(
     );
     return [];
   }
+  const sampledMs =
+    p.last_rx_age_sec !== null
+      ? published - Math.round(p.last_rx_age_sec * 1000)
+      : published;
   if (
-    p.status !== 'live' ||
-    p.last_rx_age_sec === null ||
-    !p.tags_live ||
-    now - published + p.last_rx_age_sec * 1000 >=
-      env.FRESHNESS_STALE_SECONDS * 1000
+    p.last_rx_age_sec !== null &&
+    now - sampledMs >= env.FRESHNESS_STALE_SECONDS * 1000
   ) {
-    const staleStatus: ProcessSourceStatus =
-      p.status === 'live' ? 'stale' : p.status;
-    if (store.markSourceStale(published, staleStatus)) onStale();
+    if (store.markSourceStale(published, 'stale')) onStale();
     return [];
   }
   const signals: Record<string, unknown> = Object.create(null);
@@ -141,9 +139,7 @@ export function ingestStation<T>(
       device_id: id,
       boot_id: p.source,
       seq: p.ts_unix,
-      ts: new Date(
-        published - Math.round(p.last_rx_age_sec * 1000),
-      ).toISOString(),
+      ts: new Date(sampledMs).toISOString(),
       signals,
     },
     false,

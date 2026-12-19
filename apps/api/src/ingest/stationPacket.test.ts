@@ -88,7 +88,7 @@ it('rejects retained, wrong station, timestamp or source and clears staleSince o
   ingestStation(
     s2,
     'IPS-03',
-    { ...packet(5000), status: 'stale' },
+    { ...packet(5000), last_rx_age_sec: env.FRESHNESS_STALE_SECONDS + 10 },
     false,
     undefined,
     now + 5000,
@@ -285,7 +285,7 @@ it('clamps tiny negative zero-drift while rejecting genuine out-of-range faults'
   });
 });
 
-it('holds only absent readings on Intake and WTP and never hides explicit source failure', () => {
+it('holds only absent readings on Intake and WTP and ignores upstream status flags when samples are fresh', () => {
   const intake = new IntakeStore({ flow_m3h: 'flow' }, 'toward_wtp');
   const wtp = new WtpStore({ inlet_flow_m3h: 'flow' });
   for (const store of [intake, wtp]) {
@@ -298,6 +298,7 @@ it('holds only absent readings on Intake and WTP and never hides explicit source
       offset: number,
       data: Record<string, number>,
       status = 'live',
+      last_rx_age_sec = 1.5,
     ) {
       const frame = {
         ...packet(offset),
@@ -306,6 +307,7 @@ it('holds only absent readings on Intake and WTP and never hides explicit source
         source: isWtp ? 'opcua_direct' : 'passive_npcap',
         data,
         status,
+        last_rx_age_sec,
       };
       if (store instanceof WtpStore)
         ingestStation(store, station_id, frame, false, undefined, now + offset);
@@ -319,15 +321,105 @@ it('holds only absent readings on Intake and WTP and never hides explicit source
     send(9000, { flow: 0 });
     expect(get()).toMatchObject({ status: 'LIVE', value: 0 });
     send(10000, { other: 4 });
+    // Upstream status: 'offline' with fresh last_rx_age_sec MUST NOT mark STALE
     send(11000, {}, 'offline');
+    expect(get().status).toBe('LIVE');
+    // Genuine age >= FRESHNESS_STALE_SECONDS MUST mark STALE
+    send(12000, {}, 'offline', env.FRESHNESS_STALE_SECONDS);
     expect(get().status).toBe('STALE');
     store.refresh(now + 26000);
     expect(get().status).toBe('STALE');
   }
 });
 
-describe('visu_off handling, fractional ms ts_ist, and sticky-stale recovery', () => {
-  it('accepts visu_off without invalid_schema warning, avoids fake LIVE or duplicate stale broadcasts, and never downgrades OFFLINE', () => {
+describe('data-and-freshness liveness, ignored upstream status flags, fractional ms ts_ist, and sticky-stale recovery', () => {
+  it('ingests fresh packets regardless of upstream status (visu_off, stale, offline, custom, or omitted) as LIVE without warnings', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const s = setup();
+      const onStale = vi.fn();
+      const onRecover = vi.fn();
+
+      // status: 'visu_off' with fresh 12s age and non-null data -> ingested & LIVE
+      const r1 = ingestStation(
+        s,
+        'IPS-03',
+        { ...packet(0), status: 'visu_off', last_rx_age_sec: 12 },
+        false,
+        onStale,
+        now,
+        onRecover,
+      );
+      expect(r1).toHaveLength(3);
+      expect(s.state.sourceStatus).toBe('live');
+      expect(s.state.signals.level_m).toMatchObject({ value: 0, status: 'LIVE' });
+      expect(s.state.signals.p01_run).toMatchObject({ value: false, status: 'LIVE' });
+      expect(s.state.signals.pt01_bar).toMatchObject({
+        value: null,
+        quality: 'missing',
+        status: 'UNKNOWN',
+      });
+      expect(onStale).not.toHaveBeenCalled();
+
+      // status: 'stale' with fresh 53.6s age (like INTAKE-01 in prod!) -> ingested & LIVE
+      const r2 = ingestStation(
+        s,
+        'IPS-03',
+        {
+          ...packet(5000),
+          status: 'stale',
+          last_rx_age_sec: 53.6,
+          data: { IPS_3_Level: 2.1, IPS3_P_1_RUN_FB: true },
+        },
+        false,
+        onStale,
+        now + 5000,
+        onRecover,
+      );
+      expect(r2).toHaveLength(2);
+      expect(s.state.sourceStatus).toBe('live');
+      expect(s.state.signals.level_m).toMatchObject({ value: 2.1, status: 'LIVE' });
+      expect(s.state.signals.p01_run).toMatchObject({ value: true, status: 'LIVE' });
+      expect(onStale).not.toHaveBeenCalled();
+
+      // status: 'offline', arbitrary 'custom_script_flag', or omitted status -> ingested & LIVE
+      for (const [step, status] of [
+        [10000, 'offline'],
+        [15000, 'custom_script_flag'],
+        [20000, undefined],
+      ] as const) {
+        const frame: Record<string, unknown> = {
+          ...packet(step),
+          last_rx_age_sec: 2,
+          data: { IPS_3_Level: 2 + step / 100000 },
+        };
+        if (status === undefined) delete frame.status;
+        else frame.status = status;
+        const rows = ingestStation(
+          s,
+          'IPS-03',
+          frame,
+          false,
+          onStale,
+          now + step,
+          onRecover,
+        );
+        expect(rows).toHaveLength(1);
+        expect(s.state.sourceStatus).toBe('live');
+        expect(s.state.signals.level_m.status).toBe('LIVE');
+      }
+      expect(onStale).not.toHaveBeenCalled();
+
+      const invalidSchemaWarnings = warnSpy.mock.calls.filter(([msg]) =>
+        String(msg).includes('invalid_schema'),
+      );
+      expect(invalidSchemaWarnings).toEqual([]);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('routes genuinely age-stale captures (e.g. IPS-06 at 2468s) to markSourceStale as stale without fake fresh rows or downgrading OFFLINE', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const s = setup();
@@ -337,24 +429,24 @@ describe('visu_off handling, fractional ms ts_ist, and sticky-stale recovery', (
       expect(first).toHaveLength(3);
       expect(s.state.sourceStatus).toBe('live');
 
-      const visuOffPacket = {
+      const oldPacket = {
         ...packet(5000),
         status: 'visu_off',
-        last_rx_age_sec: 312.5,
+        last_rx_age_sec: 2468.1,
       };
-      const r1 = ingestStation(s, 'IPS-03', visuOffPacket, false, onStale, now + 5000, onRecover);
+      const r1 = ingestStation(s, 'IPS-03', oldPacket, false, onStale, now + 5000, onRecover);
       expect(r1).toEqual([]);
-      expect(s.state.sourceStatus).toBe('visu_off');
+      expect(s.state.sourceStatus).toBe('stale');
       expect(s.state.signals.level_m).toMatchObject({ value: 0, status: 'STALE' });
       expect(s.state.signals.p01_run).toMatchObject({ value: false, status: 'STALE' });
       expect(onStale).toHaveBeenCalledTimes(1);
       expect(onRecover).not.toHaveBeenCalled();
 
-      // Repeated visu_off heartbeats must not spam broadcasts or invalid_schema logs
+      // Repeated age-stale heartbeats must not spam broadcasts or invalid_schema logs
       const r2 = ingestStation(
         s,
         'IPS-03',
-        { ...packet(10000), status: 'visu_off', last_rx_age_sec: 317.5 },
+        { ...packet(10000), status: 'visu_off', last_rx_age_sec: 2473.1 },
         false,
         onStale,
         now + 10000,
@@ -363,7 +455,7 @@ describe('visu_off handling, fractional ms ts_ist, and sticky-stale recovery', (
       expect(r2).toEqual([]);
       expect(onStale).toHaveBeenCalledTimes(1);
 
-      // Signals that age to OFFLINE stay OFFLINE when further visu_off packets arrive
+      // Signals that age to OFFLINE stay OFFLINE when further age-stale packets arrive
       s.refresh(now + env.FRESHNESS_OFFLINE_SECONDS * 1000);
       expect(s.state.signals.level_m.status).toBe('OFFLINE');
       ingestStation(
@@ -380,7 +472,7 @@ describe('visu_off handling, fractional ms ts_ist, and sticky-stale recovery', (
         onRecover,
       );
       expect(s.state.signals.level_m.status).toBe('OFFLINE');
-      expect(s.state.sourceStatus).toBe('visu_off');
+      expect(s.state.sourceStatus).toBe('stale');
 
       const invalidSchemaWarnings = warnSpy.mock.calls.filter(([msg]) =>
         String(msg).includes('invalid_schema'),
@@ -391,11 +483,11 @@ describe('visu_off handling, fractional ms ts_ist, and sticky-stale recovery', (
     }
   });
 
-  it('handles IPS-20-style all-null visu_off packet honestly without faking LIVE', () => {
+  it('handles IPS-20-style all-null data with last_rx_age_sec: null honestly as missing/UNKNOWN and never LIVE or 0', () => {
     const s = new IpsStore('IPS-20', siteTags['IPS-20']);
     s.setConnected(true);
     const onStale = vi.fn();
-    const res = ingestStation(
+    ingestStation(
       s,
       'IPS-20',
       {
@@ -416,15 +508,24 @@ describe('visu_off handling, fractional ms ts_ist, and sticky-stale recovery', (
       onStale,
       now,
     );
-    expect(res).toEqual([]);
-    expect(onStale).toHaveBeenCalledTimes(1);
-    expect(s.state.sourceStatus).toBe('visu_off');
+    expect(onStale).not.toHaveBeenCalled();
+    const mappedSignals = Object.entries(s.state.signals).filter(
+      ([id]) => id in siteTags['IPS-20'],
+    );
+    expect(mappedSignals).toHaveLength(Object.keys(siteTags['IPS-20']).length);
+    for (const [, sig] of mappedSignals) {
+      expect(sig).toMatchObject({
+        value: null,
+        quality: 'missing',
+        status: 'UNKNOWN',
+      });
+    }
     expect(
       Object.values(s.state.signals).every((sig) => sig.status !== 'LIVE'),
     ).toBe(true);
   });
 
-  it('recovers from sticky visu_off/stale when a fresh live packet carries all unchanged deduped tags', () => {
+  it('recovers from age-stale when a fresh packet (even with status: visu_off) carries all unchanged deduped tags', () => {
     const s = setup();
     const onStale = vi.fn();
     const onRecover = vi.fn();
@@ -432,7 +533,7 @@ describe('visu_off handling, fractional ms ts_ist, and sticky-stale recovery', (
     expect(
       ingestStation(s, 'IPS-03', packet(0), false, onStale, now, onRecover),
     ).toHaveLength(3);
-    // visu_off at now + 5000
+    // Genuinely old sample at now + 5000
     expect(
       ingestStation(
         s,
@@ -444,16 +545,16 @@ describe('visu_off handling, fractional ms ts_ist, and sticky-stale recovery', (
         onRecover,
       ),
     ).toEqual([]);
-    expect(s.state.sourceStatus).toBe('visu_off');
+    expect(s.state.sourceStatus).toBe('stale');
     expect(s.state.signals.level_m.status).toBe('STALE');
     expect(onStale).toHaveBeenCalledTimes(1);
 
-    // Fresh live packet at now + 6000 with last_rx_age_sec = 7.5 -> reconstructed
-    // sampledAt = now - 1500 (exact same ms & values -> records.length === 0!).
+    // Fresh packet at now + 6000 (even flagged visu_off!) with last_rx_age_sec = 7.5 ->
+    // reconstructed sampledAt = now - 1500 (exact same ms & values -> records.length === 0!).
     const recovered = ingestStation(
       s,
       'IPS-03',
-      { ...packet(6000), status: 'live', last_rx_age_sec: 7.5 },
+      { ...packet(6000), status: 'visu_off', last_rx_age_sec: 7.5 },
       false,
       onStale,
       now + 6000,

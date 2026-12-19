@@ -159,10 +159,7 @@ function Station({ id }: { id: IpsStationId }) {
     if (selected) dialog.current?.showModal();
   }, [selected]);
   const statusSummary = getStationStatusSummary(state);
-  const statusNote = formatStationStatusNote(
-    statusSummary,
-    state?.sourceStatus,
-  );
+  const statusNote = formatStationStatusNote(statusSummary);
   const status = plantStatus(state, connected);
   function sample(key: IpsSignalId) {
     const s = state?.signals[key];
@@ -360,12 +357,7 @@ function Station({ id }: { id: IpsStationId }) {
                 data-testid="ips-status"
                 title={statusNote ?? undefined}
               >
-                {formatStationStatusLabel(
-                  status,
-                  statusSummary,
-                  'LIVE',
-                  state?.sourceStatus,
-                )}
+                {formatStationStatusLabel(status, statusSummary, 'LIVE')}
               </span>
             </h1>
             <p className="ips-route">{meta.routeName}</p>
@@ -392,12 +384,7 @@ function Station({ id }: { id: IpsStationId }) {
                 ' · ' +
                 meta.routeName +
                 ' · ' +
-                formatStationStatusLabel(
-                  status,
-                  statusSummary,
-                  'LIVE',
-                  state?.sourceStatus,
-                )
+                formatStationStatusLabel(status, statusSummary, 'LIVE')
               }
               footer={dock}
             >

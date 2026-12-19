@@ -460,8 +460,8 @@ describe('OHTDetailProcess FAULT vs OFFLINE badge', () => {
   });
 });
 
-describe('visu_off operator clarity and IPS OFFLINE sample age', () => {
-  it('labels STALE and OFFLINE stations with Visu+ Off and never reports LIVE', () => {
+describe('no Visu+ Off wording and IPS OFFLINE sample age', () => {
+  it('never renders Visu+ Off or visu_off in station status labels or notes', () => {
     const staleSummary = {
       mappedCount: 4,
       liveCount: 0,
@@ -475,35 +475,34 @@ describe('visu_off operator clarity and IPS OFFLINE sample age', () => {
       staleCount: 0,
       offlineCount: 4,
     };
-    expect(
-      formatStationStatusLabel('STALE', staleSummary, 'Online (Live)', 'visu_off'),
-    ).toBe('STALE · Visu+ Off');
-    expect(
-      formatStationStatusLabel('OFFLINE', offlineSummary, 'LIVE', 'visu_off'),
-    ).toBe('OFFLINE · Visu+ Off');
-    expect(formatStationStatusNote(offlineSummary, 'visu_off')).toBe(
-      'Visu+ Off (upstream capture paused)',
+    expect(formatStationStatusLabel('STALE', staleSummary, 'Online (Live)')).toBe(
+      'STALE',
     );
+    expect(formatStationStatusLabel('OFFLINE', offlineSummary, 'LIVE')).toBe(
+      'OFFLINE',
+    );
+    expect(formatStationStatusNote(offlineSummary)).toBeNull();
     expect(
       formatStationStatusLabel(
         'LIVE',
         { ...staleSummary, liveCount: 4, staleCount: 0 },
         'Online (Live)',
-        'live',
       ),
     ).toBe('Online (Live)');
-    // Never append Visu+ Off to pretend LIVE
-    expect(
-      formatStationStatusLabel(
-        'LIVE',
-        { ...staleSummary, liveCount: 4, staleCount: 0 },
-        'Online (Live)',
-        'visu_off',
-      ),
-    ).toBe('Online (Live)');
+    const partialSummary = {
+      mappedCount: 10,
+      liveCount: 4,
+      staleCount: 0,
+      offlineCount: 0,
+      faultCount: 0,
+      unavailableCount: 6,
+    };
+    expect(formatStationStatusNote(partialSummary)).toBe(
+      '4/10 live · 6 unavailable',
+    );
   });
 
-  it('renders Visu+ Off status and compact SampleAge for OFFLINE signals on IpsPage', () => {
+  it('renders clean OFFLINE status without Visu+ Off and keeps compact SampleAge on IpsPage', () => {
     const ips01 = makeIpsState('IPS-01');
     ips01.sourceStatus = 'visu_off';
     const oldSample = new Date(Date.now() - (16 * 60_000 + 30_000)).toISOString();
@@ -547,15 +546,17 @@ describe('visu_off operator clarity and IPS OFFLINE sample age', () => {
         ),
       ),
     );
-    expect(html).toContain('OFFLINE · Visu+ Off');
-    expect(html).toContain('Visu+ Off (upstream capture paused)');
+    expect(html).toContain('>OFFLINE<');
+    expect(html).not.toContain('Visu+ Off');
+    expect(html).not.toContain('visu_off');
+    expect(html).not.toContain('upstream capture paused');
     expect(html).toMatch(/data-ips-signal="flow_m3h"[\s\S]*?OFFLINE[\s\S]*?16m/);
     expect(html).not.toContain('>LIVE<');
   });
 
-  it('surfaces Visu+ Off in the WtpScene IntakeBank inset when Intake is OFFLINE', () => {
+  it('renders clean OFFLINE age readout without Visu+ Off in WtpScene IntakeBank', () => {
     const intake = createEmptyIntakeState();
-    const oldSample = new Date(Date.now() - 15 * 60_000).toISOString();
+    const oldSample = new Date(Date.now() - (15 * 60_000 + 30_000)).toISOString();
     intake.sourceStatus = 'visu_off';
     intake.sampledAt = oldSample;
     intake.signals.flow_m3h = {
@@ -585,8 +586,11 @@ describe('visu_off operator clarity and IPS OFFLINE sample age', () => {
         createElement(WtpScene, { state: wtp }),
       ),
     );
-    expect(html).toContain('data-source-status="visu_off"');
-    expect(html).toContain('Intake Well — OFFLINE · Visu+ Off');
-    expect(html).toContain('>Visu+ Off<');
+    expect(html).not.toContain('Visu+ Off');
+    expect(html).not.toContain('visu_off');
+    expect(html).not.toContain('data-intake-visu-off');
+    expect(html).not.toContain('data-source-status');
+    expect(html).toContain('Intake Well — OFFLINE');
+    expect(html).toMatch(/data-intake-age-badge="true"[\s\S]*?OFFLINE · 15m/);
   });
 });

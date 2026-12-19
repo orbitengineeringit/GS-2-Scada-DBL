@@ -7,6 +7,7 @@ import { VerticalTurbinePump } from "../intake/VerticalTurbinePump.js";
 import { available } from "../intake/readings.js";
 import "./wtpIntake.css";
 import { SludgeDetail } from "./SludgeDetail.js";
+import { SampleAge } from "./SampleAge.js";
 import { useLiveTelemetryStore } from "../live/useLiveTelemetry.js";
 import { useNavigate } from "react-router-dom";
 import {
@@ -675,15 +676,10 @@ function IntakeBank({ children }: React.PropsWithChildren) {
     }
   const intakeStatus =
     state && intake && !intake.isDemo ? plantStatus(intake, true) : null;
-  const intakeVisuOff = Boolean(
-    state &&
-      intake &&
-      !intake.isDemo &&
-      intake.sourceStatus === "visu_off" &&
-      (intakeStatus === "STALE" || intakeStatus === "OFFLINE"),
-  );
-  const intakeBankTitle = intakeVisuOff
-    ? `Intake Well — ${intakeStatus} · Visu+ Off (upstream capture paused)`
+  const intakeStaleOrOffline =
+    intakeStatus === "STALE" || intakeStatus === "OFFLINE";
+  const intakeBankTitle = intakeStaleOrOffline
+    ? `Intake Well — ${intakeStatus}`
     : undefined;
   return (
     <SceneData.Provider
@@ -694,21 +690,15 @@ function IntakeBank({ children }: React.PropsWithChildren) {
       }}
     >
       <intakeEvidence.Provider value={state ? intake : null}>
-        <g
-          data-intake-bank="true"
-          data-source-status={
-            state && intake?.sourceStatus ? intake.sourceStatus : undefined
-          }
-          aria-label={intakeBankTitle}
-        >
+        <g data-intake-bank="true" aria-label={intakeBankTitle}>
           {intakeBankTitle && <title>{intakeBankTitle}</title>}
           {children}
-          {intakeVisuOff && (
-            <g data-intake-visu-off="true" pointerEvents="none">
+          {intakeStaleOrOffline && intake?.sampledAt && (
+            <g data-intake-age-badge="true" pointerEvents="none">
               <rect
-                x="116"
+                x="111"
                 y="205"
-                width="54"
+                width="64"
                 height="12"
                 rx="3"
                 fill="#475569"
@@ -718,11 +708,11 @@ function IntakeBank({ children }: React.PropsWithChildren) {
                 x="143"
                 y="213.5"
                 textAnchor="middle"
-                fontSize="7.2"
+                fontSize="6.8"
                 fontWeight="700"
                 fill="#f8fafc"
               >
-                Visu+ Off
+                {intakeStatus} · <SampleAge compact sampledAt={intake.sampledAt} />
               </text>
             </g>
           )}
