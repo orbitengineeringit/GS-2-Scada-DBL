@@ -458,6 +458,7 @@ class MqttGateway {
     });
 
     this.client.on('connect', () => {
+      const now = Date.now();
       wsManager.isBrokerConnected = true;
       intakeStore.setConnected(true);
       wtpStore.setConnected(true);
@@ -468,7 +469,11 @@ class MqttGateway {
         if (!topic) continue;
         topics.push(topic);
         store.setConnected(true);
+        if (store.refresh(now)) wsManager.broadcastIps(store.state);
       }
+      if (intakeStore.refresh(now)) wsManager.broadcastIntake();
+      if (wtpStore.refresh(now)) wsManager.broadcastWtp();
+      wsManager.broadcastHeartbeat();
       if (env.MQTT_WTP_TOPIC) topics.push(env.MQTT_WTP_TOPIC);
       if (env.ENABLE_DEMO_SIMULATOR) {
         topics.push(`${env.MQTT_TOPIC_PREFIX}/demo/+/telemetry`);
@@ -487,15 +492,15 @@ class MqttGateway {
     });
 
     this.client.on('close', () => {
+      // Do NOT immediately slam sampled process signals to OFFLINE on a brief
+      // broker reconnect blip; freshness ages them naturally via sampledAt.
       wsManager.isBrokerConnected = false;
       intakeStore.setConnected(false);
-      wsManager.broadcastIntake();
       for (const { store } of Object.values(ipsStations)) {
         store.setConnected(false);
-        wsManager.broadcastIps(store.state);
       }
       wtpStore.setConnected(false);
-      wsManager.broadcastWtp();
+      wsManager.broadcastHeartbeat();
     });
 
     this.client.on('error', (err) => {

@@ -33,13 +33,23 @@ describe('WTP field adapter', () => {
     store.setConnected(false);
     store.setConnected(true);
     store.refresh(now + 5000);
-    expect(store.state.signals.clf01_run.status).toBe('OFFLINE');
+    // Brief reconnect blip does not slam fresh signals to sticky OFFLINE
+    expect(store.state.signals.clf01_run.status).toBe('LIVE');
     store.ingest(data(3, { level: 80 }, 6), false, now + 6000);
     expect(store.state.signals.cwr_level_pct).toMatchObject({
       value: 80,
       status: 'LIVE',
     });
+    expect(store.state.signals.clf01_run.status).toBe('LIVE');
+    // Ages naturally to STALE at >= 3s and OFFLINE at >= 10s
+    store.refresh(now + 7500);
+    expect(store.state.signals.clf01_run.status).toBe('STALE');
+    store.refresh(now + 14000);
     expect(store.state.signals.clf01_run.status).toBe('OFFLINE');
+    // Recovery via refresh if a fresh signal was previously OFFLINE
+    store.state.signals.clf01_run.sampledAt = new Date(now + 13500).toISOString();
+    store.refresh(now + 14000);
+    expect(store.state.signals.clf01_run.status).toBe('LIVE');
   });
   it('validates calibrated ranges, real boolean feedback and packet identity', () => {
     const store = new WtpStore({

@@ -58,9 +58,17 @@ describe('Intake signal isolation and recovery', () => {
     store.setConnected(false);
     store.setConnected(true);
     store.ingest(packet(3, 3200, { run: good(true) }), true, start + 3200);
-    expect(store.state.signals.p03_run.status).toBe('OFFLINE');
+    // Brief broker reconnect blip does NOT slam fresh signals to sticky OFFLINE;
+    // retained packet is still rejected and cannot refresh p03_run.
+    expect(store.state.signals.p03_run.status).toBe('LIVE');
+    expect(store.state.signals.p03_run.sampledAt).toBe(new Date(start + 3100).toISOString());
     store.ingest(packet(4, 3300, { pt: good(1.2) }), false, start + 3300);
     expect(store.state.signals.pt02_bar.status).toBe('LIVE');
+    expect(store.state.signals.p03_run.status).toBe('LIVE');
+    // Prolonged silence ages naturally to STALE and OFFLINE
+    store.refresh(start + 6100);
+    expect(store.state.signals.p03_run.status).toBe('STALE');
+    store.refresh(start + 9100);
     expect(store.state.signals.p03_run.status).toBe('OFFLINE');
   });
   it('rejects replay and clock errors and accepts a reported totalizer reset to zero', () => {
@@ -70,7 +78,7 @@ describe('Intake signal isolation and recovery', () => {
       packet(5, 20, { total: good(2) }),
       packet(4, 30, { total: good(3) }),
       packet(6, -1, { total: good(4) }),
-      packet(7, 91000, { total: good(5) }),
+      packet(7, 305_000, { total: good(5) }),
     ]) {
       expect(store.ingest(invalid, false, start + 100)).toHaveLength(0);
     }

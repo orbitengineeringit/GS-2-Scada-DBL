@@ -49,7 +49,7 @@ describe('IPS telemetry', () => {
     expect(store.ingest(sample, true, now)).toEqual([]);
     expect(
       store.ingest(
-        { ...sample, ts: new Date(now + 5000).toISOString() },
+        { ...sample, ts: new Date(now + 305_000).toISOString() },
         false,
         now,
       ),
@@ -97,6 +97,9 @@ describe('IPS telemetry', () => {
     store.setConnected(false);
     store.setConnected(true);
     store.refresh(next + 1);
+    // Brief reconnect blip does not slam signals to sticky OFFLINE; status reflects true age
+    expect(store.state.signals.flow_m3h.status).toBe('STALE');
+    store.refresh(now + env.FRESHNESS_OFFLINE_SECONDS * 1000);
     expect(store.state.signals.flow_m3h.status).toBe('OFFLINE');
   });
   it('keeps demo station history isolated even at equal timestamps', async () => {

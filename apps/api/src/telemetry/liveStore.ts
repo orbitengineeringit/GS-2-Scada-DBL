@@ -118,13 +118,13 @@ class LiveTelemetryStore {
     const validSampledMs = Number.isFinite(sampledMs);
     const ageSeconds = validSampledMs ? Math.max(0, Math.floor((now - sampledMs) / 1000)) : env.FRESHNESS_OFFLINE_SECONDS + 1;
 
-    // Determine status
+    // Determine status (aligned >= boundary with ProcessStore)
     let status: TelemetryStatus = 'LIVE';
-    if (!validSampledMs || ageSeconds > env.FRESHNESS_OFFLINE_SECONDS) {
+    if (!validSampledMs || ageSeconds >= env.FRESHNESS_OFFLINE_SECONDS) {
       status = 'OFFLINE';
     } else if (isDemo) {
       status = 'DEMO';
-    } else if (ageSeconds > env.FRESHNESS_STALE_SECONDS) {
+    } else if (ageSeconds >= env.FRESHNESS_STALE_SECONDS) {
       status = 'STALE';
     }
 
@@ -221,9 +221,9 @@ class LiveTelemetryStore {
       const prevStatus = state.status;
       let newStatus: TelemetryStatus = state.isDemo ? 'DEMO' : 'LIVE';
 
-      if (ageSeconds > env.FRESHNESS_OFFLINE_SECONDS) {
+      if (ageSeconds >= env.FRESHNESS_OFFLINE_SECONDS) {
         newStatus = 'OFFLINE';
-      } else if (ageSeconds > env.FRESHNESS_STALE_SECONDS) {
+      } else if (ageSeconds >= env.FRESHNESS_STALE_SECONDS) {
         newStatus = 'STALE';
       }
 

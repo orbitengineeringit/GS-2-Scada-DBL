@@ -1,4 +1,5 @@
 import {
+  DEFAULT_MAX_FUTURE_SKEW_MS,
   IntakeObservationSchema,
   isValidTelemetryTimestamp,
   type IntakeRecord,
@@ -8,6 +9,7 @@ import {
   type IpsPacketSchema,
 } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
+
 type ProcessState<Id extends string> = {
   signals: Record<Id, IntakeSignal>;
   isDemo: boolean;
@@ -19,14 +21,80 @@ type ProcessObservation<Id extends string> = Pick<
   'sampledAt' | 'quality' | 'value'
 > & { signal: Id };
 
+export interface ProcessIngestOptions {
+  publishedMs?: number;
+  allowSameSecond?: boolean;
+}
+
+const BAD_LOG_INTERVAL_MS = 60_000;
+const MAX_BAD_LOG_KEYS = 512;
+const lastBadLogAt = new Map<string, number>();
+
+function logBadSignalRateLimited(
+  station: string,
+  signal: string,
+  rawValue: unknown,
+  reason: string,
+) {
+  const key = `${station}:${signal}:${reason}`;
+  const now = Date.now();
+  const prev = lastBadLogAt.get(key) ?? 0;
+  if (now - prev < BAD_LOG_INTERVAL_MS) return;
+  if (lastBadLogAt.size >= MAX_BAD_LOG_KEYS && !lastBadLogAt.has(key)) {
+    const oldest = lastBadLogAt.keys().next().value;
+    if (oldest !== undefined) lastBadLogAt.delete(oldest);
+  }
+  lastBadLogAt.set(key, now);
+  const valueDesc =
+    rawValue === null
+      ? 'null'
+      : rawValue === undefined
+        ? 'undefined'
+        : typeof rawValue === 'string'
+          ? JSON.stringify(rawValue.slice(0, 64))
+          : typeof rawValue === 'number' || typeof rawValue === 'boolean'
+            ? String(rawValue)
+            : typeof rawValue;
+  console.warn(
+    `[Telemetry][${station}] Signal rejected as bad: signal=${signal} typeof=${typeof rawValue} value=${valueDesc} reason=${reason}`,
+  );
+}
+
+/**
+ * Clamp tiny negative 4-20 mA zero-drift on physically non-negative analog sensors
+ * while leaving genuine out-of-range faults untouched so validation rejects them.
+ */
+export function clampZeroDrift(id: string, value: number): number {
+  if (value >= 0 || !Number.isFinite(value)) return value;
+  if (
+    id.endsWith('_level_pct') ||
+    id === 'level_pct' ||
+    id.endsWith('_pct')
+  ) {
+    return value >= -0.5 ? 0 : value;
+  }
+  if (
+    id.endsWith('_level_m') ||
+    id === 'level_m' ||
+    id.endsWith('_ntu') ||
+    id.endsWith('_mgl') ||
+    id.endsWith('_bar') ||
+    id.endsWith('_flow_m3h') ||
+    id === 'flow_m3h'
+  ) {
+    return value >= -0.05 ? 0 : value;
+  }
+  return value;
+}
+
 export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
-  // Three nominal 5 s publish periods. Omitted numeric channels keep their
-  // original timestamp only in live state. Never carry a drive or trip bit.
-  private readonly omittedUntil = new Map<Id, number>();
   private boot = '';
   private seq = -1;
+  private lastPublishedMs: number | null = null;
   private retiredBoots = new Set<string>();
   private connected = false;
+  // A publisher can keep sending heartbeat packets after losing the field device.
+  private staleSince: number | null = null;
 
   constructor(
     readonly state: State,
@@ -37,13 +105,12 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
       | typeof WtpPacketSchema
       | typeof IpsPacketSchema,
     private validValue: (id: Id, value: number | boolean) => boolean,
-
     readonly demo = false,
     private staleSeconds = env.FRESHNESS_STALE_SECONDS,
     private offlineSeconds = env.FRESHNESS_OFFLINE_SECONDS,
+    private stationLabel = 'PROCESS',
   ) {
     this.state.isDemo = demo;
-
     this.state.prototypeBroker = !/^(mqtts|wss):/.test(env.MQTT_BROKER_URL);
     for (const id of this.ids) {
       if (mapping[id]) this.state.signals[id].status = 'UNKNOWN';
@@ -52,35 +119,15 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
 
   setConnected(value: boolean) {
     this.connected = value;
-    if (!value && !this.demo) {
-      for (const signal of Object.values<IntakeSignal>(this.state.signals)) {
-        if (signal.sampledAt) signal.status = 'OFFLINE';
-      }
-    }
   }
 
   refresh(now = Date.now()) {
     let changed = false;
-    for (const [id, deadline] of this.omittedUntil) {
-      const signal = this.state.signals[id];
-      if (signal.status === 'OFFLINE' || signal.status === 'STALE') {
-        this.omittedUntil.delete(id);
-      } else if (now >= deadline) {
-        this.omittedUntil.delete(id);
-        this.state.signals[id] = {
-          ...signal,
-          value: null,
-          quality: 'missing',
-          status: 'UNKNOWN',
-        };
-        changed = true;
-      }
-    }
     for (const signal of Object.values<IntakeSignal>(this.state.signals)) {
-      if (!signal.sampledAt || signal.status === 'OFFLINE') continue;
+      if (!signal.sampledAt) continue;
       const age = (now - Date.parse(signal.sampledAt)) / 1000;
       const status =
-        (!this.demo && !this.connected) || age >= this.offlineSeconds
+        age >= this.offlineSeconds
           ? 'OFFLINE'
           : this.staleSince !== null || age >= this.staleSeconds
             ? 'STALE'
@@ -99,11 +146,11 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
     return changed;
   }
 
-  // A publisher can keep sending heartbeat packets after losing the field device.
-  private staleSince: number | null = null;
   markSourceStale(ms: number) {
-    if (this.state.sampledAt && ms < Date.parse(this.state.sampledAt))
-      return false;
+    const refMs =
+      this.lastPublishedMs ??
+      (this.state.sampledAt ? Date.parse(this.state.sampledAt) : null);
+    if (refMs !== null && ms < refMs) return false;
     if (this.staleSince !== null && ms <= this.staleSince) return false;
     this.staleSince = ms;
     for (const id of this.ids) {
@@ -119,29 +166,71 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
     retained = false,
     now = Date.now(),
     omitted?: ReadonlySet<string>,
+    opts?: ProcessIngestOptions,
   ): ProcessObservation<Id>[] {
     if (retained || (!this.connected && !this.demo)) return [];
     const packet = this.packetSchema.safeParse(raw);
-    if (!packet.success) return [];
+    if (!packet.success) {
+      logBadSignalRateLimited(
+        this.stationLabel,
+        '<packet>',
+        null,
+        `invalid_packet_schema:${packet.error.issues[0]?.message ?? 'unknown'}`,
+      );
+      return [];
+    }
     const { ts, boot_id, seq, signals } = packet.data;
     const sampledMs = Date.parse(ts);
-    if (this.staleSince !== null && sampledMs <= this.staleSince) return [];
-    // RTU and gateway millisecond clocks may straddle the same second.
+    const publishedMs = opts?.publishedMs ?? sampledMs;
+    const allowSameSecond = opts?.allowSameSecond === true;
+    const stationId =
+      'device_id' in packet.data ? String(packet.data.device_id) : this.stationLabel;
+
+    // Compare staleSince on the same timebase (publishedMs when available).
+    if (this.staleSince !== null) {
+      if (publishedMs <= this.staleSince) return [];
+      // Only allow recovery if the reconstructed sample itself is fresh.
+      if (now - sampledMs >= this.staleSeconds * 1000) return [];
+    }
+
     if (
-      !isValidTelemetryTimestamp(ts, now, 1000) ||
+      !isValidTelemetryTimestamp(ts, now, DEFAULT_MAX_FUTURE_SKEW_MS) ||
       this.retiredBoots.has(boot_id)
-    )
+    ) {
+      if (!this.retiredBoots.has(boot_id)) {
+        logBadSignalRateLimited(
+          stationId,
+          '<packet>',
+          ts,
+          `timestamp_skew_max_${DEFAULT_MAX_FUTURE_SKEW_MS}ms`,
+        );
+      }
       return [];
-    if (this.state.sampledAt && sampledMs < Date.parse(this.state.sampledAt))
-      return [];
-    if (this.boot === boot_id && this.seq >= seq) return [];
+    }
+
+    const isSameBoot = this.boot === boot_id;
+    if (allowSameSecond) {
+      // For station envelopes keyed on integer ts_unix: drop only genuinely older
+      // published packets, allowing same-second updates and last_rx_age_sec jitter.
+      if (isSameBoot && this.lastPublishedMs !== null && publishedMs < this.lastPublishedMs) {
+        return [];
+      }
+    } else {
+      if (this.state.sampledAt && sampledMs < Date.parse(this.state.sampledAt)) {
+        return [];
+      }
+      if (isSameBoot && this.seq >= seq) return [];
+    }
+
     const sampledAt = new Date(sampledMs).toISOString();
     const receivedAt = new Date(now).toISOString();
     const records: ProcessObservation<Id>[] = [];
     for (const id of this.ids) {
       const tag = this.mapping[id];
       if (!tag || !Object.hasOwn(signals, tag)) continue;
-      if (this.state.signals[id].sampledAt === sampledAt) continue;
+      // Preserve last known value & timestamp for omitted tags (numeric AND boolean).
+      if (omitted?.has(tag)) continue;
+
       const observation = IntakeObservationSchema.safeParse(signals[tag]);
       let rawValue = observation.success ? observation.data.value : null;
       if (id.endsWith('_run') && (rawValue === 'ON' || rawValue === 'OFF')) {
@@ -152,33 +241,59 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
       let quality = observation.success
         ? observation.data.quality
         : ('bad' as const);
-      if (typeof rawValue === 'string' || (value !== null && !this.validValue(id, value))) {
-        quality = 'bad';
+      let badReason: string | null = observation.success ? null : 'schema_parse_failed';
+
+      if (typeof rawValue === 'number' && quality === 'good') {
+        value = clampZeroDrift(id, rawValue);
       }
-      if (quality !== 'good') value = null;
+      if (typeof rawValue === 'string') {
+        quality = 'bad';
+        badReason = 'unexpected_string';
+      } else if (value !== null && !this.validValue(id, value)) {
+        quality = 'bad';
+        badReason = 'out_of_range';
+      } else if (quality === 'bad' && badReason === null) {
+        badReason = 'incoming_bad_quality';
+      } else if (quality === 'uncertain' && badReason === null) {
+        badReason = 'incoming_uncertain_quality';
+      }
+      if (quality !== 'good') {
+        if (quality !== 'missing') {
+          logBadSignalRateLimited(
+            stationId,
+            id,
+            observation.success ? observation.data.value : signals[tag],
+            badReason ?? quality,
+          );
+        }
+        value = null;
+      }
       if (value === null && quality === 'good') quality = 'missing';
+
       const previous = this.state.signals[id];
-      const deadline = previous.sampledAt
-        ? Date.parse(previous.sampledAt) + 15_000
-        : 0;
+      const prevSampledMs = previous.sampledAt ? Date.parse(previous.sampledAt) : null;
+      const sameValueAndQuality =
+        previous.value === value && previous.quality === quality;
+
+      // Deduplicate exact replays per signal without dropping value/quality changes
+      // that collide on the same reconstructed millisecond.
       if (
-        omitted?.has(tag) &&
-        previous.status === 'LIVE' &&
-        previous.quality === 'good' &&
-        typeof previous.value === 'number' &&
-        boot_id === this.boot &&
-        now < deadline
+        prevSampledMs !== null &&
+        previous.sampledAt === sampledAt &&
+        sameValueAndQuality
       ) {
-        this.omittedUntil.set(id, deadline);
-        records.push({
-          signal: id,
-          sampledAt,
-          value: null,
-          quality: 'missing',
-        });
         continue;
       }
-      this.omittedUntil.delete(id);
+      // Avoid regressing an unchanged signal's timestamp due to last_rx_age_sec jitter.
+      if (
+        allowSameSecond &&
+        prevSampledMs !== null &&
+        sampledMs < prevSampledMs &&
+        sameValueAndQuality
+      ) {
+        continue;
+      }
+
       this.state.signals[id] = {
         value,
         quality,
@@ -196,8 +311,15 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
     }
     this.staleSince = null;
     this.boot = boot_id;
-    this.seq = seq;
-    this.state.sampledAt = sampledAt;
+    this.seq = Math.max(this.seq, seq);
+    if (!isSameBoot) this.seq = seq;
+    this.lastPublishedMs =
+      isSameBoot && this.lastPublishedMs !== null
+        ? Math.max(this.lastPublishedMs, publishedMs)
+        : publishedMs;
+    if (!this.state.sampledAt || sampledMs >= Date.parse(this.state.sampledAt)) {
+      this.state.sampledAt = sampledAt;
+    }
     this.refresh(now);
     return records;
   }

@@ -41,6 +41,7 @@ export class WtpStore extends ProcessStore<WtpSignalId, WtpLiveState> {
       demo,
       staleSeconds,
       offlineSeconds,
+      'WTP-01',
     );
   }
 }

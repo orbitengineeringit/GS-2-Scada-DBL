@@ -18,9 +18,10 @@ import { wtpStore } from '../telemetry/wtpStore.js';
 import { scadaDb } from '../storage/db.js';
 
 const MAX_WS_CLIENTS = 200;
-const MAX_WS_BUFFERED_BYTES = 256 * 1024; // 256 KB soft backpressure threshold
-const MAX_WS_HARD_BUFFERED_BYTES = 1024 * 1024; // 1 MB hard slow-client cutoff
+const MAX_WS_BUFFERED_BYTES = 1024 * 1024; // 1 MiB soft backpressure threshold
+const MAX_WS_HARD_BUFFERED_BYTES = 2 * 1024 * 1024; // 2 MiB hard slow-client cutoff
 const MAX_CLIENT_MESSAGE_BYTES = 4096; // 4 KB max inbound client frame
+const WTP_BROADCAST_INTERVAL_MS = 1000; // Coalesce analog-only full WTP snapshots
 
 function getRawDataByteLength(data: RawData): number {
   if (typeof data === 'string') return Buffer.byteLength(data, 'utf8');
@@ -43,6 +44,9 @@ class WebSocketManager {
   private sessions = new WeakMap<WebSocket, () => boolean>();
   private startTime = Date.now();
   public isBrokerConnected = false;
+  private lastWtpBroadcastAt = 0;
+  private wtpBroadcastTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastWtpSignalSignature = new Map<string, string>();
 
   private removeClient(ws: WebSocket): void {
     this.clients.delete(ws);
@@ -72,7 +76,8 @@ class WebSocketManager {
     }
 
     if (!isCritical && ws.bufferedAmount > MAX_WS_BUFFERED_BYTES) {
-      // Drop non-critical delta/heartbeat for backed-up slow consumer (PRD §5.2)
+      // Drop non-critical telemetry delta for backed-up slow consumer (PRD §5.2).
+      // Heartbeats are sent with isCritical=true so backpressure never starves them.
       return;
     }
 
@@ -127,7 +132,7 @@ class WebSocketManager {
             storageHealthy: scadaDb.isHealthy,
             uptimeSeconds: Math.floor((Date.now() - this.startTime) / 1000),
           };
-          this.safeSend(ws, JSON.stringify(heartbeat), false);
+          this.safeSend(ws, JSON.stringify(heartbeat), true);
         }
       } catch {
         this.removeClient(ws);
@@ -195,10 +200,57 @@ class WebSocketManager {
     for (const ws of this.clients) this.safeSend(ws, packet);
   }
 
-  broadcastWtp(): void {
+  private hasCriticalWtpChange(): boolean {
+    if (this.lastWtpBroadcastAt === 0) return true;
+    for (const [id, signal] of Object.entries(wtpStore.state.signals)) {
+      const isDiscrete = id.endsWith('_run') || id.endsWith('_trip');
+      const sig = isDiscrete
+        ? `${String(signal.value)}|${signal.quality}|${signal.status}`
+        : `${signal.quality}|${signal.status}`;
+      if (this.lastWtpSignalSignature.get(id) !== sig) return true;
+    }
+    return false;
+  }
+
+  private captureWtpSignature(): void {
+    this.lastWtpSignalSignature.clear();
+    for (const [id, signal] of Object.entries(wtpStore.state.signals)) {
+      const isDiscrete = id.endsWith('_run') || id.endsWith('_trip');
+      const sig = isDiscrete
+        ? `${String(signal.value)}|${signal.quality}|${signal.status}`
+        : `${signal.quality}|${signal.status}`;
+      this.lastWtpSignalSignature.set(id, sig);
+    }
+  }
+
+  private emitWtp(): void {
+    if (this.wtpBroadcastTimer !== null) {
+      clearTimeout(this.wtpBroadcastTimer);
+      this.wtpBroadcastTimer = null;
+    }
     if (!this.clients.size) return;
+    this.lastWtpBroadcastAt = Date.now();
+    this.captureWtpSignature();
     const packet = JSON.stringify({ type: 'wtp.delta', serverSentAt: new Date().toISOString(), wtp: wtpStore.state });
-    for (const ws of this.clients) this.safeSend(ws, packet);
+    for (const ws of Array.from(this.clients)) this.safeSend(ws, packet);
+  }
+
+  broadcastWtp(force = false): void {
+    if (!this.clients.size) return;
+    const now = Date.now();
+    const elapsed = now - this.lastWtpBroadcastAt;
+    if (force || elapsed >= WTP_BROADCAST_INTERVAL_MS || this.hasCriticalWtpChange()) {
+      this.emitWtp();
+      return;
+    }
+    if (this.wtpBroadcastTimer === null) {
+      const delay = Math.max(0, WTP_BROADCAST_INTERVAL_MS - elapsed);
+      this.wtpBroadcastTimer = setTimeout(() => {
+        this.wtpBroadcastTimer = null;
+        this.emitWtp();
+      }, delay);
+      this.wtpBroadcastTimer.unref?.();
+    }
   }
 
   broadcastAlarm(event: AlarmEvent): void {
@@ -231,7 +283,7 @@ class WebSocketManager {
 
     const payload = JSON.stringify(message);
     for (const ws of Array.from(this.clients)) {
-      this.safeSend(ws, payload, false);
+      this.safeSend(ws, payload, true);
     }
   }
 

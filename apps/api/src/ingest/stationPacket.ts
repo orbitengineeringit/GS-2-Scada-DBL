@@ -1,6 +1,26 @@
 import { z } from 'zod';
-import { isValidTelemetryTimestamp } from '@dbl-scada/contracts';
+import {
+  DEFAULT_MAX_FUTURE_SKEW_MS,
+  isValidTelemetryTimestamp,
+} from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
+
+const WARN_INTERVAL_MS = 60_000;
+const MAX_WARN_KEYS = 256;
+const lastWarnAt = new Map<string, number>();
+
+function warnRateLimited(stationId: string, reason: string, detail: string) {
+  const key = `${stationId}:${reason}`;
+  const now = Date.now();
+  const prev = lastWarnAt.get(key) ?? 0;
+  if (now - prev < WARN_INTERVAL_MS) return;
+  if (lastWarnAt.size >= MAX_WARN_KEYS && !lastWarnAt.has(key)) {
+    const oldest = lastWarnAt.keys().next().value;
+    if (oldest !== undefined) lastWarnAt.delete(oldest);
+  }
+  lastWarnAt.set(key, now);
+  console.warn(`[MQTT][${stationId}] Dropped packet (${reason}): ${detail}`);
+}
 
 const packet = z
   .object({
@@ -25,6 +45,7 @@ export function ingestStation<T>(
       retained: boolean,
       now: number,
       omitted?: ReadonlySet<string>,
+      opts?: { publishedMs?: number; allowSameSecond?: boolean },
     ) => T[];
     markSourceStale: (ms: number) => boolean;
   },
@@ -38,18 +59,48 @@ export function ingestStation<T>(
   if (!raw || typeof raw !== 'object' || !('station_id' in raw))
     return store.ingest(raw, false, now);
   const parsed = packet.safeParse(raw);
-  if (!parsed.success) return [];
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    warnRateLimited(
+      id,
+      'invalid_schema',
+      issue ? `${issue.path.join('.') || '<root>'}: ${issue.message}` : 'zod validation failed',
+    );
+    return [];
+  }
   const p = parsed.data;
   const published = p.ts_unix * 1000;
-  if (
-    p.station_id !== id ||
-    p.station_type !== id.split('-')[0].toLowerCase() ||
-    p.source !== (id === 'WTP-01' ? 'opcua_direct' : 'passive_npcap') ||
-    p.tags_live > p.tags_total ||
-    Date.parse(p.ts_ist) !== published ||
-    !isValidTelemetryTimestamp(p.ts_ist, now, 1000)
-  )
+  const expectedType = id.split('-')[0].toLowerCase();
+  const expectedSource = id === 'WTP-01' ? 'opcua_direct' : 'passive_npcap';
+  if (p.station_id !== id) {
+    warnRateLimited(id, 'station_id_mismatch', `got=${p.station_id}`);
     return [];
+  }
+  if (p.station_type !== expectedType) {
+    warnRateLimited(id, 'station_type_mismatch', `got=${p.station_type}`);
+    return [];
+  }
+  if (p.source !== expectedSource) {
+    warnRateLimited(id, 'source_mismatch', `got=${p.source}`);
+    return [];
+  }
+  if (p.tags_live > p.tags_total) {
+    warnRateLimited(id, 'tags_count_invalid', `live=${p.tags_live} total=${p.tags_total}`);
+    return [];
+  }
+  if (Date.parse(p.ts_ist) !== published) {
+    warnRateLimited(id, 'ts_mismatch', `ts_ist=${p.ts_ist} ts_unix=${p.ts_unix}`);
+    return [];
+  }
+  if (!isValidTelemetryTimestamp(p.ts_ist, now, DEFAULT_MAX_FUTURE_SKEW_MS)) {
+    const skewMs = published - now;
+    warnRateLimited(
+      id,
+      'timestamp_skew',
+      `ts_ist=${p.ts_ist} skewMs=${skewMs} maxFutureSkewMs=${DEFAULT_MAX_FUTURE_SKEW_MS}`,
+    );
+    return [];
+  }
   if (
     p.status !== 'live' ||
     p.last_rx_age_sec === null ||
@@ -61,10 +112,11 @@ export function ingestStation<T>(
     return [];
   }
   const signals: Record<string, unknown> = Object.create(null);
-  const omitted = new Set<string>();
   for (const tag of Object.values(store.mapping) as string[]) {
-    if (!Object.hasOwn(p.data, tag)) omitted.add(tag);
-    const value = Object.hasOwn(p.data, tag) ? p.data[tag] : null;
+    // Do NOT inject synthetic { value: null, quality: 'missing' } rows for tags
+    // omitted from a partial packet. Explicit nulls in p.data are preserved honestly.
+    if (!Object.hasOwn(p.data, tag)) continue;
+    const value = p.data[tag];
     signals[tag] = { value, quality: value == null ? 'missing' : 'good' };
   }
   return store.ingest(
@@ -79,6 +131,7 @@ export function ingestStation<T>(
     },
     false,
     now,
-    omitted,
+    undefined,
+    { publishedMs: published, allowSameSecond: true },
   );
 }

@@ -8,7 +8,7 @@ import {
   type IpsStationId,
 } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
-import { ProcessStore } from './processStore.js';
+import { ProcessStore, type ProcessIngestOptions } from './processStore.js';
 
 function validValue(id: IpsSignalId, value: number | boolean) {
   if (id.endsWith('_run') || id.endsWith('_trip'))
@@ -48,6 +48,9 @@ export class IpsStore extends ProcessStore<IpsSignalId, IpsLiveState> {
       IpsPacketSchema,
       validValue,
       demo,
+      env.FRESHNESS_STALE_SECONDS,
+      env.FRESHNESS_OFFLINE_SECONDS,
+      stationId,
     );
   }
   override ingest(
@@ -55,6 +58,7 @@ export class IpsStore extends ProcessStore<IpsSignalId, IpsLiveState> {
     retained = false,
     now = Date.now(),
     omitted?: ReadonlySet<string>,
+    opts?: ProcessIngestOptions,
   ) {
     if (
       !raw ||
@@ -63,7 +67,7 @@ export class IpsStore extends ProcessStore<IpsSignalId, IpsLiveState> {
       raw.device_id !== this.state.stationId
     )
       return [];
-    return super.ingest(raw, retained, now, omitted);
+    return super.ingest(raw, retained, now, omitted, opts);
   }
 }
 const demo = env.ENABLE_DEMO_SIMULATOR && env.NODE_ENV !== 'production';

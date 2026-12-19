@@ -12,7 +12,7 @@ export class IntakeStore extends ProcessStore<IntakeSignalId, IntakeLiveState> {
     super(state, mapping, INTAKE_SIGNAL_IDS, IntakePacketSchema, (id, value) =>
       id.endsWith('_run') || id.endsWith('_trip') ? typeof value === 'boolean' :
       typeof value === 'number' && (id !== 'well_level_pct' || (value >= 0 && value <= 100)) &&
-      (id !== 'totalizer_m3' || value >= 0), demo, staleSeconds, offlineSeconds);
+      (id !== 'totalizer_m3' || value >= 0), demo, staleSeconds, offlineSeconds, 'INTAKE-01');
   }
 }
 const demoEnabled = env.NODE_ENV !== 'production' && env.ENABLE_DEMO_SIMULATOR;

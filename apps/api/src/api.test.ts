@@ -23,6 +23,8 @@ import {
 import { exportWorker, sanitizeCsvCell, sanitizeSpreadsheetText } from './exports/exportWorker.js';
 import { intakeHistory } from './history/intakeHistory.js';
 import { intakeStore } from './telemetry/intakeStore.js';
+import { wsManager } from './live/wsServer.js';
+import { wtpStore } from './telemetry/wtpStore.js';
 
 describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
   let server: FastifyInstance;
@@ -2112,6 +2114,116 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     } finally {
       exportSpy.mockRestore();
       releaseHold?.();
+    }
+  });
+
+  it('WS: Keeps heartbeats critical under soft backpressure and coalesces analog-only WTP broadcasts', async () => {
+    vi.useFakeTimers();
+    const sent: string[] = [];
+    const origLevel = { ...wtpStore.state.signals.cwr_level_pct };
+    const origClf = { ...wtpStore.state.signals.clf01_run };
+    const fakeWs = {
+      readyState: 1, // OPEN
+      bufferedAmount: 1024 * 1024 + 100, // Above 1 MiB soft threshold, below 2 MiB hard cutoff
+      send: (payload: string) => { sent.push(payload); },
+      close: () => {},
+      on: () => {},
+    } as unknown as import('ws').WebSocket;
+
+    try {
+      wsManager.addClient(fakeWs, () => true);
+      sent.length = 0; // Ignore initial snapshot
+
+      // Backpressured client must STILL receive critical heartbeat
+      wsManager.broadcastHeartbeat();
+      expect(sent).toHaveLength(1);
+      expect(JSON.parse(sent[0]).type).toBe('heartbeat');
+
+      // Backpressured client drops non-critical WTP delta
+      wsManager.broadcastWtp(true);
+      expect(sent).toHaveLength(1);
+
+      // Clear backpressure and verify analog-only coalescing vs immediate discrete/quality broadcast
+      (fakeWs as unknown as { bufferedAmount: number }).bufferedAmount = 0;
+      sent.length = 0;
+      wtpStore.state.signals.cwr_level_pct = {
+        value: 50,
+        quality: 'good',
+        sampledAt: new Date().toISOString(),
+        receivedAt: new Date().toISOString(),
+        status: 'LIVE',
+      };
+      wsManager.broadcastWtp();
+      expect(sent).toHaveLength(1);
+
+      // Rapid analog-only changes within 1000ms coalesce into a single trailing broadcast
+      wtpStore.state.signals.cwr_level_pct = { ...wtpStore.state.signals.cwr_level_pct, value: 51 };
+      wsManager.broadcastWtp();
+      wtpStore.state.signals.cwr_level_pct = { ...wtpStore.state.signals.cwr_level_pct, value: 52 };
+      wsManager.broadcastWtp();
+      expect(sent).toHaveLength(1);
+
+      // Discrete _run change flushes immediately without waiting for timer
+      wtpStore.state.signals.clf01_run = {
+        value: true,
+        quality: 'good',
+        sampledAt: new Date().toISOString(),
+        receivedAt: new Date().toISOString(),
+        status: 'LIVE',
+      };
+      wsManager.broadcastWtp();
+      expect(sent).toHaveLength(2);
+      expect(JSON.parse(sent[1]).wtp.signals.cwr_level_pct.value).toBe(52);
+      expect(JSON.parse(sent[1]).wtp.signals.clf01_run.value).toBe(true);
+
+      // Analog-only change after discrete flush schedules trailing send at 1000ms
+      wtpStore.state.signals.cwr_level_pct = { ...wtpStore.state.signals.cwr_level_pct, value: 53 };
+      wsManager.broadcastWtp();
+      expect(sent).toHaveLength(2);
+      vi.advanceTimersByTime(1000);
+      expect(sent).toHaveLength(3);
+      expect(JSON.parse(sent[2]).wtp.signals.cwr_level_pct.value).toBe(53);
+    } finally {
+      wtpStore.state.signals.cwr_level_pct = origLevel;
+      wtpStore.state.signals.clf01_run = origClf;
+      (fakeWs as unknown as { readyState: number }).readyState = 3; // CLOSED
+      wsManager.broadcastHeartbeat(); // Triggers cleanup of fakeWs
+      vi.useRealTimers();
+    }
+  });
+
+  it('OHT-FRESHNESS: Uses >= boundary matching ProcessStore for STALE and OFFLINE transitions', () => {
+    const baseNow = Date.now();
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(baseNow);
+      const exactStaleTs = new Date(baseNow - env.FRESHNESS_STALE_SECONDS * 1000).toISOString();
+      const stale = liveTelemetryStore.updateTelemetry(
+        'OHT-11',
+        { level_pct: 40, chlorine_mg_l: 0.4, flow_m3h: 10, totalizer_m3: 500 },
+        { level_pct: 'good', chlorine_mg_l: 'good', flow_m3h: 'good', totalizer_m3: 'good' },
+        exactStaleTs,
+        new Date(baseNow).toISOString(),
+        1,
+        'boundary-boot',
+        false,
+      );
+      expect(stale.status).toBe('STALE');
+
+      const exactOfflineTs = new Date(baseNow - env.FRESHNESS_OFFLINE_SECONDS * 1000).toISOString();
+      const offline = liveTelemetryStore.updateTelemetry(
+        'OHT-11',
+        { level_pct: 40, chlorine_mg_l: 0.4, flow_m3h: 10, totalizer_m3: 500 },
+        { level_pct: 'good', chlorine_mg_l: 'good', flow_m3h: 'good', totalizer_m3: 'good' },
+        exactOfflineTs,
+        new Date(baseNow).toISOString(),
+        2,
+        'boundary-boot',
+        false,
+      );
+      expect(offline.status).toBe('OFFLINE');
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
