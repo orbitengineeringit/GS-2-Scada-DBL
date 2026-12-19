@@ -108,6 +108,20 @@ BEGIN
           'CREATE TABLE IF NOT EXISTS %I PARTITION OF %I FOR VALUES FROM (%L) TO (%L)',
           part_name, tbl, start_ts, end_ts
         );
+        EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', part_name);
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+          EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon', part_name);
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+          EXECUTE format('REVOKE ALL ON TABLE public.%I FROM authenticated', part_name);
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+          IF tbl IN ('telemetry_minute', 'telemetry_hour') THEN
+            EXECUTE format('GRANT ALL ON TABLE public.%I TO service_role', part_name);
+          ELSE
+            EXECUTE format('GRANT SELECT, INSERT ON TABLE public.%I TO service_role', part_name);
+          END IF;
+        END IF;
         RAISE NOTICE '[ensure-partitions] Created partition % [% -> %)', part_name, start_ts, end_ts;
       END IF;
     END LOOP;
@@ -115,9 +129,64 @@ BEGIN
 END \$\$;
 SQL
 
-  echo "[ensure-partitions] Verified partitions (+${MONTHS_AHEAD} months) for ${slug}."
+  # Inspect all *_default partitions in a separate read-only transaction so newly created
+  # monthly partitions remain committed even if a *_default partition holds > 0 rows.
+  local default_hits
+  if ! default_hits="$(docker exec -i -u postgres "${db_container}" psql \
+    -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" -q -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL'
+CREATE TEMP TABLE _def_counts (tbl TEXT, cnt BIGINT);
+DO $$
+DECLARE
+  tbl TEXT;
+  def_tbl TEXT;
+  c BIGINT;
+BEGIN
+  FOREACH tbl IN ARRAY ARRAY[
+    'telemetry_minute',
+    'telemetry_hour',
+    'intake_observations',
+    'wtp_observations',
+    'ips01_observations',
+    'ips03_observations',
+    'ips04_observations',
+    'ips06_observations',
+    'ips071_observations',
+    'ips08_observations',
+    'ips12_observations',
+    'ips17_observations',
+    'ips18_observations',
+    'ips20_observations'
+  ]
+  LOOP
+    def_tbl := tbl || '_default';
+    IF to_regclass('public.' || def_tbl) IS NOT NULL THEN
+      EXECUTE format('SELECT COUNT(*) FROM public.%I', def_tbl) INTO c;
+      IF c > 0 THEN
+        INSERT INTO _def_counts VALUES (def_tbl, c);
+      END IF;
+    END IF;
+  END LOOP;
+END $$;
+SELECT tbl, cnt FROM _def_counts ORDER BY tbl;
+SQL
+)"; then
+    echo "[ensure-partitions] [ERROR] ${slug}: Failed to inspect *_default partitions." >&2
+    return 1
+  fi
+
+  if [ -n "${default_hits}" ]; then
+    local def_tbl def_cnt
+    while IFS='|' read -r def_tbl def_cnt; do
+      [ -n "${def_tbl}" ] || continue
+      echo "[ensure-partitions] [ERROR] ${slug}: Default partition public.${def_tbl} contains ${def_cnt} row(s) (zero rows deleted; relocate rows into monthly partitions)." >&2
+    done <<< "${default_hits}"
+    return 1
+  fi
+
+  echo "[ensure-partitions] Verified partitions (+${MONTHS_AHEAD} months) and empty *_default partitions for ${slug}."
 }
 
+overall_rc=0
 found_pod=0
 if [ -d "${SCADAS_BASE}" ]; then
   for pod_dir in "${SCADAS_BASE}"/*; do
@@ -128,12 +197,18 @@ if [ -d "${SCADAS_BASE}" ]; then
     env_file="${pod_dir}/.env"
     pg_user="$(read_env_var "${env_file}" "POSTGRES_USER" "scada")"
     pg_db="$(read_env_var "${env_file}" "POSTGRES_DB" "scada")"
-    ensure_pod_partitions "${slug}" "${slug}-db" "${pg_user}" "${pg_db}"
+    if ! ensure_pod_partitions "${slug}" "${slug}-db" "${pg_user}" "${pg_db}"; then
+      overall_rc=1
+    fi
   done
 fi
 
 if [ "${found_pod}" -eq 0 ] && docker ps --format '{{.Names}}' | grep -Fxq "supabase-db"; then
-  ensure_pod_partitions "legacy-dbl" "supabase-db" "postgres" "postgres"
+  if ! ensure_pod_partitions "legacy-dbl" "supabase-db" "postgres" "postgres"; then
+    overall_rc=1
+  fi
 elif [ "${found_pod}" -eq 0 ]; then
   echo "[ensure-partitions] No active pods found under ${SCADAS_BASE}."
 fi
+
+exit "${overall_rc}"

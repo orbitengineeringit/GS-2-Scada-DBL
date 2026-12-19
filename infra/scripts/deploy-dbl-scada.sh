@@ -138,6 +138,55 @@ EOF
     exit 1
   fi
 
+  # Pre-deploy safety check: spool pending/quarantine counts + atomic pg_dump -Fc snapshot
+  spool_dir="${DBL_POD_DIR}/data/spool"
+  pending_chunks=0
+  quarantine_lines=0
+  if [ -d "${spool_dir}" ]; then
+    pending_chunks="$(find "${spool_dir}" -maxdepth 1 -type f -name 'pending.*.ndjson' 2>/dev/null | wc -l | tr -d ' ')"
+    if [ -f "${spool_dir}/quarantine.ndjson" ]; then
+      quarantine_lines="$(wc -l < "${spool_dir}/quarantine.ndjson" | tr -d ' ')"
+    fi
+  fi
+  echo "[deploy] Pre-deploy spool status (${spool_dir}): pending_chunks=${pending_chunks}, quarantine_lines=${quarantine_lines}"
+  if [ "${quarantine_lines}" -gt 0 ]; then
+    echo "[deploy] WARNING: ${quarantine_lines} quarantined spool line(s) present in ${spool_dir}/quarantine.ndjson." >&2
+  fi
+
+  if ! user_table_count="$(docker exec -i -u postgres "${DB_CONTAINER}" psql \
+    -h /var/run/postgresql -U "${PG_USER}" -d "${PG_DB}" -q -t -A -v ON_ERROR_STOP=1 \
+    -c "SELECT COUNT(*) FROM pg_tables WHERE schemaname = 'public';" 2>/dev/null | tr -d '[:space:]')"; then
+    echo "[deploy] ERROR: Failed to inspect existing schema in ${DB_CONTAINER} before backup/migrations." >&2
+    exit 1
+  fi
+  if [ "${user_table_count}" = "0" ]; then
+    echo "[deploy] Skipping pre-deploy pg_dump snapshot: database '${PG_DB}' has no public tables yet."
+  else
+    predeploy_dir="${BACKUP_BASE_DIR:-/var/backups/scada}/${CLIENT_SLUG}"
+    predeploy_ts="$(date -u +%Y%m%dT%H%M%SZ)"
+    predeploy_dump="${predeploy_dir}/predeploy_${CLIENT_SLUG}_${predeploy_ts}.dump"
+    predeploy_tmp="${predeploy_dump}.tmp"
+    trap 'rm -f "${predeploy_tmp:-}"' EXIT
+    mkdir -p "${predeploy_dir}"
+    chmod 700 "${predeploy_dir}"
+    rm -f "${predeploy_tmp}"
+    echo "[deploy] Creating atomic pre-deploy pg_dump -Fc snapshot: ${predeploy_dump}..."
+    if ! docker exec "${DB_CONTAINER}" pg_dump -U "${PG_USER}" -d "${PG_DB}" -Fc -Z 6 > "${predeploy_tmp}" \
+      || [ ! -s "${predeploy_tmp}" ] \
+      || ! docker exec -i "${DB_CONTAINER}" pg_restore --list < "${predeploy_tmp}" >/dev/null; then
+      rm -f "${predeploy_tmp}"
+      echo "[deploy] ERROR: Pre-deploy pg_dump snapshot failed validation; aborting migrations!" >&2
+      exit 1
+    fi
+    chmod 600 "${predeploy_tmp}"
+    mv -f "${predeploy_tmp}" "${predeploy_dump}"
+    predeploy_tmp=""
+    # Keep last 3 pre-deploy snapshots only (never touches daily scada_*.dump or live DB rows)
+    ls -1t "${predeploy_dir}/predeploy_${CLIENT_SLUG}_"*.dump 2>/dev/null | tail -n +4 | while IFS= read -r old_predeploy; do
+      [ -n "${old_predeploy}" ] && rm -f "${old_predeploy}"
+    done || true
+  fi
+
   # Apply idempotent SQL migrations and OHT seed (zero drop/truncate/delete)
   echo "[deploy] Applying idempotent SQL migrations & OHT seed against ${DB_CONTAINER}..."
   if [ -d "${APP_DIR}/db/migrations" ]; then

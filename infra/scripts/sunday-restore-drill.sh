@@ -14,6 +14,11 @@ DB_IMAGE="${SCADA_DB_IMAGE:-dbl-scada-pg17:latest}"
 FALLBACK_PG_IMAGE="${FALLBACK_PG_IMAGE:-postgres:17-bookworm}"
 DRILL_LOG="${RESTORE_DRILL_LOG:-/var/log/scada-restore-drill.log}"
 DISK_WATERMARK_PCT="${DISK_WATERMARK_PCT:-80}"
+MAX_BUCKET_AGE_SECONDS="${MAX_BUCKET_AGE_SECONDS:-86400}"
+
+is_nonneg_int() {
+  [[ "${1:-}" =~ ^[0-9]+$ ]]
+}
 
 mkdir -p "$(dirname "${DRILL_LOG}")"
 
@@ -204,12 +209,13 @@ CONF
   if ! sql_out="$(docker exec -i -u postgres "${drill_container}" psql \
     -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" \
     -q -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' | grep -E '\|' | tail -n 1
-CREATE TEMP TABLE _drill_counts (tbl TEXT, cnt BIGINT, latest TEXT);
+CREATE TEMP TABLE _drill_counts (tbl TEXT, cnt BIGINT, latest TEXT, age_s BIGINT);
 DO $$
 DECLARE
   t TEXT;
   c BIGINT;
   mx TEXT;
+  a BIGINT;
 BEGIN
   FOREACH t IN ARRAY ARRAY[
     'ohts', 'telemetry_minute', 'intake_observations', 'wtp_observations',
@@ -218,19 +224,19 @@ BEGIN
     'ips18_observations', 'ips20_observations', 'process_trip_events'
   ] LOOP
     IF to_regclass('public.' || t) IS NULL THEN
-      INSERT INTO _drill_counts VALUES (t, -1, 'MISSING');
+      INSERT INTO _drill_counts VALUES (t, -1, 'MISSING', NULL);
     ELSIF t = 'ohts' THEN
       EXECUTE 'SELECT COUNT(*) FROM public.ohts' INTO c;
-      INSERT INTO _drill_counts VALUES (t, c, '-');
+      INSERT INTO _drill_counts VALUES (t, c, '-', NULL);
     ELSIF t = 'telemetry_minute' THEN
-      EXECUTE 'SELECT COUNT(*), COALESCE(MAX(bucket_at)::text, ''NULL'') FROM public.telemetry_minute' INTO c, mx;
-      INSERT INTO _drill_counts VALUES (t, c, mx);
+      EXECUTE 'SELECT COUNT(*), COALESCE(MAX(bucket_at)::text, ''NULL''), CASE WHEN MAX(bucket_at) IS NULL THEN NULL ELSE EXTRACT(EPOCH FROM (NOW() - MAX(bucket_at)))::bigint END FROM public.telemetry_minute' INTO c, mx, a;
+      INSERT INTO _drill_counts VALUES (t, c, mx, a);
     ELSIF t = 'process_trip_events' THEN
       EXECUTE 'SELECT COUNT(*), COALESCE(MAX(raised_at)::text, ''NULL'') FROM public.process_trip_events' INTO c, mx;
-      INSERT INTO _drill_counts VALUES (t, c, mx);
+      INSERT INTO _drill_counts VALUES (t, c, mx, NULL);
     ELSE
       EXECUTE format('SELECT COUNT(*), COALESCE(MAX(sampled_at)::text, ''NULL'') FROM public.%I', t) INTO c, mx;
-      INSERT INTO _drill_counts VALUES (t, c, mx);
+      INSERT INTO _drill_counts VALUES (t, c, mx, NULL);
     END IF;
   END LOOP;
 END $$;
@@ -241,24 +247,89 @@ SELECT
   (SELECT cnt FROM _drill_counts WHERE tbl = 'intake_observations'),
   (SELECT cnt FROM _drill_counts WHERE tbl = 'wtp_observations'),
   (SELECT COALESCE(SUM(GREATEST(cnt, 0)), 0) FROM _drill_counts WHERE tbl LIKE 'ips%_observations'),
-  (SELECT cnt FROM _drill_counts WHERE tbl = 'process_trip_events');
+  (SELECT cnt FROM _drill_counts WHERE tbl = 'process_trip_events'),
+  (SELECT COALESCE(age_s::text, '') FROM _drill_counts WHERE tbl = 'telemetry_minute'),
+  (SELECT COALESCE(string_agg(tbl, ',' ORDER BY tbl), '') FROM _drill_counts WHERE cnt < 0);
 SQL
-)"; then
+)" || [ -z "${sql_out}" ]; then
     log_result "FAIL" "${slug}" "mode=${mode} tls_ca=${tls_status} reason=integrity_query_failed"
     cleanup_current_drill
     return 1
   fi
 
-  local row_count latest_ts ohts_count intake_count wtp_count ips_total trips_count
-  row_count="$(echo "${sql_out}" | cut -d '|' -f 1)"
-  latest_ts="$(echo "${sql_out}" | cut -d '|' -f 2)"
-  ohts_count="$(echo "${sql_out}" | cut -d '|' -f 3)"
-  intake_count="$(echo "${sql_out}" | cut -d '|' -f 4)"
-  wtp_count="$(echo "${sql_out}" | cut -d '|' -f 5)"
-  ips_total="$(echo "${sql_out}" | cut -d '|' -f 6)"
-  trips_count="$(echo "${sql_out}" | cut -d '|' -f 7)"
-  log_result "PASS" "${slug}" "mode=${mode} tls_ca=${tls_status} zero_auto_delete=verified ohts=${ohts_count} telemetry_minute=${row_count} latest_bucket_at=${latest_ts} intake=${intake_count} wtp=${wtp_count} ips_total=${ips_total} process_trip_events=${trips_count}"
   cleanup_current_drill
+
+  local row_count latest_ts ohts_count intake_count wtp_count ips_total trips_count latest_age_s missing_tables
+  IFS='|' read -r row_count latest_ts ohts_count intake_count wtp_count ips_total trips_count latest_age_s missing_tables <<< "${sql_out}"
+
+  local -a fail_reasons=()
+  local bad_counts=0
+  if [ -n "${missing_tables}" ]; then
+    fail_reasons+=("missing_tables(${missing_tables})")
+  fi
+  for pair in "telemetry_minute:${row_count}" "ohts:${ohts_count}" "intake_observations:${intake_count}" "wtp_observations:${wtp_count}" "ips_total:${ips_total}" "process_trip_events:${trips_count}"; do
+    local k="${pair%%:*}"
+    local v="${pair#*:}"
+    if ! is_nonneg_int "${v}"; then
+      fail_reasons+=("invalid_count_${k}(${v:-empty})")
+      bad_counts=1
+    fi
+  done
+
+  if is_nonneg_int "${ohts_count}" && [ "${ohts_count}" -lt 12 ]; then
+    fail_reasons+=("ohts_lt_12(${ohts_count})")
+  fi
+
+  local fresh_empty_db="false"
+  if [ "${bad_counts}" -eq 0 ] && [ -z "${missing_tables}" ]; then
+    local total_data_rows=$((row_count + intake_count + wtp_count + ips_total + trips_count))
+    if [ "${total_data_rows}" -eq 0 ]; then
+      fresh_empty_db="true"
+    elif [ -z "${latest_ts}" ] || [ "${latest_ts}" = "NULL" ] || [ "${latest_ts}" = "MISSING" ] || [ -z "${latest_age_s}" ]; then
+      fail_reasons+=("latest_bucket_at_null")
+    elif [[ "${latest_age_s}" =~ ^-?[0-9]+$ ]] && [ "${latest_age_s}" -gt "${MAX_BUCKET_AGE_SECONDS}" ]; then
+      fail_reasons+=("latest_bucket_at_stale(age_s=${latest_age_s}>${MAX_BUCKET_AGE_SECONDS})")
+    elif ! [[ "${latest_age_s}" =~ ^-?[0-9]+$ ]]; then
+      fail_reasons+=("latest_bucket_at_invalid_age(${latest_age_s})")
+    fi
+  fi
+
+  # Check live DB pg_stat_archiver after restore verification completes (never aborts restore drill itself)
+  local live_db_container="${slug}-db"
+  local live_archiver="unavailable"
+  if docker ps --format '{{.Names}}' | grep -Fxq "${live_db_container}"; then
+    local arch_out
+    arch_out="$(docker exec -i -u postgres "${live_db_container}" psql \
+      -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" -q -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' 2>/dev/null | grep -E '\|' | tail -n 1 || true
+SELECT COALESCE(failed_count, 0), COALESCE(archived_count, 0), COALESCE(last_failed_wal, '')
+FROM pg_stat_archiver;
+SQL
+)"
+    if [ -n "${arch_out}" ]; then
+      local arch_failed arch_archived arch_last_wal
+      IFS='|' read -r arch_failed arch_archived arch_last_wal <<< "${arch_out}"
+      if is_nonneg_int "${arch_failed}"; then
+        live_archiver="archived=${arch_archived},failed=${arch_failed}${arch_last_wal:+,last_failed_wal=${arch_last_wal}}"
+        if [ "${arch_failed}" -gt 0 ]; then
+          fail_reasons+=("live_archiver_failed(${arch_failed})")
+        fi
+      else
+        live_archiver="query_parse_error"
+      fi
+    else
+      live_archiver="query_failed"
+    fi
+  fi
+
+  local metrics="mode=${mode} tls_ca=${tls_status} zero_auto_delete=verified fresh_empty_db=${fresh_empty_db} ohts=${ohts_count} telemetry_minute=${row_count} latest_bucket_at=${latest_ts} intake=${intake_count} wtp=${wtp_count} ips_total=${ips_total} process_trip_events=${trips_count} live_archiver=${live_archiver}"
+  if [ "${#fail_reasons[@]}" -gt 0 ]; then
+    local reason_joined
+    reason_joined="$(IFS=';'; echo "${fail_reasons[*]}")"
+    log_result "FAIL" "${slug}" "reason=${reason_joined} ${metrics}"
+    return 1
+  fi
+
+  log_result "PASS" "${slug}" "${metrics}"
   return 0
 }
 
