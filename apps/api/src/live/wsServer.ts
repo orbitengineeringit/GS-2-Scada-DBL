@@ -47,6 +47,7 @@ class WebSocketManager {
   private lastWtpBroadcastAt = 0;
   private wtpBroadcastTimer: ReturnType<typeof setTimeout> | null = null;
   private lastWtpSignalSignature = new Map<string, string>();
+  private lastWtpSourceStatus: string | null | undefined = undefined;
 
   private removeClient(ws: WebSocket): void {
     this.clients.delete(ws);
@@ -202,6 +203,7 @@ class WebSocketManager {
 
   private hasCriticalWtpChange(): boolean {
     if (this.lastWtpBroadcastAt === 0) return true;
+    if ((wtpStore.state.sourceStatus ?? null) !== this.lastWtpSourceStatus) return true;
     for (const [id, signal] of Object.entries(wtpStore.state.signals)) {
       const isDiscrete = id.endsWith('_run') || id.endsWith('_trip');
       const sig = isDiscrete
@@ -213,6 +215,7 @@ class WebSocketManager {
   }
 
   private captureWtpSignature(): void {
+    this.lastWtpSourceStatus = wtpStore.state.sourceStatus ?? null;
     this.lastWtpSignalSignature.clear();
     for (const [id, signal] of Object.entries(wtpStore.state.signals)) {
       const isDiscrete = id.endsWith('_run') || id.endsWith('_trip');

@@ -1,4 +1,4 @@
-import { ingestStation } from './stationPacket.js';
+import { ingestStation, warnStationDropRateLimited } from './stationPacket.js';
 import fs from 'fs';
 import mqtt, { type MqttClient } from 'mqtt';
 import {
@@ -796,28 +796,44 @@ class MqttGateway {
     try {
       const station = Object.values(ipsStations).find(entry => entry.topic && entry.topic === topic);
       if (station) {
-        if (!Buffer.isBuffer(payload) || !payload.length || payload.length > MAX_MQTT_PAYLOAD_BYTES) return;
-        const records = ingestStation(station.store, station.store.state.stationId, safeJsonParse(payload.toString('utf8')), retained, ()=>wsManager.broadcastIps(station.store.state));
+        const stationId = station.store.state.stationId;
+        if (!Buffer.isBuffer(payload) || payload.length > MAX_MQTT_PAYLOAD_BYTES) {
+          warnStationDropRateLimited(stationId, 'oversized', `bytes=${payload?.length ?? 0} max=${MAX_MQTT_PAYLOAD_BYTES}`);
+          return;
+        }
+        if (!payload.length) return;
+        const broadcast = () => wsManager.broadcastIps(station.store.state);
+        const records = ingestStation(station.store, stationId, safeJsonParse(payload.toString('utf8')), retained, broadcast, undefined, broadcast);
         if (records.length) {
-          wsManager.broadcastIps(station.store.state);
-          ipsHistory[station.store.state.stationId].append(records, false);
+          broadcast();
+          ipsHistory[stationId].append(records, false);
         }
         return;
       }
       if (topic === env.MQTT_WTP_TOPIC) {
-        if (!Buffer.isBuffer(payload) || !payload.length || payload.length > MAX_WTP_PAYLOAD_BYTES) return;
-        const records = ingestStation(wtpStore, 'WTP-01', safeJsonParse(payload.toString('utf8')), retained, ()=>wsManager.broadcastWtp());
+        if (!Buffer.isBuffer(payload) || payload.length > MAX_WTP_PAYLOAD_BYTES) {
+          warnStationDropRateLimited('WTP-01', 'oversized', `bytes=${payload?.length ?? 0} max=${MAX_WTP_PAYLOAD_BYTES}`);
+          return;
+        }
+        if (!payload.length) return;
+        const broadcast = () => wsManager.broadcastWtp();
+        const records = ingestStation(wtpStore, 'WTP-01', safeJsonParse(payload.toString('utf8')), retained, broadcast, undefined, broadcast);
         if (records.length) {
-          wsManager.broadcastWtp();
+          broadcast();
           wtpHistory.append(records, false);
         }
         return;
       }
       if (topic === env.MQTT_INTAKE_TOPIC) {
-        if (!Buffer.isBuffer(payload) || !payload.length || payload.length > MAX_MQTT_PAYLOAD_BYTES) return;
-        const records = ingestStation(intakeStore, 'INTAKE-01', safeJsonParse(payload.toString('utf8')), retained, ()=>wsManager.broadcastIntake());
+        if (!Buffer.isBuffer(payload) || payload.length > MAX_MQTT_PAYLOAD_BYTES) {
+          warnStationDropRateLimited('INTAKE-01', 'oversized', `bytes=${payload?.length ?? 0} max=${MAX_MQTT_PAYLOAD_BYTES}`);
+          return;
+        }
+        if (!payload.length) return;
+        const broadcast = () => wsManager.broadcastIntake();
+        const records = ingestStation(intakeStore, 'INTAKE-01', safeJsonParse(payload.toString('utf8')), retained, broadcast, undefined, broadcast);
         if (records.length) {
-          wsManager.broadcastIntake();
+          broadcast();
           intakeHistory.append(records,false);
         }
         return;

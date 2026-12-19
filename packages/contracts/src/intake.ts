@@ -36,6 +36,14 @@ export const IntakeValueSchema = z.union([
   z.enum(['ON', 'OFF']),
   z.null(),
 ]);
+export const ProcessSourceStatusSchema = z.enum([
+  'live',
+  'stale',
+  'offline',
+  'visu_off',
+]);
+export type ProcessSourceStatus = z.infer<typeof ProcessSourceStatusSchema>;
+
 export const IntakeSignalSchema = z.object({
   value: IntakeValueSchema,
   quality: SensorQualitySchema,
@@ -75,6 +83,7 @@ export const IntakeLiveStateSchema = z.object({
   flowDirection: IntakeDirectionSchema,
   manifoldConfirmed: z.boolean().default(false),
   sampledAt: z.string().datetime().nullable(),
+  sourceStatus: ProcessSourceStatusSchema.nullable().optional(),
   isDemo: z.boolean(),
   prototypeBroker: z.boolean().default(true),
 });

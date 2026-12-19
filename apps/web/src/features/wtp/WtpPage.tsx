@@ -636,9 +636,17 @@ export function WtpPage() {
     setDetail(null);
   }, [zone]);
   const statusSummary = getStationStatusSummary(state);
-  const statusNote = formatStationStatusNote(statusSummary);
+  const statusNote = formatStationStatusNote(
+    statusSummary,
+    state?.sourceStatus,
+  );
   const status = plantStatus(state, connected);
-  const statusLabel = formatStationStatusLabel(status, statusSummary);
+  const statusLabel = formatStationStatusLabel(
+    status,
+    statusSummary,
+    undefined,
+    state?.sourceStatus,
+  );
   const openSignal = (id: WtpSignalId) =>
     select({ zone: signalZone(id), signal: id });
   const areaNavigation = (
@@ -725,7 +733,15 @@ export function WtpPage() {
             <DiagramFocus
               focus={diagram}
               footer={dockAreas && areaNavigation}
-              title={'WTP · ' + displayStatus(status)}
+              title={
+                'WTP · ' +
+                formatStationStatusLabel(
+                  status,
+                  statusSummary,
+                  undefined,
+                  state?.sourceStatus,
+                )
+              }
             >
               <div className="wtp-overview-fit" ref={mimic}>
                 <div

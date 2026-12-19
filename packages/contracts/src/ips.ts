@@ -4,6 +4,7 @@ import {
   IntakeRecordSchema,
   IntakeSignalSchema,
   IntakeHistoryResponseSchema,
+  ProcessSourceStatusSchema,
   type IntakeSignal,
 } from './intake.js';
 
@@ -161,6 +162,7 @@ export const IpsLiveStateSchema = z.object({
     .refine((s) => IPS_SIGNAL_IDS.every((id) => s[id] !== undefined))
     .transform((s) => s as Record<IpsSignalId, IntakeSignal>),
   sampledAt: z.string().datetime().nullable(),
+  sourceStatus: ProcessSourceStatusSchema.nullable().optional(),
   isDemo: z.boolean(),
   prototypeBroker: z.boolean(),
 });

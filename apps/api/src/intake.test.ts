@@ -9,7 +9,14 @@ import {
   intakeQuerySchema,
   resolveIntakeBounds,
 } from './history/intakeHistory.js';
-import { IntakeRecordSchema } from '@dbl-scada/contracts';
+import {
+  IntakeLiveStateSchema,
+  IntakeRecordSchema,
+  IpsLiveStateSchema,
+  WtpLiveStateSchema,
+  createEmptyIntakeState,
+  createEmptyWtpState,
+} from '@dbl-scada/contracts';
 import { env } from './config/env.js';
 import { scadaDb } from './storage/db.js';
 
@@ -297,4 +304,65 @@ it('coalesces steady analog and null signals while immediately persisting state 
     tripsSpy.mockRestore();
     env.STORAGE_MODE = origMode;
   }
+});
+
+it('clears sticky stale and sourceStatus on fresh unchanged ProcessStore packet and validates sourceStatus contracts', () => {
+  const store = setup();
+  const onStateChange = vi.fn();
+  expect(
+    store.ingest(packet(1, 0, { pt: good(2.5) }), false, start, undefined, {
+      publishedMs: start,
+      allowSameSecond: true,
+      onStateChange,
+    }),
+  ).toHaveLength(1);
+  expect(store.state.sourceStatus).toBe('live');
+
+  expect(store.markSourceStale(start + 1000, 'visu_off')).toBe(true);
+  expect(store.state.sourceStatus).toBe('visu_off');
+  expect(store.state.signals.pt02_bar.status).toBe('STALE');
+
+  // Same exact sampledAt & value as packet 1 -> records.length === 0, MUST recover!
+  expect(
+    store.ingest(packet(2, 0, { pt: good(2.5) }), false, start + 1500, undefined, {
+      publishedMs: start + 1500,
+      allowSameSecond: true,
+      onStateChange,
+    }),
+  ).toEqual([]);
+  expect(store.state.sourceStatus).toBe('live');
+  expect(store.state.signals.pt02_bar.status).toBe('LIVE');
+  expect(onStateChange).toHaveBeenCalledTimes(1);
+
+  for (const status of ['live', 'stale', 'offline', 'visu_off', null, undefined] as const) {
+    expect(
+      IntakeLiveStateSchema.safeParse({ ...createEmptyIntakeState(), sourceStatus: status })
+        .success,
+    ).toBe(true);
+    expect(
+      WtpLiveStateSchema.safeParse({ ...createEmptyWtpState(), sourceStatus: status }).success,
+    ).toBe(true);
+  }
+  const emptyIps = {
+    stationId: 'IPS-01' as const,
+    signals: Object.fromEntries(
+      [
+        'flow_m3h', 'totalizer_m3', 'header_pressure_bar', 'level_m', 'level_pct',
+        'p01_run', 'p01_trip', 'p01_flow_m3h', 'pt01_bar',
+        'p02_run', 'p02_trip', 'p02_flow_m3h', 'pt02_bar',
+        'p03_run', 'p03_trip', 'p03_flow_m3h', 'pt03_bar',
+        'p04_run', 'p04_trip', 'p04_flow_m3h', 'pt04_bar',
+        'p05_run', 'p05_trip', 'p05_flow_m3h', 'pt05_bar',
+        'header2_pressure_bar',
+      ].map((id) => [
+        id,
+        { value: null, quality: 'missing', sampledAt: null, receivedAt: null, status: 'UNMAPPED' },
+      ]),
+    ),
+    sampledAt: null,
+    isDemo: false,
+    prototypeBroker: false,
+    sourceStatus: 'visu_off' as const,
+  };
+  expect(IpsLiveStateSchema.safeParse(emptyIps).success).toBe(true);
 });

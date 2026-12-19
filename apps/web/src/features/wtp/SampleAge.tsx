@@ -29,7 +29,7 @@ export function SampleAge({
   sampledAt?: string | null;
   compact?: boolean;
 }) {
-  const current = useSyncExternalStore(subscribe, () => now);
+  const current = useSyncExternalStore(subscribe, () => now, () => now);
   if (!sampledAt) return <>—</>;
   const seconds = Math.max(
     0,

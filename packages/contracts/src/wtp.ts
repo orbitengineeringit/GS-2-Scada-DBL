@@ -4,6 +4,7 @@ import {
   IntakeHistoryResponseSchema,
   IntakeRecordSchema,
   IntakeSignalSchema,
+  ProcessSourceStatusSchema,
   type IntakeSignal,
 } from './intake.js';
 
@@ -168,6 +169,7 @@ export const WtpLiveStateSchema = z.object({
           >),
     ),
   sampledAt: z.string().datetime().nullable(),
+  sourceStatus: ProcessSourceStatusSchema.nullable().optional(),
   isDemo: z.boolean(),
   prototypeBroker: z.boolean(),
 });

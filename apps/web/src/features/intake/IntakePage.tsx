@@ -191,7 +191,10 @@ export function IntakePage() {
   const readings = Object.values(state?.signals ?? {});
   const mapped = readings.filter((r) => r.status !== 'UNMAPPED');
   const statusSummary = getStationStatusSummary(state);
-  const statusNote = formatStationStatusNote(statusSummary);
+  const statusNote = formatStationStatusNote(
+    statusSummary,
+    state?.sourceStatus,
+  );
   const status = plantStatus(state, connected);
   const notInstalled = (id: IntakeSignalId) =>
     state?.signals[id]?.status === 'UNMAPPED' &&
@@ -344,7 +347,12 @@ export function IntakePage() {
           </div>
           <div className="intake-kpi intake-update">
             <strong data-state={status} title={statusNote ?? undefined}>
-              {formatStationStatusLabel(status, statusSummary)}
+              {formatStationStatusLabel(
+                status,
+                statusSummary,
+                undefined,
+                state?.sourceStatus,
+              )}
             </strong>
             <span>
               Last updated (IST)<small>{formatIst(state?.sampledAt)}</small>

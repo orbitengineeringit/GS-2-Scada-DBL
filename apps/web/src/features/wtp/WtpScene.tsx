@@ -49,6 +49,7 @@ import {
 import { Clarifier, Blower, FilterBank } from "./WtpUnits.js";
 import {
   equipmentReading,
+  plantStatus,
   signalLabel,
   signalZone,
   type WtpZone,
@@ -672,6 +673,18 @@ function IntakeBank({ children }: React.PropsWithChildren) {
       state.signals[`inlet_p${n}_trip`] = intake.signals[`p${n}_trip`];
       state.signals[`inlet_p${n}_pressure_bar`] = intake.signals[`pt${n}_bar`];
     }
+  const intakeStatus =
+    state && intake && !intake.isDemo ? plantStatus(intake, true) : null;
+  const intakeVisuOff = Boolean(
+    state &&
+      intake &&
+      !intake.isDemo &&
+      intake.sourceStatus === "visu_off" &&
+      (intakeStatus === "STALE" || intakeStatus === "OFFLINE"),
+  );
+  const intakeBankTitle = intakeVisuOff
+    ? `Intake Well — ${intakeStatus} · Visu+ Off (upstream capture paused)`
+    : undefined;
   return (
     <SceneData.Provider
       value={{
@@ -681,7 +694,39 @@ function IntakeBank({ children }: React.PropsWithChildren) {
       }}
     >
       <intakeEvidence.Provider value={state ? intake : null}>
-        <g data-intake-bank="true">{children}</g>
+        <g
+          data-intake-bank="true"
+          data-source-status={
+            state && intake?.sourceStatus ? intake.sourceStatus : undefined
+          }
+          aria-label={intakeBankTitle}
+        >
+          {intakeBankTitle && <title>{intakeBankTitle}</title>}
+          {children}
+          {intakeVisuOff && (
+            <g data-intake-visu-off="true" pointerEvents="none">
+              <rect
+                x="193"
+                y="189"
+                width="54"
+                height="12"
+                rx="3"
+                fill="#475569"
+                fillOpacity="0.92"
+              />
+              <text
+                x="220"
+                y="197.5"
+                textAnchor="middle"
+                fontSize="7.2"
+                fontWeight="700"
+                fill="#f8fafc"
+              >
+                Visu+ Off
+              </text>
+            </g>
+          )}
+        </g>
       </intakeEvidence.Provider>
     </SceneData.Provider>
   );

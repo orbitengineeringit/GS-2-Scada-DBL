@@ -1,6 +1,6 @@
 import { IntakeStore } from '../telemetry/intakeStore.js';
 import { WtpStore } from '../telemetry/wtpStore.js';
-import { it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { IpsStore } from '../telemetry/ipsStore.js';
 import { siteTags } from '../config/siteTags.js';
 import { ingestStation } from './stationPacket.js';
@@ -324,4 +324,198 @@ it('holds only absent readings on Intake and WTP and never hides explicit source
     store.refresh(now + 26000);
     expect(get().status).toBe('STALE');
   }
+});
+
+describe('visu_off handling, fractional ms ts_ist, and sticky-stale recovery', () => {
+  it('accepts visu_off without invalid_schema warning, avoids fake LIVE or duplicate stale broadcasts, and never downgrades OFFLINE', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const s = setup();
+      const onStale = vi.fn();
+      const onRecover = vi.fn();
+      const first = ingestStation(s, 'IPS-03', packet(0), false, onStale, now, onRecover);
+      expect(first).toHaveLength(3);
+      expect(s.state.sourceStatus).toBe('live');
+
+      const visuOffPacket = {
+        ...packet(5000),
+        status: 'visu_off',
+        last_rx_age_sec: 312.5,
+      };
+      const r1 = ingestStation(s, 'IPS-03', visuOffPacket, false, onStale, now + 5000, onRecover);
+      expect(r1).toEqual([]);
+      expect(s.state.sourceStatus).toBe('visu_off');
+      expect(s.state.signals.level_m).toMatchObject({ value: 0, status: 'STALE' });
+      expect(s.state.signals.p01_run).toMatchObject({ value: false, status: 'STALE' });
+      expect(onStale).toHaveBeenCalledTimes(1);
+      expect(onRecover).not.toHaveBeenCalled();
+
+      // Repeated visu_off heartbeats must not spam broadcasts or invalid_schema logs
+      const r2 = ingestStation(
+        s,
+        'IPS-03',
+        { ...packet(10000), status: 'visu_off', last_rx_age_sec: 317.5 },
+        false,
+        onStale,
+        now + 10000,
+        onRecover,
+      );
+      expect(r2).toEqual([]);
+      expect(onStale).toHaveBeenCalledTimes(1);
+
+      // Signals that age to OFFLINE stay OFFLINE when further visu_off packets arrive
+      s.refresh(now + env.FRESHNESS_OFFLINE_SECONDS * 1000);
+      expect(s.state.signals.level_m.status).toBe('OFFLINE');
+      ingestStation(
+        s,
+        'IPS-03',
+        {
+          ...packet(env.FRESHNESS_OFFLINE_SECONDS * 1000),
+          status: 'visu_off',
+          last_rx_age_sec: env.FRESHNESS_OFFLINE_SECONDS + 300,
+        },
+        false,
+        onStale,
+        now + env.FRESHNESS_OFFLINE_SECONDS * 1000,
+        onRecover,
+      );
+      expect(s.state.signals.level_m.status).toBe('OFFLINE');
+      expect(s.state.sourceStatus).toBe('visu_off');
+
+      const invalidSchemaWarnings = warnSpy.mock.calls.filter(([msg]) =>
+        String(msg).includes('invalid_schema'),
+      );
+      expect(invalidSchemaWarnings).toEqual([]);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('handles IPS-20-style all-null visu_off packet honestly without faking LIVE', () => {
+    const s = new IpsStore('IPS-20', siteTags['IPS-20']);
+    s.setConnected(true);
+    const onStale = vi.fn();
+    const res = ingestStation(
+      s,
+      'IPS-20',
+      {
+        station_id: 'IPS-20',
+        station_type: 'ips',
+        source: 'passive_npcap',
+        status: 'visu_off',
+        last_rx_age_sec: null,
+        tags_live: 0,
+        tags_total: 8,
+        ts_unix: now / 1000,
+        ts_ist: new Date(now).toISOString(),
+        data: Object.fromEntries(
+          Object.values(siteTags['IPS-20']).map((tag) => [tag, null]),
+        ),
+      },
+      false,
+      onStale,
+      now,
+    );
+    expect(res).toEqual([]);
+    expect(onStale).toHaveBeenCalledTimes(1);
+    expect(s.state.sourceStatus).toBe('visu_off');
+    expect(
+      Object.values(s.state.signals).every((sig) => sig.status !== 'LIVE'),
+    ).toBe(true);
+  });
+
+  it('recovers from sticky visu_off/stale when a fresh live packet carries all unchanged deduped tags', () => {
+    const s = setup();
+    const onStale = vi.fn();
+    const onRecover = vi.fn();
+    // Sample at now - 1500
+    expect(
+      ingestStation(s, 'IPS-03', packet(0), false, onStale, now, onRecover),
+    ).toHaveLength(3);
+    // visu_off at now + 5000
+    expect(
+      ingestStation(
+        s,
+        'IPS-03',
+        { ...packet(5000), status: 'visu_off', last_rx_age_sec: 300 },
+        false,
+        onStale,
+        now + 5000,
+        onRecover,
+      ),
+    ).toEqual([]);
+    expect(s.state.sourceStatus).toBe('visu_off');
+    expect(s.state.signals.level_m.status).toBe('STALE');
+    expect(onStale).toHaveBeenCalledTimes(1);
+
+    // Fresh live packet at now + 6000 with last_rx_age_sec = 7.5 -> reconstructed
+    // sampledAt = now - 1500 (exact same ms & values -> records.length === 0!).
+    const recovered = ingestStation(
+      s,
+      'IPS-03',
+      { ...packet(6000), status: 'live', last_rx_age_sec: 7.5 },
+      false,
+      onStale,
+      now + 6000,
+      onRecover,
+    );
+    expect(recovered).toEqual([]);
+    expect(s.state.sourceStatus).toBe('live');
+    expect(s.state.signals.level_m).toMatchObject({ value: 0, status: 'LIVE' });
+    expect(s.state.signals.p01_run).toMatchObject({ value: false, status: 'LIVE' });
+    expect(onRecover).toHaveBeenCalledTimes(1);
+    expect(onStale).toHaveBeenCalledTimes(1);
+
+    // Subsequent identical live replay must not re-fire onRecover
+    ingestStation(
+      s,
+      'IPS-03',
+      { ...packet(6000), status: 'live', last_rx_age_sec: 7.5 },
+      false,
+      onStale,
+      now + 6000,
+      onRecover,
+    );
+    expect(onRecover).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts fractional milliseconds in ts_ist and tolerates data keys exceeding tags_total', () => {
+    const s = setup();
+    const istWithMs = new Date(now + 456).toISOString();
+    expect(
+      ingestStation(
+        s,
+        'IPS-03',
+        {
+          ...packet(0),
+          ts_ist: istWithMs,
+          ts_unix: now / 1000,
+        },
+        false,
+        undefined,
+        now + 456,
+      ),
+    ).toHaveLength(3);
+
+    const wtp = new WtpStore({ inlet_flow_m3h: 'flow' });
+    wtp.setConnected(true);
+    expect(
+      ingestStation(
+        wtp,
+        'WTP-01',
+        {
+          ...packet(1000),
+          station_id: 'WTP-01',
+          station_type: 'wtp',
+          source: 'opcua_direct',
+          tags_live: 1,
+          tags_total: 1,
+          data: { flow: 1200, extra_uncounted_tag: 42 },
+        },
+        false,
+        undefined,
+        now + 1000,
+      ),
+    ).toHaveLength(1);
+  });
 });

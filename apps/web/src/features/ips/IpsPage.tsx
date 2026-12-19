@@ -159,7 +159,10 @@ function Station({ id }: { id: IpsStationId }) {
     if (selected) dialog.current?.showModal();
   }, [selected]);
   const statusSummary = getStationStatusSummary(state);
-  const statusNote = formatStationStatusNote(statusSummary);
+  const statusNote = formatStationStatusNote(
+    statusSummary,
+    state?.sourceStatus,
+  );
   const status = plantStatus(state, connected);
   function sample(key: IpsSignalId) {
     const s = state?.signals[key];
@@ -289,9 +292,11 @@ function Station({ id }: { id: IpsStationId }) {
               <span>
                 <small>{label(key)}</small>
                 <b>{display(key)}</b>{' '}
-                {state?.signals[key]?.status === 'STALE' && (
-                  <SampleAge compact sampledAt={state.signals[key].sampledAt} />
-                )}
+                {(state?.signals[key]?.status === 'STALE' ||
+                  state?.signals[key]?.status === 'OFFLINE') &&
+                  state.signals[key].sampledAt && (
+                    <SampleAge compact sampledAt={state.signals[key].sampledAt} />
+                  )}
               </span>
             </button>
           );
@@ -355,7 +360,12 @@ function Station({ id }: { id: IpsStationId }) {
                 data-testid="ips-status"
                 title={statusNote ?? undefined}
               >
-                {formatStationStatusLabel(status, statusSummary, 'LIVE')}
+                {formatStationStatusLabel(
+                  status,
+                  statusSummary,
+                  'LIVE',
+                  state?.sourceStatus,
+                )}
               </span>
             </h1>
             <p className="ips-route">{meta.routeName}</p>
@@ -382,7 +392,12 @@ function Station({ id }: { id: IpsStationId }) {
                 ' · ' +
                 meta.routeName +
                 ' · ' +
-                displayStatus(status)
+                formatStationStatusLabel(
+                  status,
+                  statusSummary,
+                  'LIVE',
+                  state?.sourceStatus,
+                )
               }
               footer={dock}
             >

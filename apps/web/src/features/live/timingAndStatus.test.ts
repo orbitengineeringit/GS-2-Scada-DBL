@@ -1,6 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+
+// In Zustand 4.5, renderToStaticMarkup reads the closed-over initialState
+// rather than live store mutations; route selectors to getState() in SSR tests.
+vi.mock('zustand', async (original) => {
+  const actual = await original<typeof import('zustand')>();
+  return {
+    ...actual,
+    create: ((initializer: unknown) => {
+      if (typeof initializer !== 'function') return actual.create(initializer as never);
+      const store = actual.create(initializer as never);
+      const hook = (selector?: (state: unknown) => unknown) => {
+        const state = store.getState();
+        return selector ? selector(state) : state;
+      };
+      return Object.assign(hook, store);
+    }) as typeof actual.create,
+  };
+});
 import {
   CONFIGURED_OHTS,
   IPS_SIGNAL_IDS,
@@ -29,6 +48,8 @@ import {
   plantStatus,
 } from '../wtp/wtpReadings.js';
 import { OHTDetailProcess } from '../../components/scada/OHTDetailProcess.js';
+import IpsPage from '../ips/IpsPage.js';
+import { WtpScene } from '../wtp/WtpScene.js';
 
 function makeOht(id: OhtId, status: OhtLiveState['status'] = 'LIVE'): OhtLiveState {
   return {
@@ -436,5 +457,136 @@ describe('OHTDetailProcess FAULT vs OFFLINE badge', () => {
     );
     expect(offlineHtml).toContain('>OFFLINE<');
     expect(offlineHtml).toContain('>Offline<');
+  });
+});
+
+describe('visu_off operator clarity and IPS OFFLINE sample age', () => {
+  it('labels STALE and OFFLINE stations with Visu+ Off and never reports LIVE', () => {
+    const staleSummary = {
+      mappedCount: 4,
+      liveCount: 0,
+      staleCount: 4,
+      offlineCount: 0,
+      faultCount: 0,
+      unavailableCount: 0,
+    };
+    const offlineSummary = {
+      ...staleSummary,
+      staleCount: 0,
+      offlineCount: 4,
+    };
+    expect(
+      formatStationStatusLabel('STALE', staleSummary, 'Online (Live)', 'visu_off'),
+    ).toBe('STALE · Visu+ Off');
+    expect(
+      formatStationStatusLabel('OFFLINE', offlineSummary, 'LIVE', 'visu_off'),
+    ).toBe('OFFLINE · Visu+ Off');
+    expect(formatStationStatusNote(offlineSummary, 'visu_off')).toBe(
+      'Visu+ Off (upstream capture paused)',
+    );
+    expect(
+      formatStationStatusLabel(
+        'LIVE',
+        { ...staleSummary, liveCount: 4, staleCount: 0 },
+        'Online (Live)',
+        'live',
+      ),
+    ).toBe('Online (Live)');
+    // Never append Visu+ Off to pretend LIVE
+    expect(
+      formatStationStatusLabel(
+        'LIVE',
+        { ...staleSummary, liveCount: 4, staleCount: 0 },
+        'Online (Live)',
+        'visu_off',
+      ),
+    ).toBe('Online (Live)');
+  });
+
+  it('renders Visu+ Off status and compact SampleAge for OFFLINE signals on IpsPage', () => {
+    const ips01 = makeIpsState('IPS-01');
+    ips01.sourceStatus = 'visu_off';
+    const oldSample = new Date(Date.now() - (16 * 60_000 + 30_000)).toISOString();
+    ips01.sampledAt = oldSample;
+    ips01.signals.flow_m3h = {
+      value: 120,
+      quality: 'good',
+      status: 'OFFLINE',
+      sampledAt: oldSample,
+      receivedAt: oldSample,
+    };
+    ips01.signals.pt01_bar = {
+      value: 14,
+      quality: 'good',
+      status: 'OFFLINE',
+      sampledAt: oldSample,
+      receivedAt: oldSample,
+    };
+    useLiveTelemetryStore.getState().setSnapshot({
+      ips: [ips01],
+      ohts: Object.fromEntries(OHT_IDS.map((id) => [id, makeOht(id)])) as Record<
+        OhtId,
+        OhtLiveState
+      >,
+      summary: makeSummary(),
+      brokerConnected: true,
+      storageHealthy: true,
+    });
+    useLiveTelemetryStore.getState().setWsConnected(true);
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/ips/IPS-01'] },
+        createElement(
+          Routes,
+          null,
+          createElement(Route, {
+            path: '/ips/:station',
+            element: createElement(IpsPage),
+          }),
+        ),
+      ),
+    );
+    expect(html).toContain('OFFLINE · Visu+ Off');
+    expect(html).toContain('Visu+ Off (upstream capture paused)');
+    expect(html).toMatch(/data-ips-signal="flow_m3h"[\s\S]*?OFFLINE[\s\S]*?16m/);
+    expect(html).not.toContain('>LIVE<');
+  });
+
+  it('surfaces Visu+ Off in the WtpScene IntakeBank inset when Intake is OFFLINE', () => {
+    const intake = createEmptyIntakeState();
+    const oldSample = new Date(Date.now() - 15 * 60_000).toISOString();
+    intake.sourceStatus = 'visu_off';
+    intake.sampledAt = oldSample;
+    intake.signals.flow_m3h = {
+      value: 2834,
+      quality: 'good',
+      status: 'OFFLINE',
+      sampledAt: oldSample,
+      receivedAt: oldSample,
+    };
+    const wtp = createEmptyWtpState();
+    useLiveTelemetryStore.getState().setSnapshot({
+      intake,
+      wtp,
+      ohts: Object.fromEntries(OHT_IDS.map((id) => [id, makeOht(id)])) as Record<
+        OhtId,
+        OhtLiveState
+      >,
+      summary: makeSummary(),
+      brokerConnected: true,
+      storageHealthy: true,
+    });
+    useLiveTelemetryStore.getState().setWsConnected(true);
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(WtpScene, { state: wtp }),
+      ),
+    );
+    expect(html).toContain('data-source-status="visu_off"');
+    expect(html).toContain('Intake Well — OFFLINE · Visu+ Off');
+    expect(html).toContain('>Visu+ Off<');
   });
 });

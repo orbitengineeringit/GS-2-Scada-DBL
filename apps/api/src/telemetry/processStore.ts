@@ -4,6 +4,7 @@ import {
   isValidTelemetryTimestamp,
   type IntakeRecord,
   type IntakeSignal,
+  type ProcessSourceStatus,
   type IntakePacketSchema,
   type WtpPacketSchema,
   type IpsPacketSchema,
@@ -15,6 +16,7 @@ type ProcessState<Id extends string> = {
   isDemo: boolean;
   prototypeBroker: boolean;
   sampledAt: string | null;
+  sourceStatus?: ProcessSourceStatus | null;
 };
 type ProcessObservation<Id extends string> = Pick<
   IntakeRecord,
@@ -24,6 +26,7 @@ type ProcessObservation<Id extends string> = Pick<
 export interface ProcessIngestOptions {
   publishedMs?: number;
   allowSameSecond?: boolean;
+  onStateChange?: () => void;
 }
 
 const BAD_LOG_INTERVAL_MS = 60_000;
@@ -112,6 +115,7 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
   ) {
     this.state.isDemo = demo;
     this.state.prototypeBroker = !/^(mqtts|wss):/.test(env.MQTT_BROKER_URL);
+    if (this.state.sourceStatus === undefined) this.state.sourceStatus = null;
     for (const id of this.ids) {
       if (mapping[id]) this.state.signals[id].status = 'UNKNOWN';
     }
@@ -146,19 +150,31 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
     return changed;
   }
 
-  markSourceStale(ms: number) {
+  markSourceStale(ms: number, sourceStatus: ProcessSourceStatus = 'stale') {
     const refMs =
       this.lastPublishedMs ??
       (this.state.sampledAt ? Date.parse(this.state.sampledAt) : null);
     if (refMs !== null && ms < refMs) return false;
-    if (this.staleSince !== null && ms <= this.staleSince) return false;
+    if (this.staleSince !== null && ms < this.staleSince) return false;
+    if (
+      this.staleSince !== null &&
+      ms === this.staleSince &&
+      this.state.sourceStatus === sourceStatus
+    ) {
+      return false;
+    }
+    let changed = this.state.sourceStatus !== sourceStatus;
     this.staleSince = ms;
+    this.state.sourceStatus = sourceStatus;
     for (const id of this.ids) {
       if (!this.mapping[id]) continue;
       const signal = this.state.signals[id];
-      if (signal.status !== 'OFFLINE') signal.status = 'STALE';
+      if (signal.status !== 'OFFLINE' && signal.status !== 'STALE') {
+        signal.status = 'STALE';
+        changed = true;
+      }
     }
-    return true;
+    return changed;
   }
 
   ingest(
@@ -303,13 +319,38 @@ export class ProcessStore<Id extends string, State extends ProcessState<Id>> {
       };
       records.push({ signal: id, sampledAt, value, quality });
     }
-    if (!records.length) return [];
+    const sampleIsFresh = now - sampledMs < this.staleSeconds * 1000;
+    const wasStaleOrNonLive =
+      this.staleSince !== null || this.state.sourceStatus !== 'live';
+    const canRecover =
+      sampleIsFresh &&
+      wasStaleOrNonLive &&
+      publishedMs > (this.staleSince ?? -Infinity);
+
+    if (!records.length) {
+      if (!canRecover) return [];
+      const prevSourceStatus = this.state.sourceStatus;
+      this.staleSince = null;
+      this.state.sourceStatus = 'live';
+      this.lastPublishedMs =
+        isSameBoot && this.lastPublishedMs !== null
+          ? Math.max(this.lastPublishedMs, publishedMs)
+          : publishedMs;
+      const refreshed = this.refresh(now);
+      if (refreshed || prevSourceStatus !== 'live') {
+        opts?.onStateChange?.();
+      }
+      return [];
+    }
     if (this.boot && this.boot !== boot_id) {
       this.retiredBoots.add(this.boot);
       if (this.retiredBoots.size > 128)
         this.retiredBoots.delete(this.retiredBoots.values().next().value!);
     }
-    this.staleSince = null;
+    if (sampleIsFresh) {
+      this.staleSince = null;
+      this.state.sourceStatus = 'live';
+    }
     this.boot = boot_id;
     this.seq = Math.max(this.seq, seq);
     if (!isSameBoot) this.seq = seq;
