@@ -1143,7 +1143,9 @@ dialog.wtp-wide[open] {
 }
 @media(max-height:520px) and (orientation:landscape){
  dialog.wtp-wide[open]{padding:3px;gap:3px}
- .wtp-wide header small,.wtp-wide .wtp-switch button svg{display:none}
+ .wtp-wide .wtp-switch button svg{display:none}
+ .wtp-wide header>div:first-child{display:block}
+ .wtp-wide header small{display:block;font-size:10px;line-height:1.2}
  .wtp-wide header h2{font-size:14px}
  .wtp-wide .wtp-switch{display:flex;flex-wrap:nowrap;gap:2px}
  .wtp-wide .wtp-switch button{min-height:28px;font-size:11px;padding:2px;flex:1}
@@ -1182,36 +1184,22 @@ dialog.wtp-wide[open] {
  100% {opacity:0;transform:translate(3px,14px)}
 }
 
-.wtp-page .diagram-scroll[data-zoomed="true"],
 .wtp-wide .wtp-fit[data-zoomed="true"] {
   flex: 1 1 0;
   cursor: grab;
-  touch-action: pan-x pan-y pinch-zoom;
   overscroll-behavior: contain;
   user-select: none;
   overflow-anchor: none;
 }
 .wtp-wide .wtp-fit[data-zoomed="true"] .wtp-scene { height: 100%; max-height: none; }
-.wtp-page .diagram-scroll[data-zoomed="true"]:active,
 .wtp-wide .wtp-fit[data-zoomed="true"]:active { cursor: grabbing; }
-.wtp-zoom, .wtp-zoom label { display:flex; align-items:center; gap:4px; min-width:0; }
-.wtp-zoom label {
-  color:var(--ink); border:1px solid var(--line); border-radius:8px;
-  padding:0 6px; gap:1px; font-size:14px; font-weight:650; align-self:stretch;
-}
-.wtp-zoom label:focus-within { outline:2px solid #1686ef; }
-.wtp-zoom input[type=text] {
-  color:inherit; font:inherit; text-align:right; background:transparent; border:0;
-  width:3.4ch; padding:0; min-width:0; outline:none;
-}
-.wtp-zoom input[type=range] { width:clamp(76px,8vw,140px); accent-color:#076ad4; cursor:pointer; min-width:0; }
-.wtp-zoom button:last-child { background:var(--surface); color:var(--ink); }
 @media(max-width:850px) {
   .wtp-wide .wtp-tools { order:4; flex:1 0 100%; width:100%; }
-  .wtp-zoom { flex:1; }
-  .wtp-zoom input[type=range] { flex:1; width:40px; }
-  .wtp-zoom label { font-size:16px; padding:0 3px; }
+  .wtp-wide .wtp-tools .process-zoom { min-width: 0; }
   .wtp-wide .wtp-tools button { min-width:30px; padding:3px 5px; }
+}
+@media (max-width: 359px) {
+  .wtp-wide .wtp-tools .process-zoom button { width: 36px; }
 }
 
 @media(max-width:850px) and (orientation:portrait) {
@@ -1225,13 +1213,11 @@ dialog.wtp-wide[open] {
 .wtp-page .diagram-scroll > div {
   --diagram-fit: min(100%, (100cqh - 2px) * 1656 / 831 + 2px);
 }
-/* useWtpZoom reads the new dimensions immediately, including in reduced motion. */
+/* useProcessZoom reads the new dimensions immediately, including in reduced motion. */
 .wtp-wide .wtp-fit > div {
   transition: none;
 }
-.wtp-page .diagram-bar .wtp-zoom label {
-  flex: none;
-}
+.wtp-page .diagram-bar .process-zoom label { flex: none; }
 .wtp-page .diagram-focus > .wtp-zones {
   flex: none;
   padding: 4px;

@@ -7,14 +7,18 @@ import {
   createContext,
   useContext,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type PropsWithChildren,
 } from 'react';
-import type { WtpLiveState, WtpSignalId } from '@dbl-scada/contracts';
+import {
+  filterBedFillPercent,
+  type WtpLiveState,
+  type WtpSignalId,
+} from '@dbl-scada/contracts';
 import { equipmentReading } from './wtpReadings.js';
 import { SampleAge } from './SampleAge.js';
+import { useBrowserLayoutEffect } from '../../components/layout/useMimicFit.js';
 
 export const SceneData = createContext<{
   state: WtpLiveState | null;
@@ -299,8 +303,9 @@ export function Hit({
     !focusPrefix || id.startsWith(focusPrefix) ? inspect : undefined;
   const depth = id.replace(/_level_pct$/, '_level_m') as WtpSignalId;
   if (
-    state?.signals[id as WtpSignalId]?.status === 'UNMAPPED' &&
-    state.signals[depth] &&
+    (isFilterInlet(id) ||
+      state?.signals[id as WtpSignalId]?.status === 'UNMAPPED') &&
+    state?.signals[depth] &&
     state.signals[depth].status !== 'UNMAPPED'
   )
     id = depth;
@@ -559,9 +564,10 @@ const pipeFinishes = {
   },
 };
 
-export function useActiveFilterColumn() {
+export function useFilterExtent() {
   const { state } = useContext(SceneData);
   let last = -1;
+  let lowerLeft = -1;
   for (let i = 1; i <= 16; i++) {
     const r = state?.signals[('filter' + slot(i) + '_flow_m3h') as WtpSignalId];
     if (
@@ -569,10 +575,17 @@ export function useActiveFilterColumn() {
       (r.status === 'LIVE' || r.status === 'DEMO') &&
       typeof r.value === 'number' &&
       r.value > 0
-    )
-      last = Math.max(last, (i - 1) % 8);
+    ) {
+      const column = (i - 1) % 8;
+      last = Math.max(last, column);
+      if (i > 8 && lowerLeft === -1) lowerLeft = column;
+    }
   }
-  return last;
+  return { last, lowerLeft };
+}
+
+export function useActiveFilterColumn() {
+  return useFilterExtent().last;
 }
 
 export function PumpRoute({
@@ -666,12 +679,14 @@ export function Pipe({
   size = 9,
   tone = 'steel',
   embedded = false,
+  arrowFromEnd,
 }: {
   d: string;
   id?: string;
   size?: number;
   tone?: 'steel' | 'aqua' | 'gold';
   embedded?: boolean;
+  arrowFromEnd?: number;
 }) {
   const { number } = useReading(id ?? '');
   const dir =
@@ -686,19 +701,19 @@ export function Pipe({
   const pathRef = useRef<SVGPathElement>(null);
   const active = dir === 'forward' || dir === 'reverse';
   const [arrow, setArrow] = useState('');
-  useLayoutEffect(() => {
+  useBrowserLayoutEffect(() => {
     const line = pathRef.current;
     if (!line || !active) return;
     const length = line.getTotalLength();
     if (!length) return;
-    const midpoint = length / 2;
-    const a = line.getPointAtLength(midpoint),
-      b = line.getPointAtLength(midpoint + 0.5);
+    const at = length - (arrowFromEnd ?? length / 2);
+    const a = line.getPointAtLength(at),
+      b = line.getPointAtLength(at + 0.5);
     const angle =
       (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI +
       (dir === 'reverse' ? 180 : 0);
     setArrow('translate(' + a.x + ' ' + a.y + ') rotate(' + angle + ')');
-  }, [active, dir, d]);
+  }, [active, dir, d, arrowFromEnd]);
   return (
     <g
       fill="none"
@@ -804,8 +819,12 @@ const tankSpan: Record<string, number> = {
   recirc_level_pct: 4.5,
 };
 
-// Drawing guides match the local HMI proportions only. Never export them as measured percentages.
+const isFilterInlet = (id: string) =>
+  /^filter(0[1-9]|1[0-6])_inlet_level_pct$/.test(id);
+
+// Do not export a fill computed for the drawing as measured telemetry.
 export function schematicFill(id: string, metres: number | null) {
+  if (isFilterInlet(id)) return filterBedFillPercent(metres);
   if (id === 'inlet_level_pct') return WELL_ART_FILL * 100;
   if (/^clf0[123]_level_pct$/.test(id)) return 100;
   if (id === 'flash_level_pct') return 84;
@@ -814,20 +833,40 @@ export function schematicFill(id: string, metres: number | null) {
     tankSpan[id] ??
     (id === 'backwash_level_pct'
       ? 4.5
-      : /^filter\d+_inlet_level_pct$/.test(id)
-        ? 3.5
-        : /^(alum|lime)0[12]_level_pct$/.test(id)
-          ? 2.25
-          : null);
+      : /^(alum|lime)0[12]_level_pct$/.test(id)
+        ? 2.25
+        : null);
   return metres === null || !span
     ? null
     : Math.min(100, Math.max(0, (metres * 100) / span));
 }
 
-export function useLevelPercent(id: string) {
-  const { number, r } = useReading(id);
+function useTankReading(id: string) {
+  const percent = useReading(id);
   const depth = useReading(id.replace(/_pct$/, '_m'));
-  if (!r || r.status === 'UNMAPPED') return schematicFill(id, depth.number);
+  // A mapped inlet transmitter is authoritative, even when it goes stale.
+  // Only percent-only legacy installations use the independent percent tag.
+  if (isFilterInlet(id) && depth.r && depth.r.status !== 'UNMAPPED') {
+    const pct = filterBedFillPercent(depth.number);
+    return { r: depth.r, number: pct, pct, depth: depth.number };
+  }
+  return {
+    ...percent,
+    pct: displayFill(id, percent, depth.number),
+    depth: depth.number,
+  };
+}
+
+export function useLevelPercent(id: string) {
+  return useTankReading(id).pct;
+}
+
+function displayFill(
+  id: string,
+  { number, r }: ReturnType<typeof useReading>,
+  depth: number | null,
+) {
+  if (!r || r.status === 'UNMAPPED') return schematicFill(id, depth);
   if (number !== null) return Math.min(100, Math.max(0, number));
   if (
     (r?.status === 'STALE' || r?.status === 'OFFLINE') &&
@@ -938,14 +977,12 @@ export function Water({
   h: number;
   id: string;
 }) {
-  const { number, r: levelSignal } = useReading(id),
+  const { number, r: levelSignal, pct, depth } = useTankReading(id),
     m = useMaterial();
-  const pct = useLevelPercent(id);
   const height = pct === null ? 0 : (h * pct) / 100;
   const activity = useWaterActivity(id);
   const illustration =
     pct !== null && (!levelSignal || levelSignal.status === 'UNMAPPED');
-  const depth = useReading(id.replace(/_pct$/, '_m')).number;
   const inlet = useReading('inlet_flow_m3h').fresh;
   const moving =
     height > 0 &&
@@ -1144,8 +1181,10 @@ export function Tank({
     base = label ? 16 : 7;
   const backwash = frame === 'backwash-frame';
   const washTank = frame === 'wash-frame' || backwash;
-  const waterTop = backwash ? 16 : 5;
-  const mediaHeight = id.startsWith('filter') ? 24 : 0;
+  // The level and flow screens occupy the first 44 units of a filter.
+  // Scale only the clear window above the media so a half bed looks half full.
+  const mediaHeight = id.startsWith('filter') ? 20 : 0;
+  const waterTop = mediaHeight ? 45 : backwash ? 16 : 5;
   const fasciaTop = h - base;
   const sideHeight = fasciaTop - waterTop;
   const bodyTop = backwash ? waterTop : 3;

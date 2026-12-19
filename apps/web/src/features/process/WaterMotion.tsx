@@ -44,7 +44,13 @@ export function Ripples({
 }
 
 // Sample once per geometry change. Each subpath stops at its fitting or pump.
-function waveFrames(d: string, width: number, distance: number, merge: boolean, inletWidth?: number) {
+function waveFrames(
+  d: string,
+  width: number,
+  distance: number,
+  merge: boolean,
+  inletWidth?: number,
+) {
   // Two filled bands share the sampled centreline. Keep both edges inside
   // the bore and restart at each disconnected fitting.
   const layers = [Array<string>(9).fill(''), Array<string>(9).fill('')];
@@ -67,7 +73,9 @@ function waveFrames(d: string, width: number, distance: number, merge: boolean, 
       const u = Math.min(1, Math.max(0, (point.y - axis) / 16));
       const span = inletWidth
         ? width + (inletWidth - width) * u * u * (3 - 2 * u)
-        : merge ? width * Math.min(1, (length - t) / 30) : width;
+        : merge
+          ? width * Math.min(1, (length - t) / 30)
+          : width;
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
       return {
         t,
@@ -133,15 +141,17 @@ function Wave({
     function update() {
       stop();
       if (media.matches || !el) return;
-      animations = waveFrames(d, size, distance, merge, inletWidth).map((frames, i) => {
-        const animation = el.children[i].animate(frames, {
-          duration: (i ? 2460 : 1690) / speed,
-          iterations: Infinity,
-          direction: reverse ? 'reverse' : 'normal',
-        });
-        animation.startTime = 0;
-        return animation;
-      });
+      animations = waveFrames(d, size, distance, merge, inletWidth).map(
+        (frames, i) => {
+          const animation = el.children[i].animate(frames, {
+            duration: (i ? 2460 : 1690) / speed,
+            iterations: Infinity,
+            direction: reverse ? 'reverse' : 'normal',
+          });
+          animation.startTime = 0;
+          return animation;
+        },
+      );
     }
     update();
     media.addEventListener('change', update);
@@ -184,6 +194,7 @@ export function WaterRoute({
   merge?: boolean;
   inletWidth?: number;
   evidence?:
+    | 'process'
     | 'pump'
     | 'filter'
     | 'meter'
@@ -206,17 +217,19 @@ export function WaterRoute({
       <title>
         {!moving
           ? 'Illustrative pipe fill'
-          : evidence === 'simulation'
-            ? 'Filter simulation'
-            : evidence === 'impeller'
-              ? 'Illustrative impeller flow'
-              : evidence === 'level'
-                ? 'Illustrative outlet · falling tank level'
-                : evidence === 'meter'
-                  ? 'Measured flow'
-                  : evidence === 'filter'
-                    ? 'Filter discharge · positive ROF'
-                    : 'Pump RUN · illustrative route, not measured flow'}
+          : evidence === 'process'
+            ? 'Illustrative treatment route · no individual branch flow measurement'
+            : evidence === 'simulation'
+              ? 'Filter simulation'
+              : evidence === 'impeller'
+                ? 'Illustrative impeller flow'
+                : evidence === 'level'
+                  ? 'Illustrative outlet · falling tank level'
+                  : evidence === 'meter'
+                    ? 'Measured flow'
+                    : evidence === 'filter'
+                      ? 'Filter discharge · positive ROF'
+                      : 'Pump RUN · illustrative route, not measured flow'}
       </title>
       {!waveOnly && (
         <>
@@ -230,7 +243,11 @@ export function WaterRoute({
           />
         </>
       )}
-      {moving && <Wave {...{ d, size, reverse, distance, marker, speed, merge, inletWidth }} />}
+      {moving && (
+        <Wave
+          {...{ d, size, reverse, distance, marker, speed, merge, inletWidth }}
+        />
+      )}
     </g>
   );
 }

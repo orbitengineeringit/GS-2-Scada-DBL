@@ -1,5 +1,7 @@
 import {
   createEmptyWtpState,
+  filterBedFillPercent,
+  WTP_FILTER_DEPTH_M,
   WTP_SIGNAL_IDS,
   WtpPacketSchema,
   type WtpLiveState,
@@ -103,7 +105,14 @@ export function createWtpDemoPacket(seq: number, now: number) {
       else if (id.endsWith('_trip')) value = false;
       else if (id.endsWith('_run'))
         value = (Math.floor(seq / 7) + index) % 5 !== 0;
-      else if (id.endsWith('_pct')) value = 58 + 22 * wave;
+      else if (id.startsWith('filter') && /_inlet_level_(m|pct)$/.test(id)) {
+        const depthIndex = WTP_SIGNAL_IDS.indexOf(
+          id.replace(/_pct$/, '_m') as WtpSignalId,
+        );
+        const fraction = 0.58 + 0.22 * Math.sin(seq / 14 + depthIndex / 8);
+        const depth = Number((fraction * WTP_FILTER_DEPTH_M).toFixed(2));
+        value = id.endsWith('_m') ? depth : filterBedFillPercent(depth)!;
+      } else if (id.endsWith('_pct')) value = 58 + 22 * wave;
       else if (id.endsWith('_level_m')) {
         const pctIndex = WTP_SIGNAL_IDS.indexOf(
           id.replace('_level_m', '_level_pct') as WtpSignalId,

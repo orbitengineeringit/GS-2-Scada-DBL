@@ -471,3 +471,43 @@ All root checks passed. `pnpm lint`, `pnpm typecheck`, `pnpm test` (9 contracts,
 Expand mimic and Fit center the whole WTP drawing at 100% within the width and height left by the controls. On compact screens the area buttons stay outside the zoomable drawing, beside it on wide phones and below it otherwise. The original drawing proportions are preserved. Operators can still zoom and pan. Zoom now accounts for the correct drawing size when reduced motion is enabled.
 
 Local checks passed for `pnpm lint`, `pnpm typecheck`, `pnpm test` (160 tests) and `pnpm build` with the existing Vite chunk size warning. After building, `node scripts/verify_detail_parity.cjs --wtp-fit` passed on the authenticated loopback demo at eight sizes. It checks the drawing bounds, zoom and return to Fit. Additional Chrome checks confirmed no movement on wheel input at 16 sizes from 320×568 to 1920×911, drag at 300%, return from CWR and touch emulation at 360×800, 844×390 and 375×667. Light and dark screenshots are in `test-results/wtp-fit/`. No physical phone or production site was tested. No telemetry or deployment changes were made.
+
+### Expanded Intake, IPS and OHT views
+
+The expanded view opens at 100% with the whole process drawing visible. Intake keeps its key readings and all four pump indications in view. The separate instrument list and legend stay on the standard page. Compact IPS views keep readings and pump shortcuts outside the zoomable drawing. OHTs scale the original 1380 × 378 artwork within the available width and height after the controls wrap. On narrow phone screens, landscape or manual zoom makes small labels easier to read. Reset restores the fitted view.
+
+After `pnpm build`, `node scripts/verify_expanded_fit.cjs` passed on the authenticated loopback demo. It measured 230 layouts across Intake, all 10 configured IPS stations and all 12 OHTs at four desktop and six emulated mobile sizes, with zoom and reset checks for each station on both device types. The test fixture relays the simulator's demo messages locally. The eight WTP Fit cases passed again. Dark mode and mouse wheel checks passed at 1440 and 360 pixels for Intake, IPS-04 and OHT-02. Root lint, typecheck, 160 tests and build passed with the existing Vite chunk size warning.
+
+Local evidence in `test-results/plant-fit/` includes `results.json`, the 69-screenshot `Expanded-mimics.html` gallery and `Expanded-mimics.mp4`, a desktop and landscape walkthrough of three representative views. The captures use simulated data. No physical handset testing, production deployment, field telemetry changes or live site verification took place.
+
+### Zoom and drag on Intake, IPS and OHT mimics
+
+The normal and expanded views now share WTP's percentage field, slider, 5-point buttons and Fit control. Enter or leaving the field applies a whole percentage. Escape cancels the edit. The slider moves in 1-point increments. Intake and OHT keep their 100–300% range and IPS keeps 100–500%. Users can drag the enlarged drawing with a mouse or one finger and pinch to zoom. Fit restores the original framing. Compact IPS readings stay outside the moving diagram. The expanded OHT view uses spare vertical space for the enlarged artwork while keeping its toolbar stationary.
+
+The authenticated loopback demo passed these Chrome checks after the UI changes.
+
+- `node scripts/verify_expanded_fit.cjs` checked all 23 mimics across 230 layouts. Adding `--zoom` tested the slider, typed 217%, mouse or touch drag and Fit in both normal and expanded views across 46 station and device combinations (92 views).
+- `node scripts/verify_detail_parity.cjs --wtp-fit` passed at eight sizes. Intake's layout checks passed at eight widths. Additional 320px dark-mode checks covered input bounds, blur, cancellation and keyboard steps. The walkthrough exercised two-finger zoom in landscape on Intake, IPS-07.1 and OHT-02.
+- Root lint, typecheck, all 174 tests and build passed. Vite still reports a large main bundle. An IPS rendering test timed out when run alongside other checks and passed in the standalone suite.
+
+`test-results/plant-zoom/` contains the simulated `Zoom-demo.mp4`, the `Zoom-gallery.html` viewer and the JSON results. Mobile coverage used Chrome touch emulation. No physical handset or production site was tested. This change affects UI behavior only and has not been deployed.
+
+### 2026-12-19 — Intake and WTP flow diagrams
+
+- The Intake meter displays Flow over Totalizer. Intake header waves follow the contributing pump tees to the outlet, leaving upstream legs filled and still. The WTP pump bank mirrors this route and uses the WTP inlet measurement at the fountain. Raw Water pH and Raw Water Turbidity share display labels with process reports. Signal identifiers and units are unchanged.
+- The mixer has three silver connections. CLF-2 passes behind the common collector, separate from its outlet and the drive shaft. The bypass gate is a fixed mechanical drawing. The filter supply loop feeds all 16 beds from above. The underdrains join the central collector and discharge into CWR. The six CWR branches use their respective big or small line and the wash pumps share one animated delivery line. Landscape retains the WTP status text.
+- Flow on unmetered branches is schematic. No individual CLF flow, bypass position, backwash phase, per-pump flow rate or transit time is calculated from common readings. See `docs/DECISIONS.md`. No PLC, MQTT publishing, persistence, OHT or alarm behavior changed in this work.
+
+Verification on the local build
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` passed. The 190 tests comprise 9 contracts, 87 API and 94 web tests. The obsolete filter fitting count was replaced with per-bed checks for the supply tee and all three sockets. Vite still reports large chunks and some server-rendered tests emit React warnings.
+- `node scripts/verify_water_route.cjs` passed through an authenticated loopback MQTT gateway in Chrome. It exercised the unconfirmed Intake manifold with P-02, stop and zero updates, totalizer refresh, the unmetered CLF path, bed 12, independent CWR lines and reduced motion.
+- Local Chrome demo checks covered eight views at 1440×800, 360×800, 768×1024 and 844×390. All 32 layouts passed the overflow and runtime checks. Light and dark screenshots were captured at 1440 and 360. `node scripts/verify_intake_layout.cjs` passed at eight sizes from 320 to 1920 in both simulation and unknown-data runs, including zoom, drag and Fit.
+- Local evidence under `test-results/water-route/` includes `Intake-WTP-Demo.mp4` (1600×900, 16 s, sampled animation frames), screenshots and test logs. Browser mobile emulation was used. No physical handset, field PLC or hosted system was tested or changed.
+
+## WTP filter level scale
+
+- All 16 beds use the confirmed 3.5 m range for the water above the media. The overview, filter section, mobile close-up, single bed and dashboard share the range. The simulator generates matching metre and percentage values. A valid 0 m is empty. Unavailable mapped readings have no fill. A 3.80 m reading remains 3.80 m with a full graphic.
+- `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` passed with 193 tests (9 contracts, 88 API, 96 web). Vite still warns about large chunks.
+- `node scripts/verify_water_route.cjs` passed using an authenticated local MQTT fixture in Chrome. All 16 beds and dashboard bars showed 50% at 1.75 m. Subsequent packets confirmed empty, full, over-range and a 25% update without reloading.
+- Chrome simulation screenshots at 1440×800, 768×1024 and 360×800 showed all 16 beds with no Fit overflow. Additional fixed DEMO samples verified the drawn water heights across the range, including the 360 px close-up. Evidence is local under `test-results/filter-level/`. No hosted deployment, site PLC or physical handset verification.

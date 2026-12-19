@@ -2,7 +2,8 @@ import { OhtZoomDetails, OhtLadderDetail } from './OhtZoomDetails.js';
 import { SurfaceWake } from '../../features/process/FluidDetails.js';
 import { WaterRoute } from '../../features/process/WaterMotion.js';
 import { DiagramFocus, useDiagramFocus } from '../../features/process/DiagramFocus.js';
-import { useMimicFit } from '../layout/useMimicFit.js';
+import { ZoomControls } from '../../features/process/ZoomControls.js';
+import { useBrowserLayoutEffect, useMimicFit } from '../layout/useMimicFit.js';
 import React, { useId, useRef, useState, useEffect, useCallback } from 'react';
 import { type OhtId, type OhtLiveState, type OhtMetadata, type SensorQuality } from '@dbl-scada/contracts';
 import { formatIstDateTime } from '../../design/tokens.js';
@@ -11,17 +12,7 @@ import {
   useOhtPipeFlowState,
   type OhtPipeFlowState,
 } from '../../features/live/useLiveTelemetry.js';
-import {
-  Droplets,
-  Waves,
-  Clock,
-  Database,
-  ZoomIn,
-  ZoomOut,
-  RotateCcw,
-  LayoutGrid,
-  Image as ImageIcon,
-} from 'lucide-react';
+import { Droplets, Waves, Clock, Database, LayoutGrid, Image as ImageIcon } from 'lucide-react';
 import { OHTProcessLiveKpiGraphs } from './OHTProcessLiveKpiGraphs.js';
 import { CENTER_TANK_BOUNDS, computeCenterTankWaterState } from './tankGeometry.js';
 import {
@@ -45,7 +36,7 @@ const INLET_ROUTE = 'M 30 321.5 H 690 Q 702 321.5 702 309.5 V 186';
 const OUTLET_ROUTE = 'M 740 186 V 309.5 Q 740 321.5 752 321.5 H 1348';
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
-const ZOOM_STEP = 0.5;
+const ZOOM_STEP = 0.05;
 
 function getQualityPill(quality: SensorQuality | undefined, status: OhtLiveState['status']) {
   if (status === 'OFFLINE') {
@@ -216,7 +207,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
     }
     return BASE_WIDTH;
   });
-  const [availableHeight, setAvailableHeight] = useState(BASE_HEIGHT);
+  const [viewportHeight, setViewportHeight] = useState(BASE_HEIGHT);
 
   const [mobileView, setMobileView] = useState<'diagram' | 'cards'>('diagram');
   const [zoom, setZoom] = useState<number>(1);
@@ -224,9 +215,6 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
   const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
-  const panRef = useRef(pan);
-  panRef.current = pan;
 
   const mouseDragRef = useRef<{
     active: boolean;
@@ -249,7 +237,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
     const measure = () => {
       const { width, height } = el.getBoundingClientRect();
       if (width > 0) setContainerWidth(width);
-      if (height > 0) setAvailableHeight(diagram.expanded ? height : BASE_HEIGHT);
+      if (height > 0) setViewportHeight(height);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -257,12 +245,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
     return () => ro.disconnect();
   }, [mobileView, diagram.expanded]);
 
-  // Request the natural height, but fit and pan against the actual space left
-  // after the expanded title and the wrapping control bar have been laid out.
-  const fitHeight = Math.ceil(BASE_HEIGHT * Math.min(1, containerWidth / BASE_WIDTH));
-  const desiredHeight =
-    zoom <= 1 ? fitHeight : Math.min(BASE_HEIGHT, Math.max(220, Math.round(fitHeight * zoom)));
-  const viewportHeight = Math.min(desiredHeight, availableHeight);
+  // Scale the drawing inside a stable frame so the slider never moves under
+  // the user's finger and zoomed content can be dragged on both axes.
   const fitScale = Math.min(1, containerWidth / BASE_WIDTH, viewportHeight / BASE_HEIGHT);
 
   const clampPan = useCallback(
@@ -283,26 +267,36 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
   );
 
   const applyZoom = useCallback(
-    (targetZoom: number) => {
+    (targetZoom: number, origin = { x: 0, y: 0 }, target = origin) => {
       const nextZoom = Number(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, targetZoom)).toFixed(2));
-      const ratio = zoomRef.current > 0 ? nextZoom / zoomRef.current : 1;
-      const scaledPan = {
-        x: panRef.current.x * ratio,
-        y: panRef.current.y * ratio,
-      };
+      const ratio = nextZoom / zoomRef.current;
+      zoomRef.current = nextZoom;
       setZoom(nextZoom);
-      setPan(clampPan(scaledPan, nextZoom));
+      setPan((prev) =>
+        clampPan(
+          {
+            x: (prev.x - origin.x) * ratio + target.x,
+            y: (prev.y - origin.y) * ratio + target.y,
+          },
+          nextZoom
+        )
+      );
     },
     [clampPan]
   );
 
   const handleResetZoom = useCallback(() => {
+    zoomRef.current = 1;
+    mouseDragRef.current.active = false;
+    mouseDragRef.current.pointerId = null;
+    touchStateRef.current.mode = 'none';
+    setIsDragging(false);
     setZoom(1);
     setPan({ x: 0, y: 0 });
   }, []);
 
   // Always open the expanded mimic at Fit, even from a zoomed station card.
-  useEffect(() => {
+  useBrowserLayoutEffect(() => {
     handleResetZoom();
   }, [metadata.id, diagram.expanded, handleResetZoom]);
 
@@ -363,24 +357,17 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           return;
         }
 
-        const nextZoom = Number(
-          Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, ts.startZoom * (dist / ts.startDist))).toFixed(2)
+        // Keep the instrument under the midpoint of the two fingers.
+        const rect = el.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        applyZoom(
+          ts.startZoom * (dist / ts.startDist),
+          { x: ts.lastX - cx, y: ts.lastY - cy },
+          { x: midX - cx, y: midY - cy }
         );
-        const dx = midX - ts.lastX;
-        const dy = midY - ts.lastY;
         ts.lastX = midX;
         ts.lastY = midY;
-
-        const ratio = zoomRef.current > 0 ? nextZoom / zoomRef.current : 1;
-        const nextPan = clampPan(
-          {
-            x: panRef.current.x * ratio + dx,
-            y: panRef.current.y * ratio + dy,
-          },
-          nextZoom
-        );
-        setZoom(nextZoom);
-        setPan(nextPan);
       } else if (e.touches.length === 1 && zoomRef.current > 1 && touchStateRef.current.mode === 'pan') {
         e.preventDefault();
         const dx = e.touches[0].clientX - touchStateRef.current.lastX;
@@ -405,21 +392,29 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
       }
     };
 
+    const handleWheelZoom = (e: WheelEvent) => {
+      if ((!e.ctrlKey && !e.metaKey) || !e.deltaY) return;
+      e.preventDefault();
+      applyZoom(zoomRef.current - Math.sign(e.deltaY) * ZOOM_STEP);
+    };
+
+    el.addEventListener('wheel', handleWheelZoom, { passive: false });
     el.addEventListener('touchstart', handleTouchStart, { passive: true });
     el.addEventListener('touchmove', handleTouchMove, { passive: false });
     el.addEventListener('touchend', handleTouchEnd, { passive: true });
     el.addEventListener('touchcancel', handleTouchEnd, { passive: true });
 
     return () => {
+      el.removeEventListener('wheel', handleWheelZoom);
       el.removeEventListener('touchstart', handleTouchStart);
       el.removeEventListener('touchmove', handleTouchMove);
       el.removeEventListener('touchend', handleTouchEnd);
       el.removeEventListener('touchcancel', handleTouchEnd);
     };
-  }, [clampPan, mobileView, diagram.expanded]);
+  }, [applyZoom, clampPan, mobileView, diagram.expanded]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'touch' || zoom <= 1) return;
+    if (e.pointerType === 'touch' || e.button !== 0 || zoom <= 1) return;
     mouseDragRef.current = {
       active: true,
       pointerId: e.pointerId,
@@ -445,13 +440,6 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
       mouseDragRef.current.pointerId = null;
       setIsDragging(false);
     }
-  };
-
-  const handleWheelZoom = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.25 : -0.25;
-    applyZoom(zoom + delta);
   };
 
   const handleViewportKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -901,13 +889,15 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUpOrCancel}
           onPointerCancel={handlePointerUpOrCancel}
-          onWheel={handleWheelZoom}
+          onLostPointerCapture={handlePointerUpOrCancel}
+          onDragStart={(e) => e.preventDefault()}
           className={`relative w-full overflow-hidden select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             zoom > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'
           }`}
           style={{
-            height: diagram.expanded && zoom === 1 ? 'auto' : desiredHeight,
-            aspectRatio: diagram.expanded ? `${BASE_WIDTH} / ${BASE_HEIGHT}` : undefined,
+            // Use spare height in the expanded view for the enlarged drawing.
+            // The surrounding flex layout caps this at the space above the controls.
+            aspectRatio: `${BASE_WIDTH} / ${BASE_HEIGHT * (diagram.expanded ? MAX_ZOOM : 1)}`,
             touchAction: zoom > 1 ? 'none' : 'pan-y',
           }}
         >
@@ -1657,57 +1647,17 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           </div>
         </div>
 
-        {/* Accessible Mimic Zoom & Pan Toolbar (>=44x44px touch targets) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-slate-50/90 dark:bg-slate-900/95 border-t border-slate-200/80 dark:border-slate-800">
-          <p className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-400">
-            {zoom > 1
-              ? 'Drag or pinch to pan zoomed mimic · Read-only view'
-              : 'Read-only P&ID mimic · Pinch or use controls to zoom'}
+        <div className="flex flex-wrap items-center justify-center gap-1.5 p-1.5 bg-slate-50/90 dark:bg-slate-900/95 border-t border-slate-200/80 dark:border-slate-800">
+          <p className="hidden md:block mr-auto pl-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+            Read-only · Pinch to zoom, drag to pan
           </p>
-
-          <div className="flex items-center gap-1.5 ml-auto" role="group" aria-label="Mimic zoom controls">
-            <button
-              type="button"
-              onClick={() => applyZoom(zoom - ZOOM_STEP)}
-              disabled={zoom <= MIN_ZOOM}
-              aria-label="Zoom out process mimic"
-              title="Zoom out (-)"
-              className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            >
-              <ZoomOut className="w-4 h-4" />
-            </button>
-
-            <span
-              className="min-w-[52px] text-center text-xs font-bold font-mono tabular-nums text-slate-700 dark:text-slate-200 select-none"
-              aria-live="polite"
-            >
-              {Math.round(zoom * 100)}%
-            </span>
-
-            <button
-              type="button"
-              onClick={() => applyZoom(zoom + ZOOM_STEP)}
-              disabled={zoom >= MAX_ZOOM}
-              aria-label="Zoom in process mimic"
-              title="Zoom in (+)"
-              className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            >
-              <ZoomIn className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetZoom}
-              disabled={zoom === 1 && pan.x === 0 && pan.y === 0}
-              aria-label="Reset mimic zoom and pan"
-              title="Reset view (0)"
-              className="min-w-[44px] min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Reset</span>
-            </button>
-            {diagram.trigger}
-          </div>
+          <ZoomControls
+            key={metadata.id}
+            zoom={Math.round(zoom * 100)}
+            max={MAX_ZOOM * 100}
+            onChange={(percent) => applyZoom(percent / 100)}
+          />
+          {diagram.trigger}
         </div>
       </div>
       </DiagramFocus>

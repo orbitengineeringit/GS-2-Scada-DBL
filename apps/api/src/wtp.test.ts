@@ -47,7 +47,9 @@ describe('WTP field adapter', () => {
     store.refresh(now + 14000);
     expect(store.state.signals.clf01_run.status).toBe('OFFLINE');
     // Recovery via refresh if a fresh signal was previously OFFLINE
-    store.state.signals.clf01_run.sampledAt = new Date(now + 13500).toISOString();
+    store.state.signals.clf01_run.sampledAt = new Date(
+      now + 13500,
+    ).toISOString();
     store.refresh(now + 14000);
     expect(store.state.signals.clf01_run.status).toBe('LIVE');
   });
@@ -104,6 +106,16 @@ describe('WTP field adapter', () => {
     const store = new WtpStore({ cwr_level_pct: 'cwr_level_pct' }, true);
     store.ingest(createWtpDemoPacket(1, now), false, now);
     expect(store.state.signals.cwr_level_pct.status).toBe('DEMO');
+  });
+  it('uses the same 3.5 m depth for each simulated filter meter and fill', () => {
+    const { signals } = createWtpDemoPacket(15, now);
+    for (let i = 1; i <= 16; i++) {
+      const bed = 'filter' + String(i).padStart(2, '0') + '_inlet_level_';
+      const metres = Number(signals[bed + 'm'].value);
+      expect(metres).toBeGreaterThan(0);
+      expect(metres).toBeLessThan(3.5);
+      expect(signals[bed + 'pct'].value).toBeCloseTo((metres * 100) / 3.5, 2);
+    }
   });
 });
 it('isolates the new WTP points from the legacy filter outlets', () => {

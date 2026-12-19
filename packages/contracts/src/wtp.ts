@@ -7,6 +7,15 @@ import {
   type IntakeSignal,
 } from './intake.js';
 
+// Site-confirmed full scale for all 16 filter inlets. This is a display
+// conversion only. Keep the original metres for records and alarms.
+export const WTP_FILTER_DEPTH_M = 3.5;
+
+export function filterBedFillPercent(metres: number | null) {
+  if (metres === null || !Number.isFinite(metres)) return null;
+  return Math.min(100, Math.max(0, (metres * 100) / WTP_FILTER_DEPTH_M));
+}
+
 // Logical display slots. Only a configured RTU tag makes a slot an installed signal.
 const four = ['01', '02', '03', '04'] as const;
 const three = ['01', '02', '03'] as const;

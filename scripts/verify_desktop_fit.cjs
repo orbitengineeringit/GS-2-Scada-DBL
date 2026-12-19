@@ -45,7 +45,7 @@ async function verify() {
           .click();
         assert.equal(await scene.getAttribute('data-zoomed'), 'true');
         await page
-          .getByRole('button', { name: 'Reset zoom', exact: true })
+          .getByRole('button', { name: 'Fit process', exact: true })
           .click();
         assert.equal(await scene.getAttribute('data-zoomed'), 'false');
       }

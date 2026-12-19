@@ -9,7 +9,7 @@
     --ips-bottom: 8px;
     padding-bottom: var(--ips-bottom);
   }
-  .ips-page .ips-panel .ips-stage[data-count] {
+  .ips-page .ips-panel .ips-inline {
     /* Reserve both the station grid and the page's bottom inset. */
     --station-space: calc(126px + var(--ips-bottom));
     width: clamp(
@@ -90,7 +90,7 @@
 }
 @media (min-width: 901px) and (max-height: 800px),
   (min-width: 901px) and (max-width: 1150px) {
-  .ips-page .ips-panel .ips-stage[data-count] {
+  .ips-page .ips-panel .ips-inline {
     --station-space: calc(83px + var(--ips-bottom));
   }
   .ips-page .ips-panel .ips-stations {

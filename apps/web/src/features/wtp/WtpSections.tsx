@@ -5,7 +5,7 @@ import { MixerDrive, PitchedRotor } from './MixerDrive.js';
 import {
   Hit,
   Joint,
-  useActiveFilterColumn,
+  useFilterExtent,
   useLevelPercent,
   Pipe,
   Pump,
@@ -274,68 +274,100 @@ export function ChemicalHouse() {
 }
 
 const bedCenter = (column: number, pitch = 119) => 66 + column * pitch;
+const lowerRiser = 49;
 
 export function Bed({ index, columnX }: { index: number; columnX?: number }) {
   const unit = 'filter' + slot(index),
     lower = index > 8;
-  const material = useMaterial();
   const pct = unit + '_inlet_level_pct';
   const fill = useReading(pct);
+  const depth = useReading(unit + '_inlet_level_m');
   const flow = useReading(unit + '_flow_m3h');
-  const y = lower ? 268 : 56;
+  const filtering = flow.number !== null && flow.number > 0;
+  const y = lower ? 271 : 60;
   const x = columnX ?? bedCenter((index - 1) % 8);
+  // Both rows filter downwards. Route the lower feed up the right wall to
+  // the top nozzle, and its underdrain up the left wall to the collector.
+  const feed = lower
+    ? `M${lowerRiser} 402V256Q49 247 40 247H8Q0 247 0 255V274`
+    : 'M0 38V63';
+  const outlet = lower
+    ? 'M-35 361H-42Q-49 361 -49 354V251Q-49 242 -40 242H-8Q0 242 0 234V216'
+    : 'M0 172.5V216';
   return (
     <g transform={'translate(' + x + ' 0)'} data-bed={index}>
       {columnX === undefined && (
         <>
           <Pipe
-            d={lower ? 'M-62 402H62' : 'M-62 38H62'}
+            d={lower ? 'M62 402H-62' : 'M-62 38H62'}
             tone="aqua"
             size={13}
           />
-          <Pipe d="M-62 216H62" size={17} />
-          {(flow.number ?? 0) > 0 && (
-            <WaterRoute d="M0 216H-62" evidence="filter" size={10} moving />
+          <Pipe d="M62 216H-62" size={17} tone="aqua" />
+          {filtering && (
+            <>
+              <WaterRoute
+                d={lower ? `M62 402H${lowerRiser}` : 'M-62 38H0'}
+                evidence="filter"
+                size={9.5}
+                moving
+              />
+              <WaterRoute d="M0 216H-62" evidence="filter" size={12} moving />
+            </>
           )}
         </>
       )}
-      <Pipe d={lower ? 'M0 402V365' : 'M0 38V62'} size={12} tone="aqua" />
-      <Pipe
-        d={
-          lower
-            ? 'M-41 310V259Q-41 251-33 251H0'
-            : 'M-41 120V173Q-41 181-33 181H0'
-        }
-        size={7}
-      />
-      <Pipe d={lower ? 'M0 251V216' : 'M0 181V216'} size={19} tone="aqua" />
-      <Pipe d={lower ? 'M-10 251H10' : 'M-10 181H10'} size={13} tone="aqua" />
-      <Pipe
-        d={
-          lower
-            ? 'M-41 268V259Q-41 251-33 251H0V216'
-            : 'M-41 164V173Q-41 181-33 181H0V216'
-        }
-        size={7}
-        tone="aqua"
-        id={unit + '_flow_m3h'}
-        embedded
-      />
-      <Joint x={0} y={lower ? 402 : 38} angle={lower ? 180 : 0} size={12} />
-      <Joint x={0} y={lower ? 251 : 181} angle={90} size={9} />
-      <Joint x={0} y={lower ? 229 : 203} size={17} union />
-      <Tank x={-53} y={y} w={106} h={108} id={pct} label="INLET" />
-      <rect
-        x="-8"
-        y={lower ? y + 107 : y - 1}
-        width="16"
-        height="4"
-        rx=".8"
-        fill={material('steel')}
-        stroke="#526877"
-        strokeWidth=".6"
-        pointerEvents="none"
-      />
+      <Tank x={-43} y={y} w={86} h={108} id={pct} label="OUTLET" />
+      <g data-filter-feed={index} pointerEvents="none">
+        <Pipe d={feed} size={9} tone="aqua" />
+        <Joint
+          x={lower ? lowerRiser : 0}
+          y={lower ? 402 : 38}
+          angle={lower ? 180 : 0}
+          size={10}
+        />
+        {filtering && (
+          <>
+            <WaterRoute d={feed} evidence="filter" size={6.5} moving />
+            <path
+              transform={`translate(0 ${y - 6})`}
+              d="M-2.5-2 0 .5 2.5-2"
+              fill="none"
+              stroke="#073e67"
+              strokeWidth="1.5"
+            />
+            <g transform={`translate(0 ${y + 76})`}>
+              <path
+                className="media-fall"
+                d="M-25-3l3 3 3-3M-3-3l3 3 3-3M19-3l3 3 3-3"
+                fill="none"
+                stroke="#baf9ff"
+                strokeWidth="1.7"
+              />
+            </g>
+          </>
+        )}
+        <Joint x={0} y={y + 1} size={10} union />
+        <text className="wtp-engraved" textAnchor="middle" x="-25" y={y - 3}>
+          INLET
+        </text>
+      </g>
+      <g data-filter-outlet={index} pointerEvents="none">
+        <Pipe
+          d={outlet}
+          size={lower ? 9 : 12}
+          tone="aqua"
+          id={unit + '_flow_m3h'}
+        />
+        <Joint
+          x={lower ? -40 : 0}
+          y={lower ? 361 : 172.5}
+          size={lower ? 9 : 12}
+          angle={lower ? 90 : 0}
+          union
+        />
+        <Joint x={0} y={lower ? 229 : 203} size={lower ? 10 : 13} union />
+      </g>
       <Hit id={unit + '_inlet_level_m'} label={'Filter ' + index}>
         <Strip
           x={0}
@@ -351,30 +383,32 @@ export function Bed({ index, columnX }: { index: number; columnX?: number }) {
       >
         <rect
           x="-53"
-          y={lower ? 225 : 164}
+          y={lower ? 225 : 168}
           width="106"
-          height="43"
+          height="39"
           fill="transparent"
         />
       </Hit>
-      {fill.r && fill.r.status !== 'UNMAPPED' && (
-        <Readout x={33} y={lower ? 247 : 186} w={43} id={pct} unit="%" />
-      )}
+      {depth.r?.status === 'UNMAPPED' &&
+        fill.r &&
+        fill.r.status !== 'UNMAPPED' && (
+          <Readout x={30} y={lower ? 231 : 186} w={43} id={pct} unit="%" />
+        )}
       <Readout
         x={0}
-        y={lower ? 304 : 73}
+        y={y + 14}
         id={unit + '_inlet_level_m'}
         label={'Filter ' + index + ' inlet level'}
         unit="m"
-        w={86}
+        w={84}
       />
       <Readout
         x={0}
-        y={lower ? 282 : 95}
+        y={y + 35}
         id={unit + '_flow_m3h'}
         label={'Filter ' + index + ' flow'}
         unit="m³/h"
-        w={102}
+        w={86}
       />
     </g>
   );
@@ -382,24 +416,33 @@ export function Bed({ index, columnX }: { index: number; columnX?: number }) {
 
 export function FilterSection({ compact = false }: { compact?: boolean }) {
   const pitch = compact ? 111 : 119;
-  const right = bedCenter(7, pitch) + 65;
-  const lastActive = useActiveFilterColumn();
+  const right = bedCenter(7, pitch) + 69;
+  const { last, lowerLeft } = useFilterExtent();
+  const loop = `M10 38H${right - 28}q28 0 28 28V391q0 11-11 11H`;
+  // The feed loops clockwise. Only travel as far as the final drawing bed.
+  const activeFeed =
+    lowerLeft >= 0
+      ? loop + (bedCenter(lowerLeft, pitch) + lowerRiser)
+      : `M10 38H${bedCenter(last, pitch)}`;
   return (
     <>
-      <Pipe
-        d={`M10 38H${right - 28}q28 0 28 28V374q0 28-28 28H10`}
-        tone="aqua"
-        size={13}
-      />
-      <Pipe d={`M10 216H${right - 16}`} size={17} />
-      {lastActive >= 0 && (
-        <WaterRoute
-          d={`M${bedCenter(lastActive, pitch)} 216H10`}
-          evidence="filter"
-          size={10}
-          moving
-        />
-      )}
+      <g data-filter-header="feed">
+        <Pipe d={loop + '10'} tone="aqua" size={13} />
+        {last >= 0 && (
+          <WaterRoute d={activeFeed} evidence="filter" size={9.5} moving />
+        )}
+      </g>
+      <g data-filter-header="outlet">
+        <Pipe d={`M10 216H${right - 16}`} tone="aqua" size={17} />
+        {last >= 0 && (
+          <WaterRoute
+            d={`M${bedCenter(last, pitch)} 216H10`}
+            evidence="filter"
+            size={12}
+            moving
+          />
+        )}
+      </g>
       {Array.from({ length: 8 }, (_, i) => (
         <g key={i} data-wtp-filter={i + 1} data-wtp-lower-filter={i + 9}>
           <Bed index={i + 1} columnX={bedCenter(i, pitch)} />

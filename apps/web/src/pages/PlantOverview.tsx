@@ -4,7 +4,7 @@ import { ScadaSelect } from '../components/ScadaSelect.js';
 import { usePlantScope } from '../features/process/usePlantScope.js';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { IPS_STATION_IDS } from '@dbl-scada/contracts';
+import { IPS_STATION_IDS, WTP_FILTER_DEPTH_M } from '@dbl-scada/contracts';
 import {
   Waves,
   Gauge,
@@ -262,20 +262,28 @@ function Bars({
   unit,
   rows,
   color,
+  fullScale,
 }: {
   name: string;
   unit: string;
   rows: [string, Reading][];
   color: string;
+  fullScale?: number;
 }) {
   const values = rows.map(([, r]) => numeric(r));
-  const signed = values.some((v) => v !== null && v < 0);
-  const max = Math.max(...values.map((v) => Math.abs(v ?? 0))) || 1;
+  const signed =
+    fullScale === undefined && values.some((v) => v !== null && v < 0);
+  const max =
+    fullScale ?? (Math.max(...values.map((v) => Math.abs(v ?? 0))) || 1);
   return (
     <article className="plant-chart">
       <header>
         <h3>
-          {name} <small>({unit})</small>
+          {name}{' '}
+          <small>
+            ({fullScale !== undefined && `0–${fullScale} `}
+            {unit})
+          </small>
         </h3>
         <small>
           {values.filter((v) => v !== null).length}/{rows.length} valid
@@ -297,7 +305,11 @@ function Bars({
               <div data-signed={signed}>
                 <i
                   style={{
-                    width: (Math.abs(v ?? 0) * (signed ? 50 : 100)) / max + '%',
+                    width:
+                      (signed
+                        ? (Math.abs(v ?? 0) * 50) / max
+                        : Math.min(100, (Math.max(0, v ?? 0) * 100) / max)) +
+                      '%',
                     marginLeft: signed
                       ? 50 + (Math.min(0, v ?? 0) * 50) / max + '%'
                       : 0,
@@ -421,6 +433,9 @@ function ProcessOverview({ plant }: { plant: Exclude<Plant, '/oht'> }) {
               unit={unit}
               rows={rows}
               color={colors[i + 2]}
+              fullScale={
+                plant === '/wtp' && !second ? WTP_FILTER_DEPTH_M : undefined
+              }
             />
           );
         })}

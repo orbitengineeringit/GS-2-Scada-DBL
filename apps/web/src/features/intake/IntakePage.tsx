@@ -1,19 +1,12 @@
 import { displayStatus } from '../process/displayStatus.js';
 import { DetailViews, useDetailView } from '../process/DetailViews.js';
 import { useMimicFit } from '../../components/layout/useMimicFit.js';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useProcessZoom } from '../process/useProcessZoom.js';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  ArrowRight,
-  Maximize2,
-  RotateCcw,
-  Waves,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react';
+import { ArrowRight, Maximize2, Minimize2, Waves, X } from 'lucide-react';
 import { INTAKE_SIGNAL_IDS, type IntakeSignalId } from '@dbl-scada/contracts';
 import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { IntakeScene } from './IntakeScene.js';
@@ -112,13 +105,14 @@ function HeaderPressureIcon() {
 export function IntakePage() {
   const state = useLiveTelemetryStore((s) => s.intake);
   const connected = useLiveTelemetryStore((s) => s.wsConnected);
+  // Retain the last numeric readings while reconnecting, but stop motion.
+  const sceneState = connected ? state : null;
   const [client] = useState(() => new QueryClient());
   const { panel, setPanel, trend } = useDetailView(
     INTAKE_SIGNAL_IDS,
     'flow_m3h',
   );
   const [selected, setSelected] = useState<IntakeSignalId | null>(null);
-  const [zoom, setZoom] = useState(1);
   const [expanded, setExpanded] = useState(false);
   const [now, setNow] = useState(Date.now);
   const hasAgedSignals = Object.values(state?.signals ?? {}).some(
@@ -131,43 +125,14 @@ export function IntakePage() {
     return () => window.clearInterval(timer);
   }, [hasAgedSignals, selected]);
   const dialog = useRef<HTMLDialogElement>(null);
-  const viewport = useRef<HTMLDivElement>(null);
+  const {
+    zoom,
+    controls,
+    canvas: viewport,
+    pan,
+  } = useProcessZoom(expanded ? 'expanded' : panel, 300);
   useMimicFit(viewport, panel === 'process' && !expanded);
-  const currentZoom = useRef(1);
-  currentZoom.current = zoom;
-  const centre = useRef<[number, number] | null>(null);
-  function stepZoom(step: number) {
-    const el = viewport.current;
-    if (el && expanded) {
-      // Do not accumulate subpixel rounding on successive centre zooms.
-      const fraction = (scroll: number, size: number, total: number) =>
-        Math.abs(2 * scroll + size - total) <= 1
-          ? 0.5
-          : (scroll + size / 2) / total;
-      centre.current = [
-        fraction(el.scrollLeft, el.clientWidth, el.scrollWidth),
-        fraction(el.scrollTop, el.clientHeight, el.scrollHeight),
-      ];
-    }
-    setZoom((z) => Math.min(3, Math.max(1, z + step)));
-  }
-  useLayoutEffect(() => {
-    const el = viewport.current;
-    if (!el || !centre.current) return;
-    const [x, y] = centre.current;
-    centre.current = null;
-    el.scrollTo(
-      x * el.scrollWidth - el.clientWidth / 2,
-      y * el.scrollHeight - el.clientHeight / 2,
-    );
-  }, [zoom]);
   const section = useRef<HTMLDivElement>(null);
-  const drag = useRef<{
-    x: number;
-    y: number;
-    left: number;
-    top: number;
-  } | null>(null);
 
   useEffect(() => {
     if (!selected) return;
@@ -191,66 +156,6 @@ export function IntakePage() {
     };
   }, []);
   useEffect(() => {
-    const el = viewport.current;
-    if (!el) return;
-    let pinch: {
-      distance: number;
-      scale: number;
-      x: number;
-      y: number;
-    } | null = null;
-    let frame = 0;
-    function gesture(event: TouchEvent) {
-      if (!el || event.touches.length !== 2) {
-        pinch = null;
-        return;
-      }
-      event.preventDefault();
-      const [a, b] = Array.from(event.touches);
-      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      const bounds = el.getBoundingClientRect();
-      const x = (a.clientX + b.clientX) / 2 - bounds.left;
-      const y = (a.clientY + b.clientY) / 2 - bounds.top;
-      if (!pinch) {
-        // The fitted map may be centred with space on either side.
-        const map = el.firstElementChild?.getBoundingClientRect() ?? bounds;
-        pinch = {
-          distance: Math.max(1, distance),
-          scale: currentZoom.current,
-          x: (x + bounds.left - map.left) / currentZoom.current,
-          y: (y + bounds.top - map.top) / currentZoom.current,
-        };
-        return;
-      }
-      const next = Math.min(
-        3,
-        Math.max(
-          1,
-          Math.round(((pinch.scale * distance) / pinch.distance) * 100) / 100,
-        ),
-      );
-      const left = pinch.x * next - x,
-        top = pinch.y * next - y;
-      setZoom(next);
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => el.scrollTo(left, top));
-    }
-    const end = () => {
-      pinch = null;
-    };
-    el.addEventListener('touchstart', gesture, { passive: false });
-    el.addEventListener('touchmove', gesture, { passive: false });
-    el.addEventListener('touchend', end);
-    el.addEventListener('touchcancel', end);
-    return () => {
-      cancelAnimationFrame(frame);
-      el.removeEventListener('touchstart', gesture);
-      el.removeEventListener('touchmove', gesture);
-      el.removeEventListener('touchend', end);
-      el.removeEventListener('touchcancel', end);
-    };
-  }, [panel]);
-  useEffect(() => {
     if (panel === 'process' || !expanded) return;
     if (document.fullscreenElement === section.current)
       void document.exitFullscreen();
@@ -265,7 +170,6 @@ export function IntakePage() {
       setExpanded(false);
       return;
     }
-    reset();
     try {
       // Native fullscreen on touch browsers can change the visual viewport
       // independently of the hit targets. Keep the in-page canvas on touch.
@@ -278,10 +182,6 @@ export function IntakePage() {
     } catch {
       setExpanded(true);
     }
-  }
-  function reset() {
-    setZoom(1);
-    viewport.current?.scrollTo(0, 0);
   }
   const states = pumpSlots.map((slot) => pumpState(state, slot));
   const running = states.filter((s) => s === 'RUN').length;
@@ -318,13 +218,14 @@ export function IntakePage() {
     setNow(Date.now());
     setSelected(id);
   };
-  function badge(id: IntakeSignalId, name: string, x: number, y: number) {
+  function badge(id: IntakeSignalId, name: string, x?: number, y?: number) {
     const text = value(id);
     const sample = state?.signals[id];
     const aged =
       sample?.sampledAt && ['STALE', 'OFFLINE'].includes(sample.status);
     const signed =
       id === 'flow_m3h' &&
+      connected &&
       available(sample) &&
       typeof sample?.value === 'number' &&
       state?.flowDirection !== 'unconfirmed'
@@ -335,7 +236,7 @@ export function IntakePage() {
         key={id}
         className="intake-anchor"
         data-intake-signal={id}
-        style={anchor(x, y)}
+        style={x !== undefined && y !== undefined ? anchor(x, y) : undefined}
         onClick={() => select(id)}
       >
         <strong>{name}</strong>
@@ -462,34 +363,14 @@ export function IntakePage() {
           />
           {panel === 'process' && (
             <div className="intake-tools">
-              <div className="intake-zoom">
-                <button
-                  aria-label="Zoom out"
-                  disabled={zoom <= 1}
-                  onClick={() => stepZoom(-0.25)}
-                >
-                  <ZoomOut />
-                </button>
-                <output>{Math.round(zoom * 100)}%</output>
-                <button
-                  aria-label="Zoom in"
-                  disabled={zoom >= 3}
-                  onClick={() => stepZoom(0.25)}
-                >
-                  <ZoomIn />
-                </button>
-              </div>
-              <button aria-label="Reset zoom" onClick={reset}>
-                <RotateCcw />
-                Reset
-              </button>
+              {controls}
               <button
                 aria-label={
                   expanded ? 'Exit expanded view' : 'Expand process view'
                 }
                 onClick={() => void toggleExpanded()}
               >
-                <Maximize2 />
+                {expanded ? <Minimize2 /> : <Maximize2 />}
               </button>
             </div>
           )}
@@ -502,46 +383,28 @@ export function IntakePage() {
               ref={viewport}
               tabIndex={0}
               aria-label="Intake pump house process diagram"
-              onPointerDown={(e) => {
-                if (
-                  zoom <= 1 ||
-                  e.pointerType !== 'mouse' ||
-                  e.button !== 0 ||
-                  (e.target as Element).closest('button,a,[data-select-signal]')
-                )
-                  return;
-                drag.current = {
-                  x: e.clientX,
-                  y: e.clientY,
-                  left: e.currentTarget.scrollLeft,
-                  top: e.currentTarget.scrollTop,
-                };
-                e.currentTarget.setPointerCapture(e.pointerId);
-              }}
-              onPointerMove={(e) => {
-                const d = drag.current;
-                if (d)
-                  e.currentTarget.scrollTo(
-                    d.left + d.x - e.clientX,
-                    d.top + d.y - e.clientY,
-                  );
-              }}
-              onLostPointerCapture={() => {
-                drag.current = null;
-              }}
+              {...pan}
             >
               <div
                 className="intake-map"
                 style={{
                   width: expanded
-                    ? `calc(var(--intake-fit) * ${zoom})`
-                    : zoom * 100 + '%',
+                    ? `calc(var(--intake-fit) * ${zoom / 100})`
+                    : zoom + '%',
                 }}
-                data-zoomed={zoom > 1}
+                data-zoomed={zoom > 100}
               >
-                <IntakeScene state={state} onSelect={select} />
+                <IntakeScene state={sceneState} onSelect={select} />
                 {badge('header_pressure_bar', 'Header Pressure', 908, 99)}
-                {badge('flow_m3h', 'Flow', 1327, 109)}
+                <div
+                  className="intake-meter-readings"
+                  role="group"
+                  aria-label="Intake flow meter"
+                  style={anchor(1327, 105)}
+                >
+                  {badge('flow_m3h', 'Flow')}
+                  {badge('totalizer_m3', 'Totalizer')}
+                </div>
                 {pumpSlots.map((slot) =>
                   badge(
                     slot.pressure,
@@ -576,7 +439,7 @@ export function IntakePage() {
             </div>
             <p className="intake-pipe-key">
               <span>
-                <i aria-hidden="true" /> Pipe interior (illustrative)
+                <i aria-hidden="true" /> Pipe fill and pump routes (illustrative)
               </span>
               <span>
                 <b aria-hidden="true">→</b> Measured flow direction
@@ -643,7 +506,7 @@ export function IntakePage() {
                   data-testid="intake-closeup-scene"
                   data-signal={selected}
                 >
-                  <IntakeScene state={state} focus={selected} />
+                  <IntakeScene state={sceneState} focus={selected} />
                 </div>
                 <dl className="intake-closeup-related">
                   {relatedSignals

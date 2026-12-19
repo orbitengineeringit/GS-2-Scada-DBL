@@ -1,0 +1,83 @@
+import { createEmptyIntakeState } from '@dbl-scada/contracts';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { IntakeScene } from './IntakeScene.js';
+import { pumpSlots } from './readings.js';
+
+const sample = (value: number | boolean) => ({
+  value,
+  sampledAt: '2026-12-18T00:00:00Z',
+  receivedAt: null,
+  status: 'LIVE' as const,
+  quality: 'good' as const,
+});
+
+function fixture(index = 1) {
+  const state = createEmptyIntakeState();
+  state.signals.flow_m3h = sample(120);
+  pumpSlots.forEach((pump, i) => {
+    state.signals[pump.run] = sample(i === index);
+  });
+  const draw = () => renderToStaticMarkup(<IntakeScene state={state} />);
+  return { state, draw };
+}
+
+describe('Intake common header', () => {
+  it.each([0, 1, 2, 3])(
+    'starts the schematic wave at active tee %i and resumes after the meter',
+    (index) => {
+      const { draw } = fixture(index);
+      const html = draw();
+      for (const [i, pump] of pumpSlots.entries()) {
+        const tee =
+          'data-branch="' + pump.name + '" data-intake-header-motion="pump"';
+        expect(html.includes(tee)).toBe(i >= index);
+      }
+      expect(html.match(/data-intake-header-motion="pump"/g)).toHaveLength(
+        5 - index,
+      );
+      expect(html).not.toContain('data-flow-direction=');
+    },
+  );
+
+  it('keeps the upstream branch still with two separate running pumps', () => {
+    const { state, draw } = fixture();
+    state.signals.p04_run = sample(true);
+    const html = draw();
+    expect(html.match(/data-vt-suction=/g)).toHaveLength(2);
+    expect(html.match(/data-intake-header-motion="pump"/g)).toHaveLength(4);
+  });
+
+  it('requires fresh pump feedback and positive delivery for schematic travel', () => {
+    const { state, draw } = fixture();
+    const still = () => {
+      const html = draw();
+      expect(html).not.toContain('data-intake-header-motion');
+      expect(html).not.toContain('data-vt-suction');
+    };
+    state.signals.flow_m3h.status = 'STALE';
+    still();
+    state.signals.flow_m3h = sample(0);
+    still();
+    state.signals.flow_m3h = sample(-1);
+    still();
+    state.signals.flow_m3h = sample(120);
+    state.signals.p02_run.status = 'OFFLINE';
+    still();
+    state.signals.p02_run = sample(true);
+    state.signals.p02_trip = sample(true);
+    still();
+    state.signals.p02_trip = sample(false);
+    state.signals.p02_flow_m3h = sample(0);
+    still();
+  });
+
+  it('respects a signed reverse meter and does not animate a forward pump route', () => {
+    const { state, draw } = fixture();
+    state.flowDirection = 'away_from_wtp';
+    const html = draw();
+    expect(html).toContain('data-flow-direction="reverse"');
+    expect(html).not.toContain('data-intake-header-motion="pump"');
+    expect(html).not.toContain('data-vt-suction');
+  });
+});

@@ -193,9 +193,27 @@
     order: 2;
   }
 }
+.ips-inline {
+  width: 100%;
+  aspect-ratio: 1672 / 510;
+  overflow: clip;
+  min-height: 0;
+}
+.ips-inline[data-zoomed='true'] {
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  user-select: none;
+  cursor: grab;
+}
+.ips-inline[data-zoomed='true']:active {
+  cursor: grabbing;
+}
+.ips-inline > .ips-stage {
+  transition: none;
+}
 .ips-stage {
-  width: 105.708%;
-  margin-left: -2.854%;
+  width: 100%;
   position: relative;
   container-type: inline-size;
 }
@@ -429,6 +447,13 @@ span.ips-inlet {
   display: none;
 }
 @media (max-width: 900px) {
+  .ips-panel > header .process-zoom {
+    order: 3;
+    flex: 1 0 100%;
+  }
+  .ips-panel > .ips-reading-dock {
+    padding: 6px;
+  }
   .ips-route {
     font-size: 13px;
   }
@@ -834,9 +859,9 @@ span.ips-inlet {
   .ips-panel > header h1 {
     font-size: 18px;
   }
-  .ips-page .ips-stage > svg {
-    max-height: calc(100dvh - 210px);
-    min-height: 108px;
+  .ips-page .ips-inline {
+    width: min(100%, max(108px, 100dvh - 210px) * 1672 / 510);
+    margin-inline: auto;
   }
   .ips-hint {
     margin-top: 0;

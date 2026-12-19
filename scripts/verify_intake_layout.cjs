@@ -68,15 +68,29 @@ async function run() {
       });
       assert.ok(bounds.overflow <= 1);
       assert.deepEqual(bounds.clipped, []);
-      if (width > 1050) {
-        assert.ok(bounds.bottom <= height + 1);
+      if (width > 1050) assert.ok(bounds.bottom <= height + 1);
 
-        await p.getByLabel('Zoom in', { exact: true }).click();
-        assert.ok(
-          await scene.evaluate((el) => el.scrollWidth > el.clientWidth),
-        );
-        await p.getByLabel('Reset zoom', { exact: true }).click();
-      }
+      const percent = p.getByLabel('Zoom percentage', { exact: true });
+      await p.getByLabel('Zoom in', { exact: true }).click();
+      assert.equal(await percent.inputValue(), '105');
+      await percent.fill('177');
+      await percent.press('Enter');
+      assert.equal(await p.getByLabel('Zoom slider').inputValue(), '177');
+      const offsets = () => scene.evaluate((el) => [el.scrollLeft, el.scrollTop]);
+      const [left, top] = await offsets();
+      assert.ok(left > 0 && top > 0, 'Zoom should center the drawing');
+      const box = await scene.boundingBox();
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      await p.mouse.move(x - 24, y - 16, { steps: 4 });
+      await p.mouse.up();
+      const [afterLeft, afterTop] = await offsets();
+      assert.ok(afterLeft > left && afterTop > top, 'Drag should pan both axes');
+      await p.getByLabel('Fit process', { exact: true }).click();
+      assert.equal(await percent.inputValue(), '100');
+      assert.deepEqual(await offsets(), [0, 0]);
     }
   } finally {
     await stack.close();

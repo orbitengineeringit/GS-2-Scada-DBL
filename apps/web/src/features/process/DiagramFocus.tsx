@@ -1,12 +1,6 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type HTMLAttributes,
-  type RefObject,
-} from 'react';
-import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Maximize2, Minimize2 } from 'lucide-react';
+import { useProcessZoom } from './useProcessZoom.js';
 import './diagramFocus.css';
 
 export function useMediaQuery(query: string) {
@@ -57,28 +51,19 @@ export function DiagramFocus({
   children,
   footer,
   ownZoom = false,
-  customZoom,
 }: {
   focus: ReturnType<typeof useDiagramFocus>;
   title: string;
   children: ReactNode;
   footer?: ReactNode;
   ownZoom?: boolean;
-  customZoom?: {
-    zoom: number;
-    controls: ReactNode;
-    canvas: RefObject<HTMLDivElement>;
-    pan: HTMLAttributes<HTMLDivElement>;
-  };
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const canvas = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(100);
-  const scale = customZoom?.zoom ?? zoom;
+  const { zoom, canvas, controls, pan } = useProcessZoom(focus.expanded, 500);
+  const scale = ownZoom ? 100 : zoom;
   useEffect(() => {
     const el = dialog.current;
     if (!focus.expanded || !el) {
-      setZoom(100);
       return;
     }
     el.showModal();
@@ -97,42 +82,14 @@ export function DiagramFocus({
     >
       <div className="diagram-bar">
         <b>{title}</b>
-        {customZoom?.controls ??
-          (!ownZoom && (
-            <>
-              <button
-                aria-label="Zoom out"
-                disabled={zoom <= 100}
-                onClick={() => setZoom(zoom - 50)}
-              >
-                <ZoomOut size={18} />
-              </button>
-              <output>{zoom}%</output>
-              <button
-                aria-label="Zoom in"
-                disabled={zoom >= 500}
-                onClick={() => setZoom(zoom + 50)}
-              >
-                <ZoomIn size={18} />
-              </button>
-              <button
-                aria-label="Reset zoom"
-                onClick={() => {
-                  setZoom(100);
-                  canvas.current?.scrollTo(0, 0);
-                }}
-              >
-                <RotateCcw size={18} />
-              </button>
-            </>
-          ))}
+        {!ownZoom && controls}
         <button aria-label="Exit expanded mimic" onClick={focus.close}>
           <Minimize2 size={18} />
         </button>
       </div>
       <div
-        ref={customZoom?.canvas ?? canvas}
-        {...customZoom?.pan}
+        ref={ownZoom ? undefined : canvas}
+        {...(!ownZoom && pan)}
         data-zoomed={scale > 100}
         className="diagram-scroll"
         tabIndex={0}

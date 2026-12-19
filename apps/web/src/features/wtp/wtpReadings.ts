@@ -26,7 +26,10 @@ export function signalZone(id: WtpSignalId): WtpZone {
   return 'inlet';
 }
 export { signalUnit };
-import { processSignalUnit as signalUnit } from '@dbl-scada/contracts';
+import {
+  formatProcessSignalLabel,
+  processSignalUnit as signalUnit,
+} from '@dbl-scada/contracts';
 export const meterLabels: Record<string, string> = {
   current_r_a: 'Current R',
   current_y_a: 'Current Y',
@@ -57,6 +60,8 @@ export const probeLabels: Record<string, string> = {
   nde: 'Non-drive end',
 };
 export function signalLabel(id: WtpSignalId) {
+  if (id === 'aeration_ph' || id === 'aeration_turbidity_ntu')
+    return formatProcessSignalLabel('wtp', id);
   if (id.startsWith('cwr_mfm_')) {
     const [, , feed, ...rest] = id.split('_');
     return 'CWR ' + feederLabel(feed) + ' / ' + meterLabels[rest.join('_')];
@@ -169,11 +174,9 @@ export interface StationStatusSummary {
 }
 
 export function getStationStatusSummary(
-  state:
-    | {
-        signals: Record<string, IntakeSignal>;
-      }
-    | null,
+  state: {
+    signals: Record<string, IntakeSignal>;
+  } | null,
 ): StationStatusSummary {
   const mapped = Object.values(state?.signals ?? {}).filter(
     (s) => s.status !== 'UNMAPPED',

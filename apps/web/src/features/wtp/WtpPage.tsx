@@ -10,7 +10,7 @@ import { ScadaSelect } from '../../components/ScadaSelect.js';
 import { wtpSource as source } from './wtpSource.js';
 import { useMimicFit } from '../../components/layout/useMimicFit.js';
 import { useEffect, useRef, useState } from 'react';
-import { useWtpZoom } from './useWtpZoom.js';
+import { useProcessZoom } from '../process/useProcessZoom.js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -124,7 +124,7 @@ function Detail({
   useEffect(() => {
     setReadings(false);
   }, [zone, signal, instrument, portrait]);
-  const { zoom, canvas, controls, pan } = useWtpZoom(
+  const { zoom, canvas, controls, pan } = useProcessZoom(
     [zone, signal, instrument, portrait].join('/'),
   );
   const expanded = full && !signal && !instrument;
@@ -388,9 +388,12 @@ function Detail({
                           .filter(
                             (suffix) =>
                               suffix !== 'inlet_level_pct' ||
-                              state?.signals[
-                                ('filter' + n + '_' + suffix) as WtpSignalId
-                              ]?.status !== 'UNMAPPED',
+                              (state?.signals[
+                                ('filter' + n + '_inlet_level_m') as WtpSignalId
+                              ]?.status === 'UNMAPPED' &&
+                                state.signals[
+                                  ('filter' + n + '_' + suffix) as WtpSignalId
+                                ]?.status !== 'UNMAPPED'),
                           )
                           .map((suffix, j) => {
                             const id = ('filter' +
@@ -545,7 +548,6 @@ export function WtpPage() {
   );
   const mimic = useRef<HTMLDivElement>(null);
   const diagram = useDiagramFocus(panel === 'process');
-  const overviewZoom = useWtpZoom(diagram.expanded, 500);
   const compact = useMediaQuery('(max-width: 1050px)');
   const dockAreas = diagram.expanded && compact;
   const hasBanner = Boolean(
@@ -722,7 +724,6 @@ export function WtpPage() {
             )}
             <DiagramFocus
               focus={diagram}
-              customZoom={overviewZoom}
               footer={dockAreas && areaNavigation}
               title={'WTP · ' + displayStatus(status)}
             >

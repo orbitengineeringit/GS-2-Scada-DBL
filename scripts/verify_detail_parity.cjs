@@ -214,8 +214,7 @@ async function run() {
                 (el) => el.scrollWidth <= el.clientWidth + 1,
               ),
             );
-            if (name !== 'oht')
-              assert.equal(await modal.locator('output').textContent(), '150%');
+            assert.equal(await modal.getByLabel('Zoom percentage').inputValue(), '105');
             if (width === 360 && name !== 'oht') {
               await modal
                 .locator('.diagram-scroll')
@@ -231,7 +230,7 @@ async function run() {
               );
             }
             await snap('unified-' + name + '-focus-' + width);
-            await modal.getByRole('button', { name: /^Reset/ }).click();
+            await modal.getByRole('button', { name: 'Fit process' }).click();
             await p.keyboard.press('Escape');
             await modal.waitFor({ state: 'hidden' });
           }
@@ -354,7 +353,7 @@ async function run() {
       }
       await phone
         .getByRole('button', {
-          name: path === 'wtp' ? 'Fit process' : /^Reset/,
+          name: 'Fit process',
         })
         .first()
         .tap();

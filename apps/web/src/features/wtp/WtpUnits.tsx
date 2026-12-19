@@ -72,30 +72,6 @@ function ClarifierOutlet({ index }: { index: number }) {
   const m = useMaterial();
   return (
     <g pointerEvents="none">
-      <g transform={index === 1 ? 'translate(-2 0)' : undefined}>
-        <path
-          d={index === 1 ? 'M0 61V75' : 'M0 61V87'}
-          stroke="#087ba1"
-          strokeWidth="17.5"
-        />
-        <path
-          d={index === 1 ? 'M0 61V75' : 'M0 61V94'}
-          stroke="#0ac5e6"
-          strokeWidth="15"
-        />
-        <path
-          d={index === 1 ? 'M-1 61V75' : 'M-1 61V87q0 6 6 6h8'}
-          fill="none"
-          stroke="#60eaf7"
-          strokeWidth="5.4"
-        />
-        <path
-          d={index === 1 ? 'M-1 61V75' : 'M-1 61V87q0 6 6 6h8'}
-          fill="none"
-          stroke="#e2ffff"
-          strokeWidth="1.55"
-        />
-      </g>
       <rect
         x={index === 1 ? -14 : -12}
         y="57"
@@ -111,9 +87,11 @@ function ClarifierOutlet({ index }: { index: number }) {
 }
 function ClarifierReturnPipe({
   left,
+  middle,
   prefix,
 }: {
   left: boolean;
+  middle: boolean;
   prefix: string;
 }) {
   const sleeve = prefix + 'return-sleeve';
@@ -124,7 +102,7 @@ function ClarifierReturnPipe({
     <g aria-hidden="true" pointerEvents="none">
       <defs>
         <clipPath id={sleeve}>
-          <rect x="-83" y="40" width="166" height="46.8" />
+          <rect x="-83" y="40" width="166" height="32" />
         </clipPath>
         <linearGradient id={finish}>
           <stop stopColor="#525c62" />
@@ -150,9 +128,11 @@ function ClarifierReturnPipe({
       <g clipPath={'url(#' + sleeve + ')'}>
         <g
           transform={
-            left
-              ? 'translate(-35.8 49.3) rotate(41.6)'
-              : 'translate(36.6 49.1) rotate(-41)'
+            middle
+              ? 'translate(-30 52)'
+              : left
+                ? 'translate(-35.8 49.3) rotate(41.6)'
+                : 'translate(36.6 49.1) rotate(-41)'
           }
         >
           <ellipse cy="2.5" rx="7.45" ry="5.5" fill="#31383a" opacity=".73" />
@@ -414,9 +394,11 @@ export function Clarifier({
           strokeWidth=".85"
         />
       </g>
-      {(index === 1 || index === 3) && (
-        <ClarifierReturnPipe left={index === 3} prefix={clip} />
-      )}
+      <ClarifierReturnPipe
+        left={index === 3}
+        middle={index === 2}
+        prefix={clip}
+      />
       <ClarifierOutlet index={index} />
       <ClarifierRailing front={false} />
       <Hit id={drive} label={'Clarifier ' + index + ' drive'}>

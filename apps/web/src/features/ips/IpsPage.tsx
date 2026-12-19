@@ -18,6 +18,7 @@ import {
   ipsSource,
   ipsSchematicFill,
 } from './ipsSource.js';
+import { useProcessZoom } from '../process/useProcessZoom.js';
 import { useMimicFit } from '../../components/layout/useMimicFit.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
@@ -70,17 +71,15 @@ function Stations({
   }));
   const count = rows.filter((r) => r.online).length;
   const term = query.toLowerCase().replace(/[\s-]/g, '');
-  const matches = rows.filter(
-    ({ id, online }) => {
-      const meta = stationMeta(id);
-      return (
-        (!only || online) &&
-        [id, title(id), meta.routeName, meta.inletFrom, meta.outletTo].some(
-          (name) => name.toLowerCase().replace(/[\s-]/g, '').includes(term),
-        )
-      );
-    },
-  );
+  const matches = rows.filter(({ id, online }) => {
+    const meta = stationMeta(id);
+    return (
+      (!only || online) &&
+      [id, title(id), meta.routeName, meta.inletFrom, meta.outletTo].some(
+        (name) => name.toLowerCase().replace(/[\s-]/g, '').includes(term),
+      )
+    );
+  });
   const links = matches.map(({ id, online }) => (
     <Link
       key={id}
@@ -149,11 +148,11 @@ function Station({ id }: { id: IpsStationId }) {
   const state = useLiveTelemetryStore((s) => s.ips[id]) ?? null;
   const connected = useLiveTelemetryStore((s) => s.wsConnected);
   const { panel, setPanel, trend } = useDetailView(signals, 'flow_m3h');
-  const mimic = useRef<HTMLDivElement>(null);
   const diagram = useDiagramFocus(panel === 'process');
-  const compact = useMediaQuery('(max-width: 900px)');
-  const dockReadings = diagram.expanded && compact;
-  useMimicFit(mimic, panel === 'process' && !diagram.expanded);
+  const dockReadings = useMediaQuery('(max-width: 900px)');
+  const inline = panel === 'process' && !diagram.expanded;
+  const { zoom, canvas, pan, controls } = useProcessZoom(inline, 500);
+  useMimicFit(canvas, inline);
   const [selected, select] = useState<IpsSignalId | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -174,13 +173,9 @@ function Station({ id }: { id: IpsStationId }) {
     const value = sample(key);
     const signal = state?.signals[key];
     if (key.endsWith('_trip') && signal?.status === 'UNMAPPED') return '—';
-    if (
-      signal?.status === 'UNKNOWN' &&
-      signal.quality === 'missing'
-    )
+    if (signal?.status === 'UNKNOWN' && signal.quality === 'missing')
       return '—';
-    if (value == null)
-      return state ? displayStatus(signal?.status) : 'OFFLINE';
+    if (value == null) return state ? displayStatus(signal?.status) : 'OFFLINE';
     const rawValue: unknown = value;
     if (
       typeof rawValue === 'boolean' ||
@@ -217,7 +212,9 @@ function Station({ id }: { id: IpsStationId }) {
         : ipsSchematicFill(number('level_m')),
     flow: number('flow_m3h'),
     running,
-    inferRoute: pumps.map(n => state?.signals[`p${n}_flow_m3h`]?.status === 'UNMAPPED'),
+    inferRoute: pumps.map(
+      (n) => state?.signals[`p${n}_flow_m3h`]?.status === 'UNMAPPED',
+    ),
     branchFlows: pumps.map((n) => number(`p${n}_flow_m3h`)),
     pressure: [
       number('header_pressure_bar'),
@@ -324,6 +321,21 @@ function Station({ id }: { id: IpsStationId }) {
       </div>
     </>
   );
+  const drawing = (
+    <div
+      className="ips-stage"
+      data-count={pumps.length}
+      style={inline ? { width: zoom + '%' } : undefined}
+    >
+      <IpsScene {...scene} />
+      {!dockReadings && readings}
+    </div>
+  );
+  const dock = dockReadings && (
+    <div className="ips-reading-dock" data-count={pumps.length}>
+      {readings}
+    </div>
+  );
   return (
     <div className="ips-page" data-testid="ips-page" data-ips-id={id}>
       <Stations station={id} suffix={viewSuffix(panel)} />
@@ -348,6 +360,7 @@ function Station({ id }: { id: IpsStationId }) {
             </h1>
             <p className="ips-route">{meta.routeName}</p>
           </div>
+          {inline && controls}
           <div className="ips-update">
             {diagram.trigger}
             {state?.prototypeBroker && !state.isDemo && state.sampledAt && (
@@ -371,19 +384,25 @@ function Station({ id }: { id: IpsStationId }) {
                 ' · ' +
                 displayStatus(status)
               }
-              footer={
-                dockReadings && (
-                  <div className="ips-reading-dock" data-count={pumps.length}>
-                    {readings}
-                  </div>
-                )
-              }
+              footer={dock}
             >
-              <div ref={mimic} className="ips-stage" data-count={pumps.length}>
-                <IpsScene {...scene} />
-                {!dockReadings && readings}
-              </div>
+              {inline ? (
+                <div
+                  ref={canvas}
+                  className="ips-inline"
+                  data-zoomed={zoom > 100}
+                  role="region"
+                  aria-label="IPS process diagram"
+                  tabIndex={zoom > 100 ? 0 : -1}
+                  {...pan}
+                >
+                  {drawing}
+                </div>
+              ) : (
+                drawing
+              )}
             </DiagramFocus>
+            {inline && dock}
           </>
         ) : (
           <div className="intake-page detail-content">
@@ -433,15 +452,17 @@ function Station({ id }: { id: IpsStationId }) {
             </button>
           </header>
           <IpsScene {...scene} focus={focus} />
-          {details.filter(k=>state?.signals[k]?.status!=='UNMAPPED').map((k) => (
-            <div key={k}>
-              <span>{label(k)}</span>
-              <b>{display(k)}</b>
-              <small>
-                <SampleAge sampledAt={state?.signals[k]?.sampledAt} />
-              </small>
-            </div>
-          ))}
+          {details
+            .filter((k) => state?.signals[k]?.status !== 'UNMAPPED')
+            .map((k) => (
+              <div key={k}>
+                <span>{label(k)}</span>
+                <b>{display(k)}</b>
+                <small>
+                  <SampleAge sampledAt={state?.signals[k]?.sampledAt} />
+                </small>
+              </div>
+            ))}
           <button
             onClick={() => {
               setPanel('trends', selected);

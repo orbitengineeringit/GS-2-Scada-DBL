@@ -2701,8 +2701,16 @@ it('shows sand and support gravel for all beds without assuming a wash cycle', a
   const html = renderToStaticMarkup(React.createElement(FilterSection));
   expect(html.match(/data-filter-media=/g)).toHaveLength(16);
   expect(html).not.toContain('media-fines');
-  expect(html.match(/data-wtp-fitting="tee"/g)).toHaveLength(32);
-  expect(html.match(/data-wtp-fitting="socket"/g)).toHaveLength(16);
+  // Each bed has one supply tee. The former mid-bed tee is replaced by
+  // inlet and underdrain sockets, retaining the union at the collector.
+  const beds = html.split('data-bed="').slice(1);
+  expect(beds).toHaveLength(16);
+  for (const bed of beds) {
+    const [feed, outlet] = bed.split('data-filter-outlet=');
+    expect(feed.match(/data-wtp-fitting="tee"/g)).toHaveLength(1);
+    expect(feed.match(/data-wtp-fitting="socket"/g)).toHaveLength(1);
+    expect(outlet.match(/data-wtp-fitting="socket"/g)).toHaveLength(2);
+  }
 });
 
 it('renders four geared mixers with stationary blades without feedback', async () => {

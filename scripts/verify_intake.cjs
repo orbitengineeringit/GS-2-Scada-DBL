@@ -1271,20 +1271,21 @@ async function runBrowser(stack, engine) {
         await page
           .getByRole('button', { name: 'Zoom in', exact: true })
           .click();
-        assert.match(
-          await page.locator('.intake-tools output').innerText(),
-          /125%/,
-        );
+        const percent = page.getByLabel('Zoom percentage', { exact: true });
+        const slider = page.getByLabel('Zoom slider', { exact: true });
+        assert.equal(await percent.inputValue(), '105');
+        await percent.fill('173');
+        await percent.press('Enter');
+        assert.equal(await slider.inputValue(), '173');
+        await slider.press('ArrowRight');
+        assert.equal(await percent.inputValue(), '174');
         await page
           .getByTestId('intake-scene')
           .evaluate((el) => el.scrollTo(el.scrollWidth, el.scrollHeight));
         await page
-          .getByRole('button', { name: 'Reset zoom', exact: true })
+          .getByRole('button', { name: 'Fit process', exact: true })
           .click();
-        assert.equal(
-          await page.locator('.intake-tools output').innerText(),
-          '100%',
-        );
+        assert.equal(await percent.inputValue(), '100');
         await page
           .getByRole('button', { name: 'Expand process view', exact: true })
           .click();

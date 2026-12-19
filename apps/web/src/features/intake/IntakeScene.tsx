@@ -1560,12 +1560,16 @@ export function IntakeScene({
   else if (focus === 'header_pressure_bar') view = '825 83 188 160';
   else if (focus) view = '1228 139 205 100';
   const flow = state?.signals.flow_m3h;
+  const measuredRate =
+    available(flow) && typeof flow?.value === 'number' ? flow.value : null;
   const headerRate =
-    available(flow) &&
-    typeof flow?.value === 'number' &&
-    state?.flowDirection !== 'unconfirmed'
-      ? flow.value * (state?.flowDirection === 'away_from_wtp' ? -1 : 1)
+    measuredRate !== null && state?.flowDirection !== 'unconfirmed'
+      ? measuredRate * (state?.flowDirection === 'away_from_wtp' ? -1 : 1)
       : null;
+  // The station has a common meter, but individual branch meters and a
+  // calibrated sign may be absent. RUN + positive delivery can illustrate
+  // the drawn pump-to-WTP route. Only signed measurements get arrows.
+  const delivering = (headerRate ?? measuredRate ?? 0) > 0;
   // Walk back from the header meter. A tee's upstream flow is its downstream
   // flow minus measured branch inflow. Require a common sampling instant.
   let segmentRate = headerRate;
@@ -1573,7 +1577,7 @@ export function IntakeScene({
     const sample = state?.signals[pump.flow];
     return (
       pumpState(state, pump) === 'RUN' &&
-      ((sample?.status === 'UNMAPPED' && headerRate !== 0) ||
+      ((sample?.status === 'UNMAPPED' && delivering) ||
         (available(sample) &&
           typeof sample?.value === 'number' &&
           sample.value > 0))
@@ -1592,21 +1596,13 @@ export function IntakeScene({
       header !== null && rate !== null && sample?.sampledAt === flow?.sampledAt
         ? header - rate
         : null;
-    // With no individual flow meters, show a RUN-based illustrative route
-    // only along the confirmed forward manifold downstream of a running pump.
+    // Do not carry a wave upstream of the first active tee or overwrite a
+    // measured zero / reverse segment. Pressure alone does not imply flow.
     const inferredHeader =
-      header === null &&
-      state?.manifoldConfirmed &&
-      (headerRate ?? 0) > 0 &&
-      slots
-        .slice(index)
-        .some(
-          (pump) =>
-            state.signals[pump.flow]?.status === 'UNMAPPED' &&
-            pumpState(state, pump) === 'RUN',
-        );
+      header === null && delivering && slots.slice(index).some(canDraw);
     return { slot, rate, start, end, header, inferredHeader };
   });
+  const inferredOutlet = headerRate === null && routes[0].inferredHeader;
   return (
     <svg
       style={materials}
@@ -1725,7 +1721,13 @@ export function IntakeScene({
             !upstream?.inferredHeader &&
             !(upstream?.header ?? 0);
           return (
-            <g key={slot.name} data-branch={slot.name}>
+            <g
+              key={slot.name}
+              data-branch={slot.name}
+              data-intake-header-motion={
+                inferredHeader ? 'pump' : header ? 'meter' : undefined
+              }
+            >
               {continuous && (
                 <WaterRoute
                   waveOnly
@@ -1754,17 +1756,14 @@ export function IntakeScene({
                   moving
                   speed={isLead(slot) ? 2.25 : 3.4}
                   merge={!isLead(slot)}
-                  d={branchWave(slot, (headerRate ?? 0) > 0)}
+                  d={branchWave(slot, delivering)}
                   size={bore(slot)}
                 />
               )}
               <FlowPath
                 arrowOnly={continuous}
                 size={bore(slot)}
-                path={branchWave(
-                  slot,
-                  (rate ?? 0) > 0 && (headerRate ?? 0) > 0,
-                )}
+                path={branchWave(slot, (rate ?? 0) > 0 && delivering)}
                 distance={start - branchLength(slot)}
                 rate={rate}
                 arrow={[slot.riserX, 300, -90]}
@@ -1780,12 +1779,29 @@ export function IntakeScene({
           );
         },
       )}
-      <FlowPath
-        path={`M${flowMeterJoints.outlet} ${headerAxis}H1600`}
-        distance={flowMeterJoints.outlet}
-        rate={headerRate}
-        arrow={[1450, headerAxis, 0]}
-      />
+      <g
+        data-intake-header-motion={
+          inferredOutlet ? 'pump' : headerRate ? 'meter' : undefined
+        }
+      >
+        {inferredOutlet ? (
+          <WaterRoute
+            waveOnly
+            moving
+            speed={2.25}
+            size={headerBore}
+            d={`M${flowMeterJoints.outlet} ${headerAxis}H1600`}
+            distance={flowMeterJoints.outlet}
+          />
+        ) : (
+          <FlowPath
+            path={`M${flowMeterJoints.outlet} ${headerAxis}H1600`}
+            distance={flowMeterJoints.outlet}
+            rate={headerRate}
+            arrow={[1450, headerAxis, 0]}
+          />
+        )}
+      </g>
       <FlowMeter prefix={prefix} reading={flow} />
       {!!headerRate && (
         <g

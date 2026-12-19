@@ -28,11 +28,6 @@ body:has(.diagram-focus[open]) {
 .diagram-bar b {
   margin-right: auto;
 }
-.diagram-bar output {
-  min-width: 48px;
-  text-align: center;
-  font-weight: 600;
-}
 #main-content .diagram-bar button,
 #main-content button.diagram-expand {
   display: inline-flex;
@@ -69,6 +64,14 @@ body:has(.diagram-focus[open]) {
 }
 .diagram-scroll[data-zoomed='false'] {
   overflow: clip;
+}
+.diagram-scroll[data-zoomed='true'] {
+  cursor: grab;
+  user-select: none;
+  overflow-anchor: none;
+}
+.diagram-scroll[data-zoomed='true']:active {
+  cursor: grabbing;
 }
 .diagram-scroll > div {
   flex: none;

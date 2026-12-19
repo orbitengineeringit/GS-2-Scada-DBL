@@ -47,7 +47,17 @@ import {
   useLevelPercent,
 } from "./WtpEquipment.js";
 import { Clarifier, Blower, FilterBank } from "./WtpUnits.js";
-import { equipmentReading, signalZone, type WtpZone } from "./wtpReadings.js";
+import {
+  equipmentReading,
+  signalLabel,
+  signalZone,
+  type WtpZone,
+} from "./wtpReadings.js";
+import {
+  BypassGate,
+  ClarifierFeeds,
+  ClarifierManifold,
+} from "./TreatmentFlow.js";
 
 function PipeFitting({
   x,
@@ -495,24 +505,79 @@ const aerationFallingFlecks = Array.from({ length: 82 }, (_, index) => {
 
 const intakeEvidence = createContext<IntakeLiveState | null>(null);
 
-function InletMotor({ x, index }: { x: number; index: number }) {
-  const id = "inlet_p" + slot(index) + "_run";
-  const intake = useContext(intakeEvidence);
+function towardWtp(intake: IntakeLiveState | null, flow: number | null) {
+  return intake?.flowDirection === "away_from_wtp" && flow !== null
+    ? -flow
+    : flow;
+}
+
+function inletBranch(
+  index: number,
+  state: WtpLiveState | null,
+  intake: IntakeLiveState | null,
+  header: number | null,
+) {
+  const id = ("inlet_p" + slot(index) + "_run") as WtpSignalId;
   const branch =
     intake?.signals[
       `p${slot(index)}_flow_m3h` as keyof IntakeLiveState["signals"]
     ];
-  const header = useReading("inlet_flow_m3h").number;
-  const status = useDrive(id);
+  const status = equipmentReading(id, state);
   const running = status === "RUN";
-  // An installed branch meter takes precedence over the RUN-based illustration.
+  // A fitted branch meter overrides the illustration based on RUN and the main meter.
   const hydraulic =
     running &&
     (!branch || branch.status === "UNMAPPED"
-      ? header !== null && header > 0
+      ? (towardWtp(intake, header) ?? 0) > 0
       : available(branch) &&
         typeof branch.value === "number" &&
         branch.value > 0);
+  return { id, status, running, hydraulic };
+}
+
+function InletHeader() {
+  const { state } = useContext(SceneData);
+  const intake = useContext(intakeEvidence);
+  const meter = useReading("inlet_flow_m3h").number;
+  const header = towardWtp(intake, meter);
+  // The WTP drawing is mirrored: the capped leg right of the last
+  // delivering pump stays full. The two station meters meet at the union.
+  let last = -1;
+  if (header !== null && header > 0) {
+    inletPumps.forEach((_, i) => {
+      if (inletBranch(i + 1, state, intake, meter).hydraulic) last = i;
+    });
+  }
+  const start = inletPumps[Math.max(0, last)] - 27;
+  const route = "H44Q27 45 27 62V340Q27 362 46 362H65";
+  const schematic = intake?.flowDirection === "unconfirmed";
+  return (
+    <g data-wtp-route="intake-header">
+      <Pipe d={"M332 45" + route} size={15} />
+      <WaterRoute d={"M332 45" + route} evidence="header" size={10.8} />
+      {header !== null && header !== 0 && (!schematic || last >= 0) && (
+        <WaterRoute
+          d={`M${start} 45` + route}
+          evidence={schematic ? "pump" : "meter"}
+          size={10.8}
+          speed={2.25}
+          moving
+          waveOnly
+          reverse={header < 0}
+        />
+      )}
+    </g>
+  );
+}
+
+function InletMotor({ x, index }: { x: number; index: number }) {
+  const { state } = useContext(SceneData);
+  const { id, status, running, hydraulic } = inletBranch(
+    index,
+    state,
+    useContext(intakeEvidence),
+    useReading("inlet_flow_m3h").number,
+  );
   const paint = useMaterial();
   const materials = {
     "--intake-post": paint("aluminium"),
@@ -640,69 +705,67 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
       : 342 - (85 * Math.min(100, Math.max(0, level))) / 100;
   return (
     <g>
-      <IntakeBank>
+      <g data-wtp-route="intake-to-fountain">
         <Pipe
-          d={
-            fountainOnly
-              ? "M35 362H203Q222 362 222 343V287"
-              : "M332 45H44Q27 45 27 62V340Q27 362 46 362H203Q222 362 222 343V287"
-          }
+          d={`M${fountainOnly ? 35 : 65} 362H203Q222 362 222 343V287`}
           id="inlet_flow_m3h"
           size={15}
+          tone="aqua"
         />
-        {!fountainOnly && (
-          <>
-            <ReservoirUnion x={334} y={45} horizontal scale={1.33} />
-            <ReservoirUnion x={27} y={323} scale={1.28} />
-            <ReservoirUnion x={65} y={362} horizontal scale={1.28} />
-            <InletBasin />
-            <text x="143" y="198" textAnchor="middle" className="wtp-engraved">
-              INTAKE WELL
-            </text>
-            <PipeFitting x={50} y={45} handwheel />
-            <g aria-hidden="true" pointerEvents="none" fill="none">
-              <path d="M18 60q9 2 18 0" stroke="#4a535a" strokeWidth="3.1" />
-              <path
-                d="M18.5 59q8.5 1.4 17 0"
-                stroke="#e7ebeb"
-                strokeWidth="1.6"
-              />
-            </g>
-            <Readout id="inlet_pressure_bar" w={57} x={97} y={19} unit="bar" />
-            <text x="162" y="23" textAnchor="end" className="wtp-engraved">
-              Flow
-            </text>
-            <Readout id="inlet_flow_m3h" x={214} y={19} w={91} unit="m³/h" />
-            <text x="330" y="23" textAnchor="end" className="wtp-engraved">
-              Totalized
-            </text>
-            <Readout id="inlet_totalizer_m3" x={378} y={19} w={82} unit="m³" />
-            {inletPumps.map((x, i) => {
-              const takeoffX = x - 27;
-              return (
-                <g key={x} data-wtp-fitting="inlet-pump">
-                  <Pipe
-                    d={`M${takeoffX} 45V98Q${takeoffX} 107 ${takeoffX + 9} 107H${x - 7}`}
-                    size={6}
-                  />
-                  <Joint x={takeoffX} y={45} size={8} />
-                  <ReservoirUnion x={takeoffX} y={55} scale={0.66} />
-                  <ReservoirUnion x={takeoffX} y={92} scale={0.59} />
-                  <ReservoirUnion x={x - 13} y={107} horizontal scale={0.58} />
-                  <InletMotor x={x} index={i + 1} />
-                  <Readout
-                    x={x + 3}
-                    y={64}
-                    w={46}
-                    unit="bar"
-                    id={"inlet_p" + slot(i + 1) + "_pressure_bar"}
-                  />
-                </g>
-              );
-            })}
-          </>
-        )}
-      </IntakeBank>
+      </g>
+      {!fountainOnly && (
+        <IntakeBank>
+          <InletHeader />
+          <ReservoirUnion x={334} y={45} horizontal scale={1.33} />
+          <ReservoirUnion x={27} y={323} scale={1.28} />
+          <ReservoirUnion x={65} y={362} horizontal scale={1.28} />
+          <InletBasin />
+          <text x="143" y="198" textAnchor="middle" className="wtp-engraved">
+            INTAKE WELL
+          </text>
+          <PipeFitting x={50} y={45} handwheel />
+          <g aria-hidden="true" pointerEvents="none" fill="none">
+            <path d="M18 60q9 2 18 0" stroke="#4a535a" strokeWidth="3.1" />
+            <path
+              d="M18.5 59q8.5 1.4 17 0"
+              stroke="#e7ebeb"
+              strokeWidth="1.6"
+            />
+          </g>
+          <Readout id="inlet_pressure_bar" w={57} x={97} y={19} unit="bar" />
+          <text x="162" y="23" textAnchor="end" className="wtp-engraved">
+            Flow
+          </text>
+          <Readout id="inlet_flow_m3h" x={214} y={19} w={91} unit="m³/h" />
+          <text x="330" y="23" textAnchor="end" className="wtp-engraved">
+            Totalized
+          </text>
+          <Readout id="inlet_totalizer_m3" x={378} y={19} w={82} unit="m³" />
+          {inletPumps.map((x, i) => {
+            const takeoffX = x - 27;
+            return (
+              <g key={x} data-wtp-fitting="inlet-pump">
+                <Pipe
+                  d={`M${takeoffX} 45V98Q${takeoffX} 107 ${takeoffX + 9} 107H${x - 7}`}
+                  size={6}
+                />
+                <Joint x={takeoffX} y={45} size={8} />
+                <ReservoirUnion x={takeoffX} y={55} scale={0.66} />
+                <ReservoirUnion x={takeoffX} y={92} scale={0.59} />
+                <ReservoirUnion x={x - 13} y={107} horizontal scale={0.58} />
+                <InletMotor x={x} index={i + 1} />
+                <Readout
+                  x={x + 3}
+                  y={64}
+                  w={46}
+                  unit="bar"
+                  id={"inlet_p" + slot(i + 1) + "_pressure_bar"}
+                />
+              </g>
+            );
+          })}
+        </IntakeBank>
+      )}
       <defs>
         <clipPath id={basinClip}>
           <path d="M161 257h119v33h-34v52h-47v-52h-38Z" />
@@ -924,28 +987,39 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
       </g>
       <ReservoirUnion x={222} y={349} scale={1.32} />
       <Strip x={160} y={240} w={137} text="AERATION FOUNTAIN" />
-      <rect
-        x="60"
-        y="295"
-        width="88"
-        height="53"
-        rx="6"
-        fill="#9caebb"
-        opacity=".45"
-        pointerEvents="none"
-      />
-      <rect
-        x="59"
-        y="293"
-        width="88"
-        height="53"
-        rx="6"
-        fill="#f3f7fb"
-        stroke="#c4d4e2"
-        pointerEvents="none"
-      />
-      <Readout id="aeration_ph" x={103} y={308} w={78} unit="pH" />
-      <Readout id="aeration_turbidity_ntu" x={103} y={333} w={78} unit="NTU" />
+      <g data-wtp-quality="raw-water">
+        <rect
+          x="43"
+          y="258"
+          width="107"
+          height="88"
+          rx="6"
+          fill="#f3f7fb"
+          stroke="#c4d4e2"
+          pointerEvents="none"
+        />
+        {(["aeration_ph", "aeration_turbidity_ntu"] as const).map((id, i) => (
+          <g key={id} transform={`translate(0 ${i * 42})`}>
+            <text
+              x={96.5}
+              y={271}
+              textAnchor="middle"
+              className="wtp-engraved"
+              style={{ fontSize: 10 }}
+            >
+              {signalLabel(id)}
+            </text>
+            <Readout
+              id={id}
+              label={signalLabel(id)}
+              x={96.5}
+              y={285}
+              w={97}
+              unit={i ? "NTU" : "pH"}
+            />
+          </g>
+        ))}
+      </g>
       <g>
         <rect
           x="239"
@@ -1076,38 +1150,9 @@ function Mixer() {
       </g>
       <Pipe d="M274 291H574" id="inlet_flow_m3h" size={14} tone="aqua" />
       <ReservoirUnion x={280} y={291} horizontal scale={1.28} />
-      <Pipe d="M733 291H940" size={14} tone="aqua" />
-      <g
-        aria-hidden="true"
-        pointerEvents="none"
-        fill="none"
-        strokeLinecap="round"
-      >
-        <path
-          d="M283 286.8H570m170 0h198"
-          stroke="#077396"
-          strokeWidth="1.2"
-          opacity=".52"
-        />
-        <path
-          d="M283 293.8H570m169 0h199"
-          stroke="#12d3ef"
-          strokeWidth="4.6"
-          opacity=".79"
-        />
-        <path
-          d="M283 292.6H571m168 0h199"
-          stroke="#b9f9ff"
-          strokeWidth="1.55"
-          opacity=".86"
-        />
-        <path
-          d="M283 295.9H571m168 .15h201"
-          stroke="#057fa5"
-          strokeWidth="1.1"
-          opacity=".74"
-        />
-      </g>
+      <Pipe d="M733 291H950" size={14} tone="aqua" />
+      <BypassGate />
+      <Strip x={861} y={272} w={126} text="BYPASS CHANNEL" />
       <g transform="translate(446 268)" aria-hidden="true" pointerEvents="none">
         <path
           d="M-6 5h12v11l3 3H-9l3-3Z"
@@ -1248,45 +1293,6 @@ function Mixer() {
           strokeWidth=".65"
           pointerEvents="none"
         />
-        <Pipe
-          d="M598 248Q603 254 603 261V276M718 248Q712 254 712 261V276"
-          size={9}
-        />
-        {[603, 712].map((x) => (
-          <g key={x} transform={`translate(${x} 0)`}>
-            <path
-              d="M-10 258h17v6h-17Z"
-              fill={paint("steel")}
-              stroke="#697371"
-              strokeWidth=".65"
-            />
-            <rect
-              x="-6"
-              y="265"
-              width="12"
-              height="3.5"
-              rx="1"
-              fill={paint("aluminium")}
-              stroke="#7e8d8a"
-              strokeWidth=".5"
-            />
-            <path
-              d="M-3 270v7m5-7v7"
-              stroke="#bbd2d5"
-              strokeWidth=".8"
-              opacity=".69"
-            />
-            <ellipse
-              cy="277"
-              rx="4"
-              ry="1.1"
-              fill="#34535b"
-              stroke="#c0d3d1"
-              strokeWidth=".45"
-            />
-          </g>
-        ))}
-        <Pipe d="M658 219v6" size={7} />
       </g>
       {running &&
         (level !== null || flashSignal?.status === "UNMAPPED") &&
@@ -1533,7 +1539,7 @@ function Mixer() {
           </g>
         )}
       <Hit id="flash_mixer_run" label="Flash mixer drive">
-        <Strip x={705} y={242} w={61} text={status} />
+        <Strip x={703} y={224} w={50} text={status} />
         <g data-wtp-drive="flash_mixer_run" data-running={running}>
           <path
             d="M655.4 242h7.2v60.6q-3.6 1.4-7.2 0Z"
@@ -2003,6 +2009,9 @@ function SuctionWake({
   ) : null;
 }
 function Wash() {
+  const pump1 = useDrive("wash_p01_run");
+  const pump2 = useDrive("wash_p02_run");
+  const washHeader = "M1483 141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547";
   return (
     <g>
       <Pipe
@@ -2010,9 +2019,12 @@ function Wash() {
         size={7}
       />
       <Pipe
-        d="M1374 167V150Q1374 141 1383 141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547M1483 167V141"
+        d={"M1374 167V150Q1374 141 1383 141H1483M1483 167V141" + washHeader}
         size={5}
       />
+      {(pump1 === "RUN" || pump2 === "RUN") && (
+        <WaterRoute d={washHeader} moving size={3.5} />
+      )}
       <Convey medium="air" id="blower02_run" d="M1211 54h42q12 0 12 13V136" />
       <Convey
         medium="air"
@@ -2075,11 +2087,7 @@ function Wash() {
           <PumpRoute
             id={"wash_p" + slot(i + 1) + "_run"}
             size={3.5}
-            d={
-              i
-                ? "M1483 167V141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547"
-                : "M1374 167V150Q1374 141 1383 141H1568Q1580 141 1580 129V65Q1580 53 1568 53H1547"
-            }
+            d={i ? "M1483 167V141" : "M1374 167V150Q1374 141 1383 141H1483"}
           />
           <ReservoirUnion x={x - 24} y={155} scale={0.57} />
           <ReservoirUnion x={x - 37} y={173} horizontal scale={0.6} />
@@ -2140,8 +2148,18 @@ function ReservoirUnion({
 }
 
 function Reservoir({ pump }: { pump?: string }) {
+  const { state } = useContext(SceneData);
   const activeFilter = useActiveFilterColumn();
   const level = useLevelPercent("cwr_level_pct");
+  const percent = useReading("cwr_level_pct");
+  const depth = useReading("cwr_level_m");
+  const freshLevel =
+    percent.number !== null ||
+    (percent.r?.status === "UNMAPPED" && depth.number !== null);
+  const mainFlow = useReading("cwr_flow_m3h").number;
+  const smallFlow = useReading("booster_flow_m3h").number;
+  const mainPressure = useReading("cwr_pressure_bar").number;
+  const smallPressure = useReading("booster_pressure_bar").number;
   const surfaceY = level === null ? null : 809 - (76 * level) / 100;
   const material = useMaterial();
   const suctionSteel = useId().replace(/[^a-z0-9]/gi, "") + "suction-steel";
@@ -2149,9 +2167,39 @@ function Reservoir({ pump }: { pump?: string }) {
   const returnSteel = `${suctionSteel}-return`;
   const headerY = 580;
   const mainHeader = `M607 ${headerY}H85`;
+  const smallHeader = "M557 666V657Q557 646 568 646H817";
+  const branches = [208, 292, 376, 460, 577, 685].map((x, i) => {
+    const small = i >= 4;
+    const unit = small ? "booster_p" + slot(i - 3) : "cwr_p" + slot(i + 1);
+    const discharge = x - (small ? 20 : 25);
+    const running =
+      equipmentReading((unit + "_run") as WtpSignalId, state) === "RUN";
+    const flow = small ? smallFlow : mainFlow;
+    const moving = running && flow !== null && flow > 0;
+    return { x, small, unit, discharge, running, moving };
+  });
+  // Only the common outlet is metered. Extend forward motion to the furthest
+  // contributing tee, never upstream of it or back through a stopped pump.
+  const mainStart = Math.max(
+    branches[0].discharge,
+    ...branches.filter((b) => !b.small && b.moving).map((b) => b.discharge),
+  );
+  const smallRoute = branches[4].moving ? smallHeader : "M665 646H817";
+  const mainWet =
+    (mainPressure ?? 0) > 0 ||
+    (mainFlow !== null && mainFlow !== 0) ||
+    branches.some((b) => !b.small && b.running);
+  const smallWet =
+    (smallPressure ?? 0) > 0 ||
+    (smallFlow !== null && smallFlow !== 0) ||
+    branches.some((b) => b.small && b.running);
   const postFeed =
     "M547 522H834Q844 522 844 532V660Q844 670 834 670H768Q758 670 758 680V687";
-  const returnPipe = "M968 428H932Q918 428 918 442V735Q918 747 906 747H717";
+  const postOutlet = "M758 721Q758 731 748 731H709Q699 731 699 741V761";
+  const returnPipe =
+    "M968 428H932Q918 428 918 442V735Q918 747 906 747H694Q682 747 682 759V765";
+  const returnEnd =
+    freshLevel && surfaceY !== null ? Math.max(765, surfaceY) : 765;
   return (
     <g>
       <defs>
@@ -2181,6 +2229,16 @@ function Reservoir({ pump }: { pump?: string }) {
           <stop offset="1" stopColor="#495964" />
         </linearGradient>
       </defs>
+      <Tank
+        x={61}
+        y={728}
+        w={666}
+        h={97}
+        id="cwr_level_pct"
+        label="CWR TANK"
+        frame="cwr-frame"
+        brick
+      />
       <Pipe d={returnPipe} size={14} />
       <g fill="none" aria-hidden="true" pointerEvents="none">
         <path
@@ -2199,14 +2257,25 @@ function Reservoir({ pump }: { pump?: string }) {
           strokeWidth="1.25"
           opacity=".83"
         />
+        {activeFilter >= 0 && (
+          <g data-cwr-inlet="filters">
+            <WaterRoute
+              moving
+              evidence="filter"
+              d={returnEnd > 765 ? returnPipe + "V" + returnEnd : returnPipe}
+              size={9}
+            />
+            {returnEnd > 765 && returnEnd < 805 && (
+              <SurfaceWake x={682} y={returnEnd} scale={0.63} />
+            )}
+          </g>
+        )}
+        <ReservoirUnion x={682} y={765} scale={1.12} />
         <ReservoirUnion x={918} y={444} scale={1.12} />
         <ReservoirUnion x={931} y={428} horizontal scale={1.05} />
         <ReservoirUnion x={918} y={735} scale={0.97} />
         <ReservoirUnion x={726} y={747} horizontal scale={1.06} />
       </g>
-      {activeFilter >= 0 && (
-        <WaterRoute moving evidence="filter" d={returnPipe} size={8} />
-      )}
       <Pipe d={mainHeader} size={13} />
       <g aria-hidden="true" pointerEvents="none">
         <rect
@@ -2229,6 +2298,14 @@ function Reservoir({ pump }: { pump?: string }) {
           stroke="#566069"
           strokeWidth=".9"
           strokeOpacity=".71"
+        />
+        {mainWet && <WaterRoute d={mainHeader} size={9.36} evidence="header" />}
+        <Pipe
+          d={`M${mainStart} ${headerY}H85`}
+          id="cwr_flow_m3h"
+          size={13}
+          arrowFromEnd={8}
+          embedded
         />
         <ReservoirUnion x={174} y={headerY} horizontal scale={0.82} />
         <ReservoirUnion x={453} y={headerY} horizontal />
@@ -2277,18 +2354,25 @@ function Reservoir({ pump }: { pump?: string }) {
           />
         </g>
       </g>
-      {/* Metered outlets are downstream of the last branch on each header. */}
-      <Pipe d="M181 580H85" id="cwr_flow_m3h" size={13} embedded />
-      <Pipe d="M557 666V657Q557 646 568 646H817" size={7} />
+      <Pipe d={smallHeader} size={7} />
       <g fill="none" aria-hidden="true" pointerEvents="none">
         <path d="M568 648.3H817" stroke="#525e68" strokeWidth="1.1" />
         <path d="M568 643.7H817" stroke="#edf3f6" strokeWidth=".9" />
+        {smallWet && (
+          <WaterRoute d={smallHeader} size={5.04} evidence="header" />
+        )}
+        <Pipe
+          d={smallRoute}
+          size={7}
+          id="booster_flow_m3h"
+          arrowFromEnd={20}
+          embedded
+        />
         <ReservoirUnion x={653} y={646} horizontal scale={0.65} />
         <Pipe d="M711 646v-16" size={4} />
         <Part name="transmitter" transform="translate(711 627) scale(.61)" />
       </g>
       <Joint x={711} y={646} angle={180} size={5} />
-      <Pipe d="M665 646H817" size={7} id="booster_flow_m3h" embedded />
       {(["cwr_flow_m3h", "booster_flow_m3h"] as const).map((id, index) => (
         <Hit key={id} id={id}>
           <g
@@ -2341,16 +2425,6 @@ function Reservoir({ pump }: { pump?: string }) {
           </g>
         </Hit>
       ))}
-      <Tank
-        x={61}
-        y={728}
-        w={666}
-        h={97}
-        id="cwr_level_pct"
-        label="CWR TANK"
-        frame="cwr-frame"
-        brick
-      />
       <Pipe d="M65 731h582q7 0 10-3h46q5 0 7 5h38" size={9} />
       <g fill="none" aria-hidden="true" pointerEvents="none">
         <path
@@ -2393,19 +2467,17 @@ function Reservoir({ pump }: { pump?: string }) {
       <Readout dial x={481} y={548} w={46} id="cwr_ph" unit="pH" />
       <Readout dial x={538} y={548} w={46} id="cwr_chlorine_mgl" unit="mg/L" />
       <Readout dial x={595} y={548} w={46} id="cwr_turbidity_ntu" unit="NTU" />
-      {[208, 292, 376, 460, 577, 685].map((x, i) => {
-        const small = i >= 4,
-          unit = small ? "booster_p" + slot(i - 3) : "cwr_p" + slot(i + 1);
+      {branches.map(({ x, small, unit, discharge, running, moving }, i) => {
         if (pump && pump !== unit) return null;
         const y = small ? 685 : 677;
-        // Centre the valve and header saddle directly over the pump outlet.
-        const discharge = x - (small ? 20 : 25);
         const suction = x - (small ? 46 : 48);
         const inletY = y + 1;
         const riser = `M${discharge} ${y}V${small ? (i === 4 ? 666 : 646) : headerY + 3}`;
         return (
-          <g key={x} data-wtp-fitting={unit}>
-            <SuctionWake id={unit + "_run"} x={suction} surface={surfaceY} />
+          <g key={x} data-wtp-fitting={unit} data-cwr-moving={moving}>
+            {moving && (
+              <SuctionWake id={unit + "_run"} x={suction} surface={surfaceY} />
+            )}
             <Pipe
               d={`M${suction} 734V${inletY + 9}q0-9 9-9H${discharge}`}
               size={small ? 9 : 11}
@@ -2453,12 +2525,14 @@ function Reservoir({ pump }: { pump?: string }) {
                 pointerEvents="none"
               />
             )}
-            <PumpRoute
-              id={unit + "_run"}
-              source="cwr_level_m"
-              size={6}
-              d={`M${suction} 798V${inletY + 9}q0-9 9-9H${discharge}`}
-            />
+            {(running || (level !== null && level > 0)) && (
+              <WaterRoute
+                moving={moving}
+                speed={1.25}
+                size={small ? 6.5 : 7.4}
+                d={`M${suction} 798V${inletY + 9}q0-9 9-9H${discharge}`}
+              />
+            )}
             <Pipe d={riser} size={8} />
             {i === 5 && <Joint x={discharge} y={646} size={7} />}
             <g aria-hidden="true" pointerEvents="none">
@@ -2486,6 +2560,29 @@ function Reservoir({ pump }: { pump?: string }) {
                     strokeWidth=".9"
                   />
                   <ReservoirUnion x={0} y={8} scale={0.58} />
+                </g>
+              )}
+              {(small ? smallWet : mainWet) && (
+                <WaterRoute
+                  d={riser}
+                  size={small ? 5.04 : 5.8}
+                  moving={moving}
+                  speed={1.25}
+                />
+              )}
+              {!small && mainWet && (
+                <g transform={`translate(${discharge} ${headerY})`}>
+                  <path
+                    d="M-6.8-.4H6.8V3Q2.4 3 2.4 6H-2.4Q-2.4 3-6.8 3Z"
+                    fill="#13bbe8"
+                  />
+                  <path
+                    d="M-6 .8H6M-4 .8Q0 .8 0 5"
+                    fill="none"
+                    stroke="#56e1f8"
+                    strokeWidth="2.4"
+                    opacity=".72"
+                  />
                 </g>
               )}
               {!small ? (
@@ -2531,7 +2628,6 @@ function Reservoir({ pump }: { pump?: string }) {
                 strokeLinecap="round"
               />
             </g>
-            <PumpRoute id={unit + "_run"} d={riser} size={5} />
             <Pump
               x={discharge + 24 * (small ? 0.91 : 0.93)}
               y={y}
@@ -2610,7 +2706,14 @@ function Reservoir({ pump }: { pump?: string }) {
       <Readout x={711} y={610} w={62} id="booster_pressure_bar" unit="bar" />
       <Pipe d={postFeed} size={6} />
       <Convey medium="chlorine" direct id="postchlorine_run" d={postFeed} />
-      <Pipe d="M758 721Q758 731 748 731H709Q699 731 699 741V761" size={5} />
+      <Pipe d={postOutlet} size={5} />
+      <Convey
+        medium="chlorine"
+        direct
+        id="postchlorine_run"
+        d={postOutlet}
+        size={3.5}
+      />
       <Hit id="postchlorine_run" label="Post chlorine dosing">
         <Part name="postTank" transform="translate(758 708)" />
         <text x="784" y="712" className="wtp-engraved">
@@ -2692,7 +2795,7 @@ const equipmentViews: Record<string, string> = {
   booster_p01: "511 632 127 178",
   booster_p02: "622 632 112 178",
   flash: "566 209 184 150",
-  aeration: "83 182 327 190",
+  aeration: "30 176 394 210",
   blower01: "1051 140 232 117",
   blower02: "1051 6 232 118",
   wash: "1310 119 273 139",
@@ -2702,138 +2805,6 @@ const equipmentViews: Record<string, string> = {
   recirc: "4 264 404 228",
   drying: "598 6 397 290",
 };
-
-function ClarifierManifold() {
-  return (
-    <g>
-      <g
-        pointerEvents="none"
-        aria-hidden="true"
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <Pipe d="M465 159v25q0 13 14 13h454" size={17.5} tone="aqua" />
-        <path
-          d="M458 164v20q0 20 21 20h454"
-          stroke="#006684"
-          strokeWidth="1.8"
-          opacity=".8"
-        />
-        <path
-          d="M466 164v20q0 13 13 13h454"
-          stroke="#1cdcf9"
-          strokeWidth="5.4"
-          opacity=".87"
-        />
-        <path
-          d="M464 164v20q0 10.8 15 10.8H932"
-          stroke="#a8f8ff"
-          strokeWidth="2.25"
-          opacity=".96"
-        />
-        <path d="M475 199h460" stroke="#1bd9f2" strokeWidth="4" opacity=".76" />
-        <path
-          d="M466 164v20q0 13 13 13h451"
-          stroke="#f1ffff"
-          strokeWidth="1.55"
-          opacity=".92"
-        />
-        <path
-          d="M475 204.7h460"
-          stroke="#075f83"
-          strokeWidth="1"
-          opacity=".76"
-        />
-      </g>
-    </g>
-  );
-}
-
-function ClarifierFilterFeed() {
-  const join = useId().replace(/[^a-z0-9]/gi, "") + "filter-feed-join";
-  const feedBend = "H934Q945.5 197 945.5 208.5V281Q945.5 292 956.5 292";
-  return (
-    <g pointerEvents="none" aria-hidden="true">
-      <defs>
-        <linearGradient id={`${join}-fade`}>
-          <stop stopColor="white" stopOpacity="0" />
-          <stop offset=".24" stopColor="white" />
-          <stop offset=".73" stopColor="white" />
-          <stop offset="1" stopColor="white" stopOpacity="0" />
-        </linearGradient>
-        <mask
-          id={join}
-          x="913"
-          y="186"
-          width="65"
-          height="117"
-          maskUnits="userSpaceOnUse"
-        >
-          <rect
-            x="913"
-            y="186"
-            width="65"
-            height="117"
-            fill={`url(#${join}-fade)`}
-          />
-        </mask>
-      </defs>
-      <g
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        mask={`url(#${join})`}
-      >
-        <path
-          d="M924 188h11c13 0 22 8 22 21v70q0 4 5 4h10v16h-50v-15h7q5 0 5-5v-70q0-6-6-6h-4Z"
-          fill="#078fb7"
-          stroke="#087da1"
-          strokeWidth=".8"
-        />
-        <path
-          d={`M928 197${feedBend}H968`}
-          stroke="#0cb6d7"
-          strokeWidth="15"
-          strokeLinecap="butt"
-        />
-        <path
-          d="M924 192h12q17 0 17 17v70q0 9 10 9h8"
-          stroke="#49e4f6"
-          strokeWidth="4"
-        />
-        <path
-          d="M921 292h52m-28-83v71q0 9-10 9h-15"
-          stroke="#24cee9"
-          strokeWidth="8"
-        />
-        <path
-          d="M926 191.6h8q17 0 20 14M944.5 208v67q0 12-9 12h-14m27-76v66q0 10 12 10h13"
-          stroke="#aef5ff"
-          strokeWidth="2.25"
-        />
-        <path
-          d="M936 203q6 2 6 7v67m-22 11h15m24-.7h13"
-          stroke="#ecffff"
-          strokeWidth="1.25"
-        />
-        <path
-          d="M922 297h50M956 209v67"
-          stroke="#087ca4"
-          strokeWidth="1"
-          opacity=".8"
-        />
-      </g>
-      <Pipe
-        d={`M851 197${feedBend}H975`}
-        size={15}
-        tone="aqua"
-        id="clarified_flow_m3h"
-        embedded
-      />
-    </g>
-  );
-}
 
 function ClarifierInstruments() {
   const { state } = useContext(SceneData);
@@ -2961,7 +2932,7 @@ export function WtpScene({
       view = 4 + ((bed - 1) % 8) * 119 + " " + (bed > 8 ? 202 : 0) + " 124 244";
     if (clarifier) {
       focusPrefix = equipment;
-      view = clarifierX[clarifier - 1] - 92 + " 0 184 197";
+      view = clarifierX[clarifier - 1] - 92 + " 0 184 211";
     }
     if (section === "chemical") {
       const tank = focus.match(/^(alum|lime)(0[12])/);
@@ -3008,11 +2979,15 @@ export function WtpScene({
           {bedView ? (
             <Bed index={bed} />
           ) : clarifier ? (
-            <Clarifier
-              detailed
-              x={clarifierX[clarifier - 1]}
-              index={clarifier}
-            />
+            <>
+              <ClarifierFeeds />
+              <ClarifierManifold />
+              <Clarifier
+                detailed
+                x={clarifierX[clarifier - 1]}
+                index={clarifier}
+              />
+            </>
           ) : section === "inlet" ? (
             <Inlet />
           ) : section === "filter" ? (
@@ -3032,10 +3007,8 @@ export function WtpScene({
             <>
               {!section && <GroundShadows prefix={prefix} />}
               {section === "clf" ? <Inlet fountainOnly /> : <Inlet />}
-              <Pipe
-                d="M504 153 538 194q10 19 23 26l30 22q12 8 12 19v15M809 153l-31 37q-7 19-18 28l-35 24q-13 9-13 19v15"
-                size={9}
-              />
+              <Mixer />
+              <ClarifierFeeds />
               <ClarifierManifold />
               {[530, 720, 909].map((x) => (
                 <g key={x}>
@@ -3049,7 +3022,6 @@ export function WtpScene({
               {clarifierX.map((x, i) => (
                 <Clarifier detailed key={x} x={x} index={i + 1} />
               ))}
-              <Mixer />
               {section === "clf" &&
                 [554, 744, 935].map((x) => (
                   <text
@@ -3063,13 +3035,9 @@ export function WtpScene({
                     SLUDGE SUMP
                   </text>
                 ))}
-              {!section && (
-                <Strip x={838} y={272} w={116} text="BYPASS CHANNEL" />
-              )}
               {section === "clf" ? (
                 <>
                   {!focus && <ClarifierInstruments />}
-                  <ClarifierFilterFeed />
                   <Strip
                     x={921}
                     y={174}
@@ -3077,7 +3045,6 @@ export function WtpScene({
                     text="TO FILTER BED"
                     kind="blue"
                   />
-                  <Strip x={835} y={272} w={122} text="BYPASS CHANNEL" />
                   <Strip x={82} y={377} w={100} text="FROM INTAKE" />
                   {(["alum_run", "lime_run", "prechlorine_run"] as const).map(
                     (id, i) => (
@@ -3103,7 +3070,6 @@ export function WtpScene({
                   <Chemical />
                   <Reservoir />
                   <FilterBank />
-                  <ClarifierFilterFeed />
                   <Joint x={973} y={292} size={12} angle={90} union />
                   <Joint x={967} y={428} size={13} angle={90} union />
                   <Sludge />

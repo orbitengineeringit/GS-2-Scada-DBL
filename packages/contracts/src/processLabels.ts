@@ -1,4 +1,10 @@
-export type ProcessValueInput = number | boolean | 'ON' | 'OFF' | null | undefined;
+export type ProcessValueInput =
+  | number
+  | boolean
+  | 'ON'
+  | 'OFF'
+  | null
+  | undefined;
 export type ProcessStoredValue = number | boolean | 'ON' | 'OFF' | null;
 
 const METER_LABELS: Record<string, string> = {
@@ -48,8 +54,8 @@ const WTP_EXACT_LABELS: Record<string, string> = {
   inlet_pressure_bar: 'Inlet Pressure',
   aeration_flow_m3h: 'Aeration Flow',
   aeration_totalizer_m3: 'Aeration Totalizer',
-  aeration_ph: 'Aeration pH',
-  aeration_turbidity_ntu: 'Aeration Turbidity',
+  aeration_ph: 'Raw Water pH',
+  aeration_turbidity_ntu: 'Raw Water Turbidity',
   clarified_flow_m3h: 'Clarified Flow',
   cwr_flow_m3h: 'CWR Flow',
   cwr_totalizer_m3: 'CWR Totalizer',
@@ -122,7 +128,9 @@ function formatWtpSignalLabel(signal: string): string {
     return `${chemName} ${num} ${role}${state === 'trip' ? ' Trip' : ''}`;
   }
 
-  const clfAgitatorMatch = /^clf(\d{2})_agitator(\d{2})_(run|trip)$/.exec(signal);
+  const clfAgitatorMatch = /^clf(\d{2})_agitator(\d{2})_(run|trip)$/.exec(
+    signal,
+  );
   if (clfAgitatorMatch) {
     const [, clfNum, agNum, state] = clfAgitatorMatch;
     return `Clarifier ${stripLeadingZero(clfNum)} Agitator ${stripLeadingZero(agNum)}${state === 'trip' ? ' Trip' : ''}`;

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, type RefObject } from 'react';
 
-const useBrowserLayoutEffect =
+export const useBrowserLayoutEffect =
   typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 // Measure the actual toolbar stack, including wrapped rows and status banners.
