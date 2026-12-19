@@ -92,14 +92,6 @@ export function driveState(run: Reading, trip: Reading) {
     typeof v === 'boolean' || v === 'ON' || v === 'OFF';
   if (available(trip) && isTripOn(trip?.value))
     return available(run) && isRunOn(run?.value) ? 'CONFLICT' : 'TRIP';
-  if (
-    available(run) &&
-    isRunOn(run?.value) &&
-    trip &&
-    trip.status !== 'UNMAPPED' &&
-    !available(trip)
-  )
-    return trip.status;
   if (available(run) && isDiscrete(run?.value))
     return isRunOn(run?.value) ? 'RUN' : 'OFF';
   return run?.status ?? 'UNKNOWN';

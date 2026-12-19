@@ -159,6 +159,78 @@ export function equipmentReading(id: WtpSignalId, state: WtpLiveState | null) {
   const trip = id.replace(/_run$/, '_trip') as WtpSignalId;
   return displayStatus(driveState(sample, state?.signals[trip]));
 }
+export interface StationStatusSummary {
+  mappedCount: number;
+  liveCount: number;
+  staleCount: number;
+  offlineCount: number;
+  faultCount: number;
+  unavailableCount: number;
+}
+
+export function getStationStatusSummary(
+  state:
+    | {
+        signals: Record<string, IntakeSignal>;
+      }
+    | null,
+): StationStatusSummary {
+  const mapped = Object.values(state?.signals ?? {}).filter(
+    (s) => s.status !== 'UNMAPPED',
+  );
+  let liveCount = 0;
+  let staleCount = 0;
+  let offlineCount = 0;
+  let faultCount = 0;
+  let unavailableCount = 0;
+  for (const s of mapped) {
+    if (available(s)) liveCount += 1;
+    else if (s.status === 'STALE') staleCount += 1;
+    else if (s.status === 'OFFLINE') offlineCount += 1;
+    else if (s.status === 'FAULT') faultCount += 1;
+    else unavailableCount += 1;
+  }
+  return {
+    mappedCount: mapped.length,
+    liveCount,
+    staleCount,
+    offlineCount,
+    faultCount,
+    unavailableCount,
+  };
+}
+
+export function formatStationStatusNote(
+  summary: StationStatusSummary,
+): string | null {
+  if (
+    !summary.mappedCount ||
+    summary.liveCount === 0 ||
+    summary.liveCount === summary.mappedCount
+  ) {
+    return null;
+  }
+  const parts = [`${summary.liveCount}/${summary.mappedCount} live`];
+  if (summary.faultCount > 0) parts.push(`${summary.faultCount} fault`);
+  if (summary.staleCount > 0) parts.push(`${summary.staleCount} stale`);
+  if (summary.offlineCount > 0) parts.push(`${summary.offlineCount} offline`);
+  if (summary.unavailableCount > 0)
+    parts.push(`${summary.unavailableCount} unavailable`);
+  return parts.join(' · ');
+}
+
+export function formatStationStatusLabel(
+  status: ReturnType<typeof plantStatus>,
+  summary: StationStatusSummary,
+  onlineLabel = 'Online (Live)',
+) {
+  if (status === 'LIVE') return onlineLabel;
+  if (status === 'PARTIAL' && summary.mappedCount > 0) {
+    return `${summary.liveCount}/${summary.mappedCount} Live`;
+  }
+  return displayStatus(status);
+}
+
 export function plantStatus(
   state:
     | (Pick<WtpLiveState, 'isDemo'> & {
@@ -167,18 +239,29 @@ export function plantStatus(
     | null,
   connected: boolean,
 ) {
-  if (!connected) return 'OFFLINE';
-  if (!state) return 'WAITING';
+  if (!state) return connected ? 'WAITING' : 'OFFLINE';
   if (state.isDemo) return 'DEMO / SIMULATION';
-  const mapped = Object.values(state.signals).filter(
-    (s) => s.status !== 'UNMAPPED',
-  );
-  if (!mapped.length) return 'UNMAPPED';
-  if (mapped.every(available)) return 'LIVE';
-  if (mapped.some(available)) return 'PARTIAL';
-  if (mapped.every((s) => s.status === 'OFFLINE')) return 'OFFLINE';
-  if (mapped.some((s) => s.status === 'FAULT')) return 'FAULT';
-  if (mapped.some((s) => s.status === 'STALE')) return 'STALE';
+  const summary = getStationStatusSummary(state);
+  if (!summary.mappedCount) return 'UNMAPPED';
+  if (!connected) {
+    return summary.offlineCount === summary.mappedCount ? 'OFFLINE' : 'STALE';
+  }
+  if (summary.liveCount === summary.mappedCount) return 'LIVE';
+  if (summary.liveCount > 0) return 'PARTIAL';
+  if (summary.offlineCount === summary.mappedCount) return 'OFFLINE';
+  if (summary.staleCount === summary.mappedCount) return 'STALE';
+  if (summary.faultCount === summary.mappedCount) return 'FAULT';
+  if (
+    summary.offlineCount >= summary.staleCount &&
+    summary.offlineCount >= summary.faultCount &&
+    summary.offlineCount > 0
+  ) {
+    return 'OFFLINE';
+  }
+  if (summary.staleCount >= summary.faultCount && summary.staleCount > 0) {
+    return 'STALE';
+  }
+  if (summary.faultCount > 0) return 'FAULT';
   return 'UNKNOWN';
 }
 

@@ -40,7 +40,13 @@ import {
 } from '@dbl-scada/contracts';
 import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { available, formatIst } from '../intake/readings.js';
-import { hasLiveData, plantStatus } from '../wtp/wtpReadings.js';
+import {
+  formatStationStatusLabel,
+  formatStationStatusNote,
+  getStationStatusSummary,
+  hasLiveData,
+  plantStatus,
+} from '../wtp/wtpReadings.js';
 import { SampleAge } from '../wtp/SampleAge.js';
 import { ProcessRecords } from '../process/ProcessRecords.js';
 import { IpsScene } from './IpsScene.js';
@@ -153,10 +159,12 @@ function Station({ id }: { id: IpsStationId }) {
   useEffect(() => {
     if (selected) dialog.current?.showModal();
   }, [selected]);
+  const statusSummary = getStationStatusSummary(state);
+  const statusNote = formatStationStatusNote(statusSummary);
   const status = plantStatus(state, connected);
   function sample(key: IpsSignalId) {
     const s = state?.signals[key];
-    return connected && available(s) ? s?.value : null;
+    return available(s) ? s?.value : null;
   }
   function number(key: IpsSignalId) {
     const value = sample(key);
@@ -167,13 +175,12 @@ function Station({ id }: { id: IpsStationId }) {
     const signal = state?.signals[key];
     if (key.endsWith('_trip') && signal?.status === 'UNMAPPED') return '—';
     if (
-      connected &&
       signal?.status === 'UNKNOWN' &&
       signal.quality === 'missing'
     )
       return '—';
     if (value == null)
-      return connected ? displayStatus(state?.signals[key]?.status) : 'OFFLINE';
+      return state ? displayStatus(signal?.status) : 'OFFLINE';
     const rawValue: unknown = value;
     if (
       typeof rawValue === 'boolean' ||
@@ -197,11 +204,9 @@ function Station({ id }: { id: IpsStationId }) {
       trip: unknown = sample(`p${n}_trip`);
     const isRunOn = run === true || run === 'ON';
     const isRunOff = run === false || run === 'OFF';
-    const isTripClear = trip === false || trip === 'CLEAR';
-    return (isRunOn || isRunOff) &&
-      (isTripClear || state?.signals[`p${n}_trip`]?.status === 'UNMAPPED')
-      ? isRunOn
-      : null;
+    const isTripOn = trip === true || trip === 'TRIP';
+    if (isTripOn) return null;
+    return isRunOn || isRunOff ? isRunOn : null;
   });
   const levelPct = number('level_pct');
   const scene = {
@@ -333,8 +338,12 @@ function Station({ id }: { id: IpsStationId }) {
           <div>
             <h1>
               {title(id)}{' '}
-              <span data-live={status === 'LIVE'} data-testid="ips-status">
-                {displayStatus(status)}
+              <span
+                data-live={status === 'LIVE'}
+                data-testid="ips-status"
+                title={statusNote ?? undefined}
+              >
+                {formatStationStatusLabel(status, statusSummary, 'LIVE')}
               </span>
             </h1>
             <p className="ips-route">{meta.routeName}</p>

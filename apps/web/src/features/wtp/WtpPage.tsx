@@ -38,6 +38,9 @@ import { ProcessRecords } from '../process/ProcessRecords.js';
 import { WtpScene } from './WtpScene.js';
 import { SampleAge } from './SampleAge.js';
 import {
+  formatStationStatusLabel,
+  formatStationStatusNote,
+  getStationStatusSummary,
   groupMembers,
   groupReading,
   notInPlc,
@@ -630,7 +633,10 @@ export function WtpPage() {
   useEffect(() => {
     setDetail(null);
   }, [zone]);
+  const statusSummary = getStationStatusSummary(state);
+  const statusNote = formatStationStatusNote(statusSummary);
   const status = plantStatus(state, connected);
+  const statusLabel = formatStationStatusLabel(status, statusSummary);
   const openSignal = (id: WtpSignalId) =>
     select({ zone: signalZone(id), signal: id });
   const areaNavigation = (
@@ -683,9 +689,13 @@ export function WtpPage() {
             setPanel={setPanel}
           />
           <div className="wtp-summary">
-            <strong data-state={status} data-testid="wtp-status">
+            <strong
+              data-state={status}
+              data-testid="wtp-status"
+              title={statusNote ?? undefined}
+            >
               <i />
-              {status === 'LIVE' ? 'Online (Live)' : displayStatus(status)}
+              {statusLabel}
             </strong>
             <div className="wtp-updated">
               {diagram.trigger}
