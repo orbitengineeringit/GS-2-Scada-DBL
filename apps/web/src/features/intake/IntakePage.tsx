@@ -19,6 +19,12 @@ import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { IntakeScene } from './IntakeScene.js';
 import { IntakeRecords } from './IntakeRecords.js';
 import {
+  formatStationStatusLabel,
+  formatStationStatusNote,
+  getStationStatusSummary,
+  plantStatus,
+} from '../wtp/wtpReadings.js';
+import {
   available,
   formatIst,
   pressureValue,
@@ -284,25 +290,9 @@ export function IntakePage() {
   ).length;
   const readings = Object.values(state?.signals ?? {});
   const mapped = readings.filter((r) => r.status !== 'UNMAPPED');
-  const status = !connected
-    ? 'OFFLINE'
-    : state?.isDemo
-      ? 'DEMO / SIMULATION'
-      : !state
-        ? 'WAITING'
-        : !mapped.length
-          ? 'UNMAPPED'
-          : mapped.every(available)
-            ? 'LIVE'
-            : mapped.some(available)
-              ? 'PARTIAL'
-              : mapped.every((r) => r.status === 'OFFLINE')
-                ? 'OFFLINE'
-                : mapped.some((r) => r.status === 'FAULT')
-                  ? 'FAULT'
-                  : mapped.some((r) => r.status === 'STALE')
-                    ? 'STALE'
-                    : 'UNKNOWN';
+  const statusSummary = getStationStatusSummary(state);
+  const statusNote = formatStationStatusNote(statusSummary);
+  const status = plantStatus(state, connected);
   const notInstalled = (id: IntakeSignalId) =>
     state?.signals[id]?.status === 'UNMAPPED' &&
     /^(well_level_pct|p0[1-4]_(trip|flow_m3h))$/.test(id);
@@ -401,9 +391,11 @@ export function IntakePage() {
   const detailStatus =
     selected && notInstalled(selected)
       ? '—'
-      : connected
-        ? displayStatus(detail?.status)
-        : 'OFFLINE';
+      : detail
+        ? displayStatus(detail.status)
+        : connected
+          ? '—'
+          : 'OFFLINE';
   return (
     <QueryClientProvider client={client}>
       <div
@@ -450,8 +442,8 @@ export function IntakePage() {
             </span>
           </div>
           <div className="intake-kpi intake-update">
-            <strong data-state={status}>
-              {status === 'LIVE' ? 'Online (Live)' : displayStatus(status)}
+            <strong data-state={status} title={statusNote ?? undefined}>
+              {formatStationStatusLabel(status, statusSummary)}
             </strong>
             <span>
               Last updated (IST)<small>{formatIst(state?.sampledAt)}</small>
@@ -661,11 +653,13 @@ export function IntakePage() {
                         <dt>{signalLabel(id)}</dt>
                         <dd>{detailValue(id)}</dd>
                         <dd className="intake-closeup-source">
-                          {connected
-                            ? notInstalled(id)
-                              ? '—'
-                              : displayStatus(state?.signals[id]?.status)
-                            : 'OFFLINE'}
+                          {notInstalled(id)
+                            ? '—'
+                            : state?.signals[id]
+                              ? displayStatus(state.signals[id].status)
+                              : connected
+                                ? '—'
+                                : 'OFFLINE'}
                         </dd>
                       </div>
                     ))}

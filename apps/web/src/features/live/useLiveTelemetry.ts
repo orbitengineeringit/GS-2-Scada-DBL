@@ -235,7 +235,7 @@ interface LiveTelemetryStore {
     storageHealthy: boolean;
   }) => void;
   applyDelta: (ohtId: OhtId, delta: OhtLiveState, summary: FleetSummary) => void;
-  setWsConnected: (connected: boolean, retainWtp?: boolean) => void;
+  setWsConnected: (connected: boolean, retainState?: boolean) => void;
   setHeartbeat: (brokerConnected: boolean, storageHealthy: boolean) => void;
 }
 
@@ -337,18 +337,12 @@ export const useLiveTelemetryStore = create<LiveTelemetryStore>((set) => ({
       lastMessageTime: new Date().toISOString(),
     })),
 
-  setWsConnected: (connected, retainWtp = false) => set((state) => {
-    if (connected) return { wsConnected: true };
-    let wtp = retainWtp ? state.wtp : null;
-    if (wtp && state.wsConnected) {
-      const signals = { ...wtp.signals };
-      for (const id of Object.keys(signals) as Array<keyof typeof signals>) {
-        if (signals[id].status !== 'UNMAPPED') signals[id] = { ...signals[id], status: 'OFFLINE' };
-      }
-      wtp = { ...wtp, signals };
-    }
-    return { wsConnected: false, ips: {}, intake: null, wtp };
-  }),
+  setWsConnected: (connected, retainState = false) =>
+    set((state) => {
+      if (connected) return { wsConnected: true };
+      if (retainState) return { wsConnected: false };
+      return { wsConnected: false, ips: {}, intake: null, wtp: null };
+    }),
 
   setHeartbeat: (brokerConnected, storageHealthy) =>
     set({ brokerConnected, storageHealthy, lastMessageTime: new Date().toISOString() }),
@@ -361,8 +355,8 @@ const MAX_WS_FRAME_CHARS = 512 * 1024;
 const BASE_RECONNECT_MS = 1500;
 const MAX_RECONNECT_MS = 30000;
 // Gateway heartbeats arrive every five seconds. Discard an apparently open
-// stream after three missed heartbeats, including when a sleeping tab wakes.
-const STREAM_TIMEOUT_MS = 16000;
+// stream after six missed heartbeats so transient delays do not flap live UI.
+export const STREAM_TIMEOUT_MS = 30000;
 const NON_RETRYABLE_CLOSE_CODES = new Set([4401, 4403, 1008]);
 
 let globalSocket: WebSocket | null = null;
@@ -412,7 +406,6 @@ export function initLiveWebSocket(): () => void {
 
     try {
       const socket = new WebSocket(wsUrl);
-      let socketOpened = false;
       let snapshotReceived = false;
       globalSocket = socket;
 
@@ -421,7 +414,6 @@ export function initLiveWebSocket(): () => void {
           socket.close(1000, 'Stale connection');
           return;
         }
-        socketOpened = true;
         lastFrameMs = Date.now();
       };
 
@@ -481,20 +473,18 @@ export function initLiveWebSocket(): () => void {
       };
 
       socket.onclose = (event) => {
+        const isAuthFailure = NON_RETRYABLE_CLOSE_CODES.has(event.code);
         if (globalSocket === socket) {
           globalSocket = null;
-          useLiveTelemetryStore.getState().setWsConnected(false, !NON_RETRYABLE_CLOSE_CODES.has(event.code));
+          useLiveTelemetryStore.getState().setWsConnected(false, !isAuthFailure);
         }
         if (isDisposed) return;
-        if (NON_RETRYABLE_CLOSE_CODES.has(event.code)) {
+        if (isAuthFailure) {
           console.warn(`[WS] Connection closed (${event.code}); automatic reconnect paused until re-authentication`);
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new Event(SCADA_UNAUTHORIZED_EVENT));
           }
           return;
-        }
-        if (!socketOpened && event.code === 1006 && typeof window !== 'undefined') {
-          window.dispatchEvent(new Event(SCADA_UNAUTHORIZED_EVENT));
         }
         scheduleReconnect();
       };
@@ -539,7 +529,7 @@ export function initLiveWebSocket(): () => void {
       }
       globalSocket = null;
     }
-    useLiveTelemetryStore.getState().setWsConnected(false);
+    useLiveTelemetryStore.getState().setWsConnected(false, true);
   };
 }
 

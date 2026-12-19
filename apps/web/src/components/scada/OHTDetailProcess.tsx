@@ -534,6 +534,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
       ? 'DEMO'
       : status === 'STALE'
       ? 'STALE'
+      : status === 'FAULT'
+      ? 'FAULT'
       : 'OFFLINE';
 
   const displayTitle = getOhtFullTitle(metadata);
@@ -779,6 +781,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
                     : status === 'STALE'
                     ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
+                    : status === 'FAULT'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
                     : status === 'DEMO'
                     ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800'
                     : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
@@ -799,6 +803,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                   ? 'bg-[#dcfce7] text-[#15803d] border-[#bbf7d0] dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
                   : status === 'STALE'
                   ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
+                  : status === 'FAULT'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
                   : status === 'DEMO'
                   ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800'
                   : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
@@ -810,6 +816,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                     ? 'bg-[#16a34a]'
                     : status === 'STALE'
                     ? 'bg-amber-500'
+                    : status === 'FAULT'
+                    ? 'bg-rose-500'
                     : status === 'DEMO'
                     ? 'bg-[#9333ea]'
                     : 'bg-slate-400'
@@ -821,6 +829,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 ? 'Demo Mode'
                 : status === 'STALE'
                 ? 'Stale'
+                : status === 'FAULT'
+                ? 'Fault'
                 : 'Offline'}
             </span>
 
@@ -1109,6 +1119,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : status === 'STALE'
                   ? 'bg-amber-50 text-amber-700 border-amber-200'
+                  : status === 'FAULT'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
                   : status === 'DEMO'
                   ? 'bg-[#f3e8ff] text-[#9333ea] border-[#e9d5ff]'
                   : 'bg-slate-100 text-slate-600 border-slate-200'
@@ -1135,6 +1147,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 ? 'bg-[#dcfce7] text-[#16a34a] border-[#bbf7d0]'
                 : status === 'STALE'
                 ? 'bg-amber-50 text-amber-700 border-amber-200'
+                : status === 'FAULT'
+                ? 'bg-rose-50 text-rose-700 border-rose-200'
                 : status === 'DEMO'
                 ? 'bg-[#f3e8ff] text-[#9333ea] border-[#e9d5ff]'
                 : 'bg-slate-100 text-slate-600 border-slate-200'
@@ -1146,6 +1160,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                   ? 'bg-[#16a34a]'
                   : status === 'STALE'
                   ? 'bg-amber-500'
+                  : status === 'FAULT'
+                  ? 'bg-rose-500'
                   : status === 'DEMO'
                   ? 'bg-[#9333ea]'
                   : 'bg-slate-400'
@@ -1157,6 +1173,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               ? 'Demo Mode'
               : status === 'STALE'
               ? 'Stale'
+              : status === 'FAULT'
+              ? 'Fault'
               : 'Offline'}
           </div>
 
