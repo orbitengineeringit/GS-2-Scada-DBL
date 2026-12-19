@@ -280,6 +280,15 @@ function aggregateMinuteRecordsByStep(records: MinuteRecord[], stepSeconds: numb
   return aggregated;
 }
 
+const MAX_PG_MINUTE_CACHE_RECORDS = 120;
+
+function isNonTransientSpoolError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  if ((err as { name?: string }).name === 'ZodError') return true;
+  const code = (err as { code?: unknown }).code;
+  return typeof code === 'string' && /^(22|23|42)/.test(code);
+}
+
 /**
  * Resilient SCADA Storage Engine
  * Manages minute and hour rollups, 12 OHT metadata, alarm history, and audit logs.
@@ -288,11 +297,15 @@ class ScadaDatabase {
   public ohts: Map<string, OhtMetadata> = new Map();
   public minuteRecords: MinuteRecord[] = [];
   public hourRecords: HourRecord[] = [];
-  public isHealthy: boolean = true;
-  private maxMinuteRecords = 50000;
+  public isHealthy: boolean = env.STORAGE_MODE !== 'postgres';
+  private maxMinuteRecords =
+    env.STORAGE_MODE === 'postgres' ? MAX_PG_MINUTE_CACHE_RECORDS : 50000;
   private minuteRecordIdxByKey = new Map<string, number>();
   private hourRecordIdxByKey = new Map<string, number>();
+  /** Dedicated writePool (also kept named `pool` for existing test compatibility). */
   private pool: Pool | null = null;
+  /** Dedicated readPool isolating heavy history queries/exports from live ingestion writes. */
+  private readPool: Pool | null = null;
   private sessionTableReady: Promise<boolean> | null = null;
   private minuteWriteQueues = new Map<string, Promise<void>>();
   private spool: DiskSpool | null = null;
@@ -365,35 +378,55 @@ class ScadaDatabase {
       return;
     }
     try {
+      const ssl = resolvePostgresSslConfig(env.DATABASE_URL);
       this.pool = new Pool({
         connectionString: env.DATABASE_URL,
-        ssl: resolvePostgresSslConfig(env.DATABASE_URL),
-        max: 10,
+        ssl,
+        max: 6,
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 10000,
-        query_timeout: 125000,
+        query_timeout: 20000,
         statement_timeout: 15000,
       });
 
       this.pool.on('error', (err) => {
-        console.warn('[Supabase/Postgres] Pool error:', err.message);
+        console.warn('[Supabase/Postgres] Write pool error:', err.message);
         this.isHealthy = false;
+      });
+
+      this.readPool = new Pool({
+        connectionString: env.DATABASE_URL,
+        ssl,
+        max: 6,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 10000,
+        query_timeout: 125000,
+        statement_timeout: 30000,
+      });
+
+      this.readPool.on('error', (err) => {
+        console.warn('[Supabase/Postgres] Read pool error:', err.message);
       });
 
       this.pool
         .query('SELECT 1')
         .then(() => {
-          console.log('[Supabase/Postgres] Connected to PostgreSQL database');
+          console.log('[Supabase/Postgres] Connected to PostgreSQL database (writePool=6, readPool=6)');
           this.isHealthy = true;
         })
         .catch((err) => {
           this.isHealthy = false;
           console.warn('[Supabase/Postgres] Connection warning (history storage degraded until reachable):', err.message);
         });
+
+      this.readPool.query('SELECT 1').catch((err) => {
+        console.warn('[Supabase/Postgres] Read pool warm-up warning:', err.message);
+      });
     } catch (err) {
       this.isHealthy = false;
       console.warn('[Supabase/Postgres] Failed to initialize pool:', err);
       this.pool = null;
+      this.readPool = null;
     }
   }
 
@@ -424,6 +457,12 @@ class ScadaDatabase {
     return this.pool;
   }
 
+  getReadPool(): Pool {
+    const target = this.readPool ?? this.pool;
+    if (!target || this.isMaintenancePaused()) throw new Error('History storage unavailable');
+    return target;
+  }
+
   private async insertProcessBatch(process: 'intake' | 'wtp' | 'ips01' | 'ips03' | 'ips06' | 'ips08' | 'ips04' | 'ips071' | 'ips12' | 'ips17' | 'ips18' | 'ips20', records: (IntakeRecord | WtpRecord | IpsRecord)[]) {
     const normalized = records.map((r) => ({
       ...r,
@@ -436,12 +475,29 @@ class ScadaDatabase {
        ON CONFLICT DO NOTHING`, [JSON.stringify(normalized)]);
   }
 
-  async saveProcessBatch(process: 'intake' | 'wtp' | 'ips01' | 'ips03' | 'ips06' | 'ips08' | 'ips04' | 'ips071' | 'ips12' | 'ips17' | 'ips18' | 'ips20', records: (IntakeRecord | WtpRecord | IpsRecord)[]) {
+  async saveProcessBatch(process: 'intake' | 'wtp' | 'ips01' | 'ips03' | 'ips06' | 'ips08' | 'ips04' | 'ips071' | 'ips12' | 'ips17' | 'ips18' | 'ips20', records: (IntakeRecord | WtpRecord | IpsRecord)[]): Promise<boolean> {
+    if (!records.length) return true;
+    if (this.isMaintenancePaused()) {
+      const spooled = this.spool?.append(process, records) ?? false;
+      if (!spooled) {
+        console.error(`[DiskSpool] ${process} maintenance pause active and spool refused ${records.length} records`);
+      }
+      return spooled;
+    }
     try {
       await this.insertProcessBatch(process, records);
-    } catch {
+      this.isHealthy = true;
+      return true;
+    } catch (err) {
+      const pgErr = err as { code?: string; message?: string };
+      const detail = `${pgErr?.code ? `${pgErr.code}: ` : ''}${pgErr?.message ?? String(err)}`;
       this.isHealthy = false;
-      if (!this.spool?.append(process,records)) console.error(process + ' unable to preserve observation batch');
+      console.warn(`[Supabase/Postgres] ${process} observation batch write failed (${detail})`);
+      const spooled = this.spool?.append(process, records) ?? false;
+      if (!spooled) {
+        console.error(`[Supabase/Postgres] ${process} unable to preserve observation batch (${records.length} records); retaining in retry queue`);
+      }
+      return spooled;
     }
   }
 
@@ -485,6 +541,7 @@ class ScadaDatabase {
   }
 
   private upsertMinuteInMemory(record: MinuteRecord): void {
+    const cap = env.STORAGE_MODE === 'postgres' ? MAX_PG_MINUTE_CACHE_RECORDS : this.maxMinuteRecords;
     const key = `${record.oht_id}|${record.bucket_at}`;
     const existingIdx = this.minuteRecordIdxByKey.get(key);
     if (
@@ -510,13 +567,16 @@ class ScadaDatabase {
 
     this.minuteRecords.push(record);
     this.minuteRecordIdxByKey.set(key, this.minuteRecords.length - 1);
-    if (this.minuteRecords.length > this.maxMinuteRecords) {
-      this.minuteRecords.shift();
+    if (this.minuteRecords.length > cap) {
+      this.minuteRecords.splice(0, this.minuteRecords.length - cap);
       this.rebuildMinuteIndexMap();
     }
   }
 
   private upsertHourInMemory(record: HourRecord): void {
+    if (env.STORAGE_MODE === 'postgres') {
+      return;
+    }
     const key = `${record.oht_id}|${record.bucket_at}`;
     const existingIdx = this.hourRecordIdxByKey.get(key);
     if (
@@ -563,7 +623,8 @@ class ScadaDatabase {
         last_totalizer_m3 = EXCLUDED.last_totalizer_m3,
         temperature_c_avg = EXCLUDED.temperature_c_avg,
         sample_count = EXCLUDED.sample_count,
-        quality_coverage = EXCLUDED.quality_coverage`,
+        quality_coverage = EXCLUDED.quality_coverage
+      WHERE EXCLUDED.sample_count >= telemetry_minute.sample_count`,
       [
         record.oht_id,
         record.bucket_at,
@@ -599,7 +660,8 @@ class ScadaDatabase {
         flow_m3h_avg = EXCLUDED.flow_m3h_avg,
         last_totalizer_m3 = EXCLUDED.last_totalizer_m3,
         total_flow_m3 = EXCLUDED.total_flow_m3,
-        sample_count = EXCLUDED.sample_count`,
+        sample_count = EXCLUDED.sample_count
+      WHERE EXCLUDED.sample_count >= telemetry_hour.sample_count`,
       [
         record.oht_id,
         record.bucket_at,
@@ -624,10 +686,27 @@ class ScadaDatabase {
         acknowledged_at, acknowledged_by
       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
       ON CONFLICT (id) DO UPDATE SET
-        state = EXCLUDED.state,
-        cleared_at = EXCLUDED.cleared_at,
-        acknowledged_at = EXCLUDED.acknowledged_at,
-        acknowledged_by = EXCLUDED.acknowledged_by`,
+        state = CASE
+          WHEN (CASE EXCLUDED.state
+                  WHEN 'CLEARED_ACK' THEN 4
+                  WHEN 'CLEARED_UNACK' THEN 3
+                  WHEN 'ACTIVE_ACK' THEN 2
+                  WHEN 'ACTIVE_UNACK' THEN 1
+                  ELSE 0
+                END) >=
+               (CASE alarm_events.state
+                  WHEN 'CLEARED_ACK' THEN 4
+                  WHEN 'CLEARED_UNACK' THEN 3
+                  WHEN 'ACTIVE_ACK' THEN 2
+                  WHEN 'ACTIVE_UNACK' THEN 1
+                  ELSE 0
+                END)
+            THEN EXCLUDED.state
+          ELSE alarm_events.state
+        END,
+        cleared_at = COALESCE(alarm_events.cleared_at, EXCLUDED.cleared_at),
+        acknowledged_at = COALESCE(alarm_events.acknowledged_at, EXCLUDED.acknowledged_at),
+        acknowledged_by = COALESCE(alarm_events.acknowledged_by, EXCLUDED.acknowledged_by)`,
       [
         event.id,
         event.ohtId,
@@ -677,7 +756,9 @@ class ScadaDatabase {
     this.upsertMinuteInMemory(record);
 
     if (this.isMaintenancePaused()) {
-      this.spool?.append('minute', record);
+      if (!this.spool?.append('minute', record)) {
+        console.error(`[DiskSpool] Maintenance pause active and spool refused minute record for ${record.oht_id} ${record.bucket_at}`);
+      }
       return;
     }
 
@@ -705,7 +786,9 @@ class ScadaDatabase {
     this.upsertHourInMemory(record);
 
     if (this.isMaintenancePaused()) {
-      this.spool?.append('hour', record);
+      if (!this.spool?.append('hour', record)) {
+        console.error(`[DiskSpool] Maintenance pause active and spool refused hour record for ${record.oht_id} ${record.bucket_at}`);
+      }
       return;
     }
 
@@ -731,7 +814,9 @@ class ScadaDatabase {
 
   async recordAlarmEvent(event: AlarmEvent): Promise<void> {
     if (this.isMaintenancePaused()) {
-      this.spool?.append('alarm', event);
+      if (!this.spool?.append('alarm', event)) {
+        console.error(`[DiskSpool] Maintenance pause active and spool refused alarm event ${event.id}`);
+      }
       return;
     }
 
@@ -791,7 +876,9 @@ class ScadaDatabase {
 
   async recordAuditLog(record: AuditRecord): Promise<void> {
     if (this.isMaintenancePaused()) {
-      this.spool?.append('audit', record);
+      if (!this.spool?.append('audit', record)) {
+        console.error(`[DiskSpool] Maintenance pause active and spool refused audit record ${record.id}`);
+      }
       return;
     }
 
@@ -822,7 +909,10 @@ class ScadaDatabase {
     if (!Number.isFinite(bucketMs)) return null;
     const bucketIso = new Date(bucketMs).toISOString();
 
-    if (this.pool && !this.isMaintenancePaused()) {
+    if (this.pool) {
+      if (this.isMaintenancePaused()) {
+        throw new Error('Minute bucket hydration deferred during maintenance pause');
+      }
       try {
         const res = await this.pool.query(
           `SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
@@ -842,7 +932,8 @@ class ScadaDatabase {
         return null;
       } catch (err) {
         this.isHealthy = false;
-        console.warn('[Supabase/Postgres] getMinuteBucketForHydration fallback:', (err as Error).message);
+        console.warn('[Supabase/Postgres] getMinuteBucketForHydration failed:', (err as Error).message);
+        throw err;
       }
     }
 
@@ -902,7 +993,7 @@ class ScadaDatabase {
       .map((r) => ({ ...sanitizeMinuteRecordForOht(r) }));
   }
 
-  async replaySpoolBatch(batchSize = 100): Promise<SpoolReplayResult> {
+  async replaySpoolBatch(batchSize = 100, handlerBatchSize = batchSize): Promise<SpoolReplayResult> {
     if (!this.spool || !this.pool || this.isMaintenancePaused()) {
       return { replayed: 0, quarantined: 0, remaining: this.getSpoolPendingCount() };
     }
@@ -912,7 +1003,8 @@ class ScadaDatabase {
 
     return this.spool.replayBatch(async (entries) => {
       let committed = 0;
-      for (const entry of entries) {
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
         try {
           if (entry.type === 'intake' || entry.type === 'wtp' || entry.type === 'ips01' || entry.type === 'ips03' || entry.type === 'ips06' || entry.type === 'ips08' || entry.type === 'ips04' || entry.type === 'ips071' || entry.type === 'ips12' || entry.type === 'ips17' || entry.type === 'ips18' || entry.type === 'ips20') {
             const schema = entry.type === 'intake' ? IntakeRecordSchema : entry.type === 'wtp' ? WtpRecordSchema : IpsRecordSchema;
@@ -930,38 +1022,51 @@ class ScadaDatabase {
           }
           committed++;
         } catch (err) {
+          const pgErr = err as { code?: string; message?: string };
+          const detail = `${pgErr?.code ? `${pgErr.code}: ` : ''}${pgErr?.message ?? String(err)}`;
+          if (isNonTransientSpoolError(err)) {
+            console.warn(
+              `[DiskSpool] Non-transient replay failure on ${entry.type} entry (${committed}/${entries.length} committed): ${detail}`
+            );
+            return {
+              committed,
+              nonTransientFailures: [{ index: i, reason: detail }],
+              pause: true,
+            };
+          }
           this.isHealthy = false;
           console.warn(
-            `[DiskSpool] Replay paused after ${committed}/${entries.length} records:`,
-            (err as Error).message
+            `[DiskSpool] Replay paused after ${committed}/${entries.length} records: ${detail}`
           );
-          return committed;
+          return { committed, pause: true };
         }
       }
       this.isHealthy = true;
-      return committed;
-    }, batchSize);
+      return { committed };
+    }, batchSize, handlerBatchSize);
   }
 
   async drainSpool(maxBatches = 10, batchSize = 100): Promise<SpoolReplayResult> {
-    let totalReplayed = 0;
-    let totalQuarantined = 0;
-    let remaining = this.getSpoolPendingCount();
-
-    for (let i = 0; i < maxBatches; i++) {
-      if (remaining === 0 || !this.pool || this.isMaintenancePaused()) {
-        break;
-      }
-      const res = await this.replaySpoolBatch(batchSize);
-      totalReplayed += res.replayed;
-      totalQuarantined += res.quarantined;
-      remaining = res.remaining;
-      if (res.replayed === 0 && res.quarantined === 0) {
-        break;
-      }
+    if (!this.spool || !this.pool || this.isMaintenancePaused()) {
+      return { replayed: 0, quarantined: 0, remaining: this.getSpoolPendingCount() };
     }
+    const maxEntries = Math.max(1, Math.trunc(maxBatches)) * Math.max(1, Math.trunc(batchSize));
+    return this.replaySpoolBatch(maxEntries, batchSize);
+  }
 
-    return { replayed: totalReplayed, quarantined: totalQuarantined, remaining };
+  async replaySpoolNow(maxBatches = 10, batchSize = 100): Promise<SpoolReplayResult> {
+    try {
+      const res = await this.drainSpool(maxBatches, batchSize);
+      if (res.replayed > 0 || res.quarantined > 0 || res.remaining > 0) {
+        console.log(
+          `[DiskSpool] Startup replay: replayed=${res.replayed} quarantined=${res.quarantined} remaining=${res.remaining}`
+        );
+      }
+      return res;
+    } catch (err) {
+      console.warn('[DiskSpool] Startup replay deferred:', (err as Error).message);
+      return { replayed: 0, quarantined: 0, remaining: this.getSpoolPendingCount() };
+    }
   }
 
   startSpoolReplayLoop(intervalMs = 10_000): void {
@@ -988,9 +1093,24 @@ class ScadaDatabase {
     this.stopSpoolReplayLoop();
     if (this.pool && this.spool && !this.isMaintenancePaused()) {
       try {
-        await this.drainSpool(10, 100);
+        await Promise.race([
+          this.drainSpool(10, 100),
+          new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, 5_000);
+            t.unref();
+          }),
+        ]);
       } catch {
         // Best-effort final drain on shutdown
+      }
+    }
+    const readPoolToClose = this.readPool && this.readPool !== this.pool ? this.readPool : null;
+    this.readPool = null;
+    if (readPoolToClose) {
+      try {
+        await readPoolToClose.end();
+      } catch {
+        // Ignore readPool close errors
       }
     }
     if (this.pool) {
@@ -1226,8 +1346,13 @@ class ScadaDatabase {
     const parsedCursor = params.cursor ? parseHistoryCursor(params.cursor) : null;
     const stepSeconds = getResolutionStepSeconds(params.resolution);
 
-    if (this.pool) {
-      const client = await this.pool.connect();
+    if (this.isMaintenancePaused()) {
+      throw new Error('History storage unavailable during maintenance pause');
+    }
+
+    const queryPool = this.readPool ?? this.pool;
+    if (queryPool) {
+      const client = await queryPool.connect();
       let discard = false;
       try {
         await client.query('BEGIN READ ONLY');

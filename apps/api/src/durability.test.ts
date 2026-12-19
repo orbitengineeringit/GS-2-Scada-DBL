@@ -606,4 +606,326 @@ describe('SCADA Backend Durability, DiskSpool WAL, Hydration & Static SPA Servin
     expect(sql).toContain('v_src_count <> v_dst_count');
     expect(sql).not.toMatch(/\bDELETE\s+FROM\b/i);
   });
+
+  it('SPOOL-POISON-TAIL-HEADROOM: quarantines non-transient poison pills after 3 attempts, continues FIFO, recovers missing newline, enforces priority headroom & quarantine cap, and rewrites chunk once per pass', async () => {
+    const spoolDir = createTempDir('dbl-spool-poison-');
+    scadaDb.configureSpool(spoolDir, { minFreeBytes: 0, maxBytes: 1024 * 1024 });
+    const spool = scadaDb.getSpool()!;
+
+    // 1. Seed a chunk whose tail is missing trailing '\n', then append a valid record
+    const chunkPath = path.join(spoolDir, 'pending.000001.ndjson');
+    fs.writeFileSync(chunkPath, '{"truncated_no_newline":true', 'utf8');
+    expect(
+      spool.append('intake', [
+        { signal: 'flow_m3h', value: 'not-a-number', sampledAt: '2026-12-08T01:00:00.000Z', quality: 'good' },
+      ])
+    ).toBe(true);
+    expect(
+      spool.append('audit', {
+        id: 'audit-after-poison',
+        actor: 'op1',
+        sessionId: 'sid1',
+        action: 'TEST_AFTER_POISON',
+        contextJson: {},
+        createdAt: '2026-12-08T01:00:01.000Z',
+      })
+    ).toBe(true);
+
+    const committedAuditIds: string[] = [];
+    const dbAny = scadaDb as unknown as {
+      pool: { query: (sql: string, values?: unknown[]) => Promise<{ rows: unknown[] }> } | null;
+    };
+    dbAny.pool = {
+      query: async (sql: string, values?: unknown[]) => {
+        if (sql.includes('INSERT INTO audit_log')) {
+          committedAuditIds.push(String(values?.[0]));
+        }
+        return { rows: [] };
+      },
+    };
+
+    // Attempt 1: malformed tail line quarantined immediately; poison pill retained (1/3)
+    const r1 = await scadaDb.drainSpool(10, 100);
+    expect(r1.quarantined).toBe(1);
+    expect(r1.replayed).toBe(0);
+    expect(committedAuditIds).toEqual([]);
+
+    // Attempt 2: poison pill retained (2/3)
+    const r2 = await scadaDb.drainSpool(10, 100);
+    expect(r2.quarantined).toBe(0);
+    expect(r2.replayed).toBe(0);
+    expect(committedAuditIds).toEqual([]);
+
+    // Attempt 3: poison pill quarantined (3/3) AND subsequent audit record replays FIFO immediately
+    const r3 = await scadaDb.drainSpool(10, 100);
+    expect(r3.quarantined).toBe(1);
+    expect(r3.replayed).toBe(1);
+    expect(r3.remaining).toBe(0);
+    expect(committedAuditIds).toEqual(['audit-after-poison']);
+
+    // 2. Non-transient PG code (22P02) quarantined after 3 attempts; transient error NEVER quarantined
+    let pgCode: string = '08006';
+    dbAny.pool = {
+      query: async () => {
+        throw Object.assign(new Error(`err-${pgCode}`), { code: pgCode });
+      },
+    };
+    spool.append('alarm', {
+      id: 'transient-then-permanent',
+      ohtId: 'OHT-01',
+      ruleId: 'r1',
+      severity: 'LOW',
+      state: 'ACTIVE_UNACK',
+      message: 'test',
+      metric: 'level_pct',
+      measuredValue: 10,
+      unit: '%',
+      source: 'test',
+      raisedAt: '2026-12-08T01:00:00.000Z',
+      clearedAt: null,
+      acknowledgedAt: null,
+      acknowledgedBy: null,
+    });
+    for (let i = 0; i < 4; i++) {
+      const res = await scadaDb.drainSpool(10, 100);
+      expect(res.quarantined).toBe(0);
+      expect(res.remaining).toBe(1);
+    }
+    pgCode = '22P02';
+    expect((await scadaDb.drainSpool(10, 100)).quarantined).toBe(0);
+    expect((await scadaDb.drainSpool(10, 100)).quarantined).toBe(0);
+    const pgQuar = await scadaDb.drainSpool(10, 100);
+    expect(pgQuar.quarantined).toBe(1);
+    expect(pgQuar.remaining).toBe(0);
+
+    // 3. Priority headroom reserves space for alarm/audit when telemetry hits soft cap
+    const headroomSpool = new DiskSpool({
+      dir: createTempDir('dbl-spool-headroom-'),
+      maxBytes: 400,
+      priorityHeadroomBytes: 200,
+      minFreeBytes: 0,
+    });
+    expect(headroomSpool.append('minute', { pad: 'x'.repeat(180) })).toBe(false);
+    expect(headroomSpool.append('audit', { pad: 'x'.repeat(180) })).toBe(true);
+
+    // 4. Quarantine file size cap skips unbounded growth
+    const qCapDir = createTempDir('dbl-spool-qcap-');
+    const qCapSpool = new DiskSpool({
+      dir: qCapDir,
+      maxBytes: 1024 * 1024,
+      maxQuarantineBytes: 200,
+      minFreeBytes: 0,
+    });
+    fs.writeFileSync(
+      path.join(qCapDir, 'pending.000001.ndjson'),
+      `{bad1\n{bad2\n{bad3\n{bad4\n`,
+      'utf8'
+    );
+    await qCapSpool.replayBatch(async () => {}, 10);
+    const qSize = fs.existsSync(path.join(qCapDir, 'quarantine.ndjson'))
+      ? fs.statSync(path.join(qCapDir, 'quarantine.ndjson')).size
+      : 0;
+    expect(qSize).toBeLessThanOrEqual(200);
+  });
+
+  it('MONOTONIC-GUARDS-PAUSE: emits monotonic upsert guards for telemetry_minute, telemetry_hour, and alarm_events, and blocks queryHistory during maintenance pause', async () => {
+    const capturedSql: string[] = [];
+    const dbAny = scadaDb as unknown as {
+      pool: { query: (sql: string, values?: unknown[]) => Promise<{ rows: unknown[] }>; connect: () => Promise<unknown> } | null;
+    };
+    dbAny.pool = {
+      query: async (sql: string) => {
+        capturedSql.push(sql);
+        return { rows: [] };
+      },
+      connect: async () => ({
+        query: async () => ({ rows: [] }),
+        release: () => {},
+      }),
+    };
+
+    const minuteRec: MinuteRecord = {
+      oht_id: 'OHT-01',
+      bucket_at: '2026-12-08T01:00:00.000Z',
+      level_pct_avg: 50,
+      level_pct_min: 50,
+      level_pct_max: 50,
+      chlorine_mg_l_avg: 0.4,
+      chlorine_mg_l_min: 0.4,
+      chlorine_mg_l_max: 0.4,
+      flow_m3h_avg: 10,
+      flow_m3h_min: 10,
+      flow_m3h_max: 10,
+      last_totalizer_m3: 100,
+      sample_count: 3,
+      quality_coverage: 'good',
+      created_at: '2026-12-08T01:00:00.000Z',
+    };
+    await scadaDb.saveMinuteRecord(minuteRec);
+    await scadaDb.saveHourRecord({
+      oht_id: 'OHT-01',
+      bucket_at: '2026-12-08T01:00:00.000Z',
+      level_pct_avg: 50,
+      level_pct_min: 50,
+      level_pct_max: 50,
+      chlorine_mg_l_avg: 0.4,
+      flow_m3h_avg: 10,
+      last_totalizer_m3: 100,
+      total_flow_m3: 10,
+      sample_count: 10,
+      created_at: '2026-12-08T01:00:00.000Z',
+    });
+    await scadaDb.recordAlarmEvent({
+      id: 'alarm-mono-1',
+      ohtId: 'OHT-01',
+      ruleId: 'r1',
+      severity: 'HIGH',
+      state: 'ACTIVE_UNACK',
+      message: 'test',
+      metric: 'level_pct',
+      measuredValue: 15,
+      unit: '%',
+      source: 'RTU',
+      raisedAt: '2026-12-08T01:00:00.000Z',
+      clearedAt: null,
+      acknowledgedAt: null,
+      acknowledgedBy: null,
+    });
+
+    expect(capturedSql[0]).toContain('WHERE EXCLUDED.sample_count >= telemetry_minute.sample_count');
+    expect(capturedSql[1]).toContain('WHERE EXCLUDED.sample_count >= telemetry_hour.sample_count');
+    expect(capturedSql[2]).toContain("WHEN 'CLEARED_ACK' THEN 4");
+    expect(capturedSql[2]).toContain("WHEN 'CLEARED_UNACK' THEN 3");
+    expect(capturedSql[2]).toContain("WHEN 'ACTIVE_ACK' THEN 2");
+    expect(capturedSql[2]).toContain("WHEN 'ACTIVE_UNACK' THEN 1");
+    expect(capturedSql[2]).toContain('COALESCE(alarm_events.cleared_at, EXCLUDED.cleared_at)');
+    expect(capturedSql[2]).toContain('COALESCE(alarm_events.acknowledged_at, EXCLUDED.acknowledged_at)');
+    expect(capturedSql[2]).toContain('COALESCE(alarm_events.acknowledged_by, EXCLUDED.acknowledged_by)');
+
+    scadaDb.setMaintenancePause(true);
+    await expect(
+      scadaDb.queryHistory({
+        fromUtc: '2026-12-08T00:00:00.000Z',
+        toUtc: '2026-12-08T02:00:00.000Z',
+        limit: 10,
+      })
+    ).rejects.toThrow(/maintenance pause/i);
+  });
+
+  it('HYDRATE-RETRY-AND-DEMO-GATE: keeps hydrated=false when DB hydration fails and never writes demo MQTT packets to Postgres', async () => {
+    const nowMs = Date.now();
+    const bucketMs = Math.floor(nowMs / 60_000) * 60_000;
+    const bucketIso = new Date(bucketMs).toISOString();
+    const origDemo = env.ENABLE_DEMO_SIMULATOR;
+    env.ENABLE_DEMO_SIMULATOR = true;
+
+    let failHydration = true;
+    let hydrationCalls = 0;
+    const pgInserts: Array<{ sql: string; values?: unknown[] }> = [];
+    const dbAny = scadaDb as unknown as {
+      pool: { query: (sql: string, values?: unknown[]) => Promise<{ rows: unknown[] }> } | null;
+    };
+    dbAny.pool = {
+      query: async (sql: string, values?: unknown[]) => {
+        if (sql.includes('FROM telemetry_minute')) {
+          hydrationCalls++;
+          if (failHydration) {
+            throw new Error('temporary DB blip');
+          }
+          return {
+            rows: [
+              {
+                oht_id: 'OHT-02',
+                bucket_at: bucketIso,
+                level_pct_avg: 40,
+                level_pct_min: 40,
+                level_pct_max: 40,
+                chlorine_mg_l_avg: 0.3,
+                chlorine_mg_l_min: 0.3,
+                chlorine_mg_l_max: 0.3,
+                flow_m3h_avg: 8,
+                flow_m3h_min: 8,
+                flow_m3h_max: 8,
+                last_totalizer_m3: 200,
+                temperature_c_avg: null,
+                sample_count: 2,
+                quality_coverage: 'good',
+                created_at: bucketIso,
+              },
+            ],
+          };
+        }
+        pgInserts.push({ sql, values });
+        return { rows: [] };
+      },
+    };
+
+    try {
+      await mqttGateway.stop();
+
+      // Demo topic must NEVER persist to Postgres
+      mqttGateway.handleMessage(
+        `${env.MQTT_TOPIC_PREFIX}/demo/OHT-02/telemetry`,
+        Buffer.from(
+          JSON.stringify({
+            schema_version: 1,
+            device_id: 'OHT-02',
+            boot_id: 'demo-boot',
+            seq: 1,
+            ts: new Date(bucketMs + 5_000).toISOString(),
+            metrics: { level_pct: 99, chlorine_mg_l: 0.9, flow_m3h: 50, totalizer_m3: 999 },
+            quality: { level_pct: 'good', chlorine_mg_l: 'good', flow_m3h: 'good', totalizer_m3: 'good' },
+          }),
+          'utf8'
+        )
+      );
+      await mqttGateway.flushPendingWrites();
+      expect(pgInserts).toHaveLength(0);
+      expect(hydrationCalls).toBe(0);
+
+      // First live sample hits hydration failure -> hydrated stays false
+      const liveTopic = `${env.MQTT_TOPIC_PREFIX}/OHT-02/telemetry`;
+      mqttGateway.handleMessage(
+        liveTopic,
+        Buffer.from(
+          JSON.stringify({
+            schema_version: 1,
+            device_id: 'OHT-02',
+            boot_id: 'live-boot',
+            seq: 1,
+            ts: new Date(bucketMs + 10_000).toISOString(),
+            metrics: { level_pct: 50, chlorine_mg_l: 0.4, flow_m3h: 10, totalizer_m3: 205 },
+            quality: { level_pct: 'good', chlorine_mg_l: 'good', flow_m3h: 'good', totalizer_m3: 'good' },
+          }),
+          'utf8'
+        )
+      );
+      await mqttGateway.flushPendingWrites();
+      expect(hydrationCalls).toBe(1);
+
+      // DB recovers -> second live sample MUST retry hydration and merge prior sample_count=2
+      failHydration = false;
+      mqttGateway.handleMessage(
+        liveTopic,
+        Buffer.from(
+          JSON.stringify({
+            schema_version: 1,
+            device_id: 'OHT-02',
+            boot_id: 'live-boot',
+            seq: 2,
+            ts: new Date(bucketMs + 20_000).toISOString(),
+            metrics: { level_pct: 60, chlorine_mg_l: 0.5, flow_m3h: 12, totalizer_m3: 210 },
+            quality: { level_pct: 'good', chlorine_mg_l: 'good', flow_m3h: 'good', totalizer_m3: 'good' },
+          }),
+          'utf8'
+        )
+      );
+      await mqttGateway.flushPendingWrites();
+      expect(hydrationCalls).toBe(2);
+      const lastInsert = pgInserts[pgInserts.length - 1];
+      expect(lastInsert?.values?.[13]).toBe(4); // 2 DB prior + 2 live samples
+    } finally {
+      env.ENABLE_DEMO_SIMULATOR = origDemo;
+    }
+  });
 });

@@ -35,6 +35,34 @@ function filterFeedback(
   return null;
 }
 
+function hasRawValveTag(
+  data: Record<string, unknown>,
+  bed: number,
+  valve: string,
+): boolean {
+  const key = `PLCnext_Arp_Plc_Eclr_MAPPING1_FB${bed}_${valve}_`;
+  return (
+    Object.hasOwn(data, key + 'OPEN_FB_DI') ||
+    Object.hasOwn(data, key + 'CLOSE_FB_DI') ||
+    Object.hasOwn(data, key + 'TRIP_FB_DI')
+  );
+}
+
+function hasFilterFeedbackTags(
+  data: Record<string, unknown>,
+  bed: number,
+  valveName: string,
+): boolean {
+  if (valveName !== 'BACKWASH_PATH') {
+    return hasRawValveTag(data, bed, valveName);
+  }
+  return (
+    hasRawValveTag(data, bed, 'BOV') ||
+    hasRawValveTag(data, bed, 'BIV1') ||
+    hasRawValveTag(data, bed, 'BIV2')
+  );
+}
+
 const WARN_INTERVAL_MS = 60_000;
 const MAX_WARN_KEYS = 256;
 const lastWarnAt = new Map<string, number>();
@@ -185,10 +213,8 @@ export function ingestStation<T>(
   for (const tag of Object.values(store.mapping) as string[]) {
     const point = id === 'WTP-01' && filterKeys.get(tag);
     if (point) {
-      const value =
-        p.status === 'live' && p.tags_live > 0 && p.last_rx_age_sec !== null
-          ? filterFeedback(p.data, point.bed, point.valve)
-          : null;
+      if (!hasFilterFeedbackTags(p.data, point.bed, point.valve)) continue;
+      const value = filterFeedback(p.data, point.bed, point.valve);
       signals[tag] = { value, quality: value === null ? 'missing' : 'good' };
       continue;
     }

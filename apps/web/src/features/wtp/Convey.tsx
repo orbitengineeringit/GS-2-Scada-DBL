@@ -13,7 +13,7 @@ function AirStream({ d, source }: { d: string; source: string }) {
       fill="none"
       strokeLinecap="round"
     >
-      <title>Illustrative air direction from blower RUN feedback</title>
+      <title>Illustrative air direction from blower ON state</title>
       <path d={d} stroke="#405a75" strokeWidth="5.2" />
       <path d={d} stroke="#8baec6" strokeWidth="4.1" />
       {[1.06, 0.78, 0.94].map((seconds, lane) => {

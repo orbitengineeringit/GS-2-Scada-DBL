@@ -45,12 +45,32 @@ it('derives wash paths from matching, healthy valve positions in a single WTP pa
     };
   };
   for (let i = 1; i <= 16; i++) {
-    const s = send({
-      ...valve(i, 'BOV', true),
-      ...valve(i, i % 2 ? 'BIV1' : 'BIV2', true),
-    });
+    const bedStore = new WtpStore(siteTags['WTP-01']);
+    bedStore.setConnected(true);
+    offset += 1000;
+    const rows = ingestStation(
+      bedStore,
+      'WTP-01',
+      {
+        ...packet(offset),
+        station_id: 'WTP-01',
+        station_type: 'wtp',
+        source: 'opcua_direct',
+        status: 'live',
+        data: {
+          ...valve(i, 'BOV', true),
+          ...valve(i, i % 2 ? 'BIV1' : 'BIV2', true),
+        },
+      },
+      false,
+      undefined,
+      now + offset,
+    );
+    expect(rows.map((r) => r.signal)).toEqual([
+      'filter' + String(i).padStart(2, '0') + '_backwash_path',
+    ]);
     expect(
-      Object.entries(s)
+      Object.entries(bedStore.state.signals)
         .filter(([k, v]) => k.endsWith('_backwash_path') && v.value === true)
         .map(([k]) => k),
     ).toEqual(['filter' + String(i).padStart(2, '0') + '_backwash_path']);
@@ -93,7 +113,72 @@ it('derives wash paths from matching, healthy valve positions in a single WTP pa
     { ...wash, PLCnext_Arp_Plc_Eclr_MAPPING1_FB5_BIV2_TRIP_FB_DI: null },
   ])
     expect(send(bad).filter05_backwash_path.value).toBeNull();
-  expect(send(wash, 'offline').filter05_backwash_path.value).toBeNull();
+  // Derived WTP filter tags follow the same data + freshness rule as ordinary tags:
+  // upstream status flags (offline, visu_off, stale, omitted) do not suppress fresh data.
+  for (const upstreamStatus of ['offline', 'visu_off', 'stale', undefined] as const) {
+    offset += 1000;
+    const frame: Record<string, unknown> = {
+      ...packet(offset),
+      station_id: 'WTP-01',
+      station_type: 'wtp',
+      source: 'opcua_direct',
+      data: wash,
+    };
+    if (upstreamStatus === undefined) delete frame.status;
+    else frame.status = upstreamStatus;
+    ingestStation(store, 'WTP-01', frame, false, undefined, now + offset);
+    expect(store.state.signals.filter05_backwash_path).toMatchObject({
+      value: true,
+      status: 'LIVE',
+    });
+  }
+  // Partial packets omitting raw FB*_OPEN/CLOSE/TRIP_FB_DI bits must NOT synthesize
+  // 96 spurious missing rows or overwrite previously known derived filter states.
+  offset += 1000;
+  const partialRows = ingestStation(
+    store,
+    'WTP-01',
+    {
+      ...packet(offset),
+      station_id: 'WTP-01',
+      station_type: 'wtp',
+      source: 'opcua_direct',
+      status: 'visu_off',
+      data: { ...valve(8, 'AIV1', true), unrelated_tag: 123 },
+    },
+    false,
+    undefined,
+    now + offset,
+  );
+  expect(partialRows.map((r) => r.signal)).toEqual(['filter08_aiv1_open']);
+  expect(store.state.signals.filter05_backwash_path).toMatchObject({
+    value: true,
+    status: 'LIVE',
+  });
+  expect(store.state.signals.filter08_aiv1_open).toMatchObject({
+    value: true,
+    status: 'LIVE',
+  });
+  // Genuinely age-stale packet marks derived filter signal STALE
+  offset += 1000;
+  ingestStation(
+    store,
+    'WTP-01',
+    {
+      ...packet(offset),
+      station_id: 'WTP-01',
+      station_type: 'wtp',
+      source: 'opcua_direct',
+      status: 'visu_off',
+      last_rx_age_sec: env.FRESHNESS_STALE_SECONDS + 5,
+      data: wash,
+    },
+    false,
+    undefined,
+    now + offset,
+  );
+  expect(store.state.signals.filter05_backwash_path.status).toBe('STALE');
+  // Recover with fresh packet, then verify refresh() ages it out naturally
   expect(send(wash).filter05_backwash_path.status).toBe('LIVE');
   store.refresh(now + offset + env.FRESHNESS_STALE_SECONDS * 1000);
   expect(store.state.signals.filter05_backwash_path.status).not.toBe('LIVE');

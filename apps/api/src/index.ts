@@ -12,15 +12,107 @@ import { wtpStore, createWtpDemoPacket } from './telemetry/wtpStore.js';
 import { wsManager } from './live/wsServer.js';
 
 async function main(): Promise<void> {
-  // Hydrate persisted alarms & active 5-minute telemetry buckets before accepting traffic
+  let isShuttingDown = false;
+  let server: Awaited<ReturnType<typeof buildServer>> | null = null;
+  let intakeTimer: NodeJS.Timeout | null = null;
+
+  const closeServerWithCap = async (target: Awaited<ReturnType<typeof buildServer>>): Promise<void> => {
+    const wsClients = target.websocketServer?.clients;
+    if (wsClients) {
+      for (const client of wsClients) {
+        try {
+          client.close(1001, 'Server shutting down');
+        } catch {
+          // Ignore close error on broken socket
+        }
+      }
+    }
+    let capTimer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        target.close(),
+        new Promise<void>((resolve) => {
+          capTimer = setTimeout(() => {
+            if (wsClients) {
+              for (const client of wsClients) {
+                try {
+                  client.terminate();
+                } catch {
+                  // Ignore terminate error
+                }
+              }
+            }
+            console.warn('[API] HTTP/WS server.close() exceeded 3s cap; continuing shutdown flush');
+            resolve();
+          }, 3_000);
+          capTimer.unref();
+        }),
+      ]);
+    } finally {
+      if (capTimer) clearTimeout(capTimer);
+    }
+  };
+
+  const shutdown = async (reason: string, exitCode = 0): Promise<void> => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`[API] Received ${reason}; draining telemetry writes and shutting down...`);
+
+    const forceExitTimer = setTimeout(() => {
+      console.error('[API] Graceful shutdown timed out after 25s; forcing exit');
+      process.exit(1);
+    }, 25_000);
+    forceExitTimer.unref();
+
+    try {
+      telemetrySimulator.stop();
+      if (intakeTimer) {
+        clearInterval(intakeTimer);
+        intakeTimer = null;
+      }
+      freshnessWatchdog.stop();
+      if (server) {
+        await closeServerWithCap(server);
+      }
+      await mqttGateway.stop();
+      await intakeHistory.drain();
+      await wtpHistory.drain();
+      await Promise.all(Object.values(ipsHistory).map((history) => history.drain()));
+      await scadaDb.flushAndClose();
+      clearTimeout(forceExitTimer);
+      process.exit(exitCode);
+    } catch (err) {
+      clearTimeout(forceExitTimer);
+      console.error('[API] Error during graceful shutdown:', err);
+      process.exit(1);
+    }
+  };
+
+  process.once('SIGTERM', () => {
+    void shutdown('SIGTERM', 0);
+  });
+  process.once('SIGINT', () => {
+    void shutdown('SIGINT', 0);
+  });
+  process.once('uncaughtException', (err) => {
+    console.error('[API] Fatal uncaughtException:', err);
+    void shutdown('uncaughtException', 1);
+  });
+  process.once('unhandledRejection', (reason) => {
+    console.error('[API] Fatal unhandledRejection:', reason);
+    void shutdown('unhandledRejection', 1);
+  });
+
+  // Best-effort spool replay before hydrating alarms & active one-minute buckets
+  await scadaDb.replaySpoolNow();
   await alarmEngine.hydrateFromDb();
   await mqttGateway.hydrateActiveBuckets();
   scadaDb.startSpoolReplayLoop();
 
-  const server = await buildServer();
+  server = await buildServer();
   let demoTick = 0;
   let nextDemoAt = 0;
-  const intakeTimer = setInterval(() => {
+  intakeTimer = setInterval(() => {
     const now = Date.now();
     for (const {store} of Object.values(ipsStations)) {
       if (store.state.isDemo && now >= nextDemoAt) {
@@ -42,44 +134,6 @@ async function main(): Promise<void> {
       intakeHistory.append(records,true);
     } else if (intakeStore.refresh(now)) wsManager.broadcastIntake();
   },1000).unref();
-  let isShuttingDown = false;
-
-  const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
-    if (isShuttingDown) return;
-    isShuttingDown = true;
-    console.log(`[API] Received ${signal}; draining telemetry writes and shutting down...`);
-
-    const forceExitTimer = setTimeout(() => {
-      console.error('[API] Graceful shutdown timed out after 10s; forcing exit');
-      process.exit(1);
-    }, 10_000);
-    forceExitTimer.unref();
-
-    try {
-      telemetrySimulator.stop();
-      clearInterval(intakeTimer);
-      freshnessWatchdog.stop();
-      await mqttGateway.stop();
-      await intakeHistory.drain();
-      await wtpHistory.drain();
-      await Promise.all(Object.values(ipsHistory).map(history => history.drain()));
-      await server.close();
-      await scadaDb.flushAndClose();
-      clearTimeout(forceExitTimer);
-      process.exit(0);
-    } catch (err) {
-      clearTimeout(forceExitTimer);
-      console.error('[API] Error during graceful shutdown:', err);
-      process.exit(1);
-    }
-  };
-
-  process.once('SIGTERM', () => {
-    void shutdown('SIGTERM');
-  });
-  process.once('SIGINT', () => {
-    void shutdown('SIGINT');
-  });
 
   try {
     // Start HTTP & WS server
@@ -100,8 +154,7 @@ async function main(): Promise<void> {
     }
   } catch (err) {
     console.error('[API] Fatal startup error:', err);
-    await scadaDb.flushAndClose();
-    process.exit(1);
+    await shutdown('startupError', 1);
   }
 }
 

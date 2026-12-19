@@ -91,6 +91,18 @@ export function resolveIntakeBounds(query: Query, now = Date.now()) {
 type BoundedQuery = ReturnType<typeof resolveIntakeBounds>;
 
 /** Bounded development history. Demo records never enter Postgres or its replay spool. */
+const MAX_RETRY_RECORDS = 10_000;
+const HARD_MAX_RETRY_RECORDS = 20_000;
+const SATURATION_WARN_INTERVAL_MS = 30_000;
+
+function isProcessStateSignal(signal: string, value: unknown): boolean {
+  return (
+    typeof value === 'boolean' ||
+    signal.endsWith('_run') ||
+    signal.endsWith('_trip')
+  );
+}
+
 export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
   constructor(
     private process:
@@ -114,13 +126,188 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
   readonly trips: ProcessTrips;
   private memory: R[] = [];
   private demoMemory: R[] = [];
-  private pending = new Set<Promise<void>>();
+  private retryQueue: R[][] = [];
+  private queuedRecordCount = 0;
+  private flushing: Promise<boolean> | null = null;
+  private retryAttempts = 0;
+  private backoffTimer: NodeJS.Timeout | null = null;
+  private lastSaturationWarnAt = 0;
+  private queuedState = new Map<
+    string,
+    { sampledMs: number; value: R['value']; quality: R['quality'] }
+  >();
   private lastPersisted = new Map<
     string,
     { sampledMs: number; value: R['value']; quality: R['quality'] }
   >();
-  async drain() {
-    await Promise.allSettled([...this.pending]);
+
+  getRetryQueueSize(): number {
+    return this.queuedRecordCount;
+  }
+
+  getLastPersisted(
+    signal: string,
+  ): { sampledMs: number; value: R['value']; quality: R['quality'] } | undefined {
+    const entry = this.lastPersisted.get(signal);
+    return entry ? { ...entry } : undefined;
+  }
+
+  private warnSaturation(message: string): void {
+    const now = Date.now();
+    if (now - this.lastSaturationWarnAt >= SATURATION_WARN_INTERVAL_MS) {
+      this.lastSaturationWarnAt = now;
+      console.error(`[ProcessHistory][${this.process}] ${message}`);
+    }
+  }
+
+  private commitPersistedState(records: R[]): void {
+    for (const r of records) {
+      const parsedMs = Date.parse(r.sampledAt);
+      const currentMs = Number.isFinite(parsedMs) ? parsedMs : Date.now();
+      const prev = this.lastPersisted.get(r.signal);
+      if (!prev || currentMs >= prev.sampledMs) {
+        this.lastPersisted.set(r.signal, {
+          sampledMs: currentMs,
+          value: r.value,
+          quality: r.quality,
+        });
+      }
+    }
+  }
+
+  private compactRetryQueue(): void {
+    if (this.queuedRecordCount <= MAX_RETRY_RECORDS) return;
+    // Walk newest -> oldest keeping the latest analog sample per (signal, quality).
+    // NEVER drop _run, _trip, boolean, or quality transitions during analog compaction.
+    const latestAnalogBySignalQuality = new Set<string>();
+    const keptBatches: R[][] = new Array(this.retryQueue.length);
+    let keptCount = 0;
+    let compacted = 0;
+
+    for (let i = this.retryQueue.length - 1; i >= 0; i--) {
+      const batch = this.retryQueue[i];
+      const nextBatch: R[] = [];
+      for (let j = batch.length - 1; j >= 0; j--) {
+        const r = batch[j];
+        if (isProcessStateSignal(r.signal, r.value)) {
+          nextBatch.push(r);
+          continue;
+        }
+        const key = `${r.signal}\0${r.quality}`;
+        if (!latestAnalogBySignalQuality.has(key)) {
+          latestAnalogBySignalQuality.add(key);
+          nextBatch.push(r);
+        } else {
+          compacted++;
+        }
+      }
+      nextBatch.reverse();
+      keptBatches[i] = nextBatch;
+      keptCount += nextBatch.length;
+    }
+
+    if (compacted > 0) {
+      this.retryQueue = keptBatches.filter((b) => b.length > 0);
+      this.queuedRecordCount = keptCount;
+      this.warnSaturation(
+        `Retry queue saturated; compacted ${compacted} superseded analog samples (retained=${this.queuedRecordCount})`,
+      );
+    }
+
+    // Hard OOM guard if state/quality transitions alone exceed the container safety ceiling
+    while (this.queuedRecordCount > HARD_MAX_RETRY_RECORDS && this.retryQueue.length > 0) {
+      const dropped = this.retryQueue.shift()!;
+      this.queuedRecordCount -= dropped.length;
+      this.warnSaturation(
+        `Retry queue exceeded hard ceiling (${HARD_MAX_RETRY_RECORDS}); dropped oldest batch of ${dropped.length} records to prevent OOM`,
+      );
+    }
+  }
+
+  private scheduleBackoffFlush(): void {
+    if (this.backoffTimer) return;
+    const delayMs = Math.min(30_000, 500 * 2 ** Math.min(this.retryAttempts - 1, 6));
+    this.backoffTimer = setTimeout(() => {
+      this.backoffTimer = null;
+      this.startFlushIfIdle();
+    }, delayMs);
+    this.backoffTimer.unref();
+  }
+
+  private startFlushIfIdle(): void {
+    if (this.flushing || this.backoffTimer || this.retryQueue.length === 0) {
+      return;
+    }
+    const run = this.runFlushLoop();
+    this.flushing = run;
+    void run.finally(() => {
+      if (this.flushing === run) {
+        this.flushing = null;
+      }
+    });
+  }
+
+  private async runFlushLoop(): Promise<boolean> {
+    let hadFailure = false;
+    while (this.retryQueue.length > 0) {
+      const batch = this.retryQueue.shift()!;
+      this.queuedRecordCount -= batch.length;
+
+      let persisted = false;
+      try {
+        const result = await scadaDb.saveProcessBatch(this.process, batch);
+        persisted = result !== false;
+      } catch (err) {
+        persisted = false;
+        this.warnSaturation(
+          `Unexpected saveProcessBatch error: ${(err as Error).message}`,
+        );
+      }
+
+      if (persisted) {
+        this.retryAttempts = 0;
+        this.commitPersistedState(batch);
+        if (this.retryQueue.length === 0) {
+          this.queuedState.clear();
+        }
+      } else {
+        this.retryQueue.unshift(batch);
+        this.queuedRecordCount += batch.length;
+        this.retryAttempts += 1;
+        hadFailure = true;
+        this.compactRetryQueue();
+        this.scheduleBackoffFlush();
+        break;
+      }
+    }
+    return hadFailure;
+  }
+
+  async drain(): Promise<void> {
+    const clearedBackoff = this.backoffTimer !== null;
+    if (this.backoffTimer) {
+      clearTimeout(this.backoffTimer);
+      this.backoffTimer = null;
+    }
+    let activeFailed = false;
+    if (this.flushing) {
+      activeFailed = await this.flushing;
+    }
+    if (
+      this.retryQueue.length > 0 &&
+      (!activeFailed || clearedBackoff) &&
+      !this.flushing
+    ) {
+      const run = this.runFlushLoop();
+      this.flushing = run;
+      try {
+        await run;
+      } finally {
+        if (this.flushing === run) {
+          this.flushing = null;
+        }
+      }
+    }
   }
 
   private selectRecordsForPersistence(records: R[], intervalMs: number): R[] {
@@ -128,10 +315,11 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
     const nullHeartbeatMs = Math.max(intervalMs, 900_000);
     for (const r of records) {
       const sampledMs = Date.parse(r.sampledAt);
-      const prev = this.lastPersisted.get(r.signal);
+      const prev =
+        this.queuedState.get(r.signal) ?? this.lastPersisted.get(r.signal);
       if (!prev) {
         out.push(r);
-        this.lastPersisted.set(r.signal, {
+        this.queuedState.set(r.signal, {
           sampledMs: Number.isFinite(sampledMs) ? sampledMs : Date.now(),
           value: r.value,
           quality: r.quality,
@@ -140,7 +328,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
       }
       const currentMs = Number.isFinite(sampledMs) ? sampledMs : prev.sampledMs;
       const elapsed = currentMs - prev.sampledMs;
-      const isStateSignal = typeof r.value === 'boolean' || r.signal.endsWith('_run') || r.signal.endsWith('_trip');
+      const isStateSignal = isProcessStateSignal(r.signal, r.value);
       const valueChanged = r.value !== prev.value;
       const qualityChanged = r.quality !== prev.quality;
       const isNullOrMissing = r.value === null || r.quality === 'missing';
@@ -152,7 +340,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
       if (shouldPersist) {
         out.push(r);
         if (currentMs >= prev.sampledMs) {
-          this.lastPersisted.set(r.signal, {
+          this.queuedState.set(r.signal, {
             sampledMs: currentMs,
             value: r.value,
             quality: r.quality,
@@ -186,14 +374,12 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
         ? this.selectRecordsForPersistence(normalized, persistIntervalMs)
         : normalized;
     if (!batch.length) return;
-    if (this.pending.size >= 32) {
-      if (!scadaDb.getSpool()?.append(this.process, batch))
-        console.error(this.process + ' observation queue exceeded');
-      return;
+    this.retryQueue.push(batch);
+    this.queuedRecordCount += batch.length;
+    if (this.queuedRecordCount > MAX_RETRY_RECORDS) {
+      this.compactRetryQueue();
     }
-    const write = scadaDb.saveProcessBatch(this.process, batch);
-    this.pending.add(write);
-    void write.finally(() => this.pending.delete(write));
+    this.startFlushIfIdle();
   }
 
   private buildSql(query: BoundedQuery, tripsOnly: boolean) {
@@ -294,7 +480,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
       return;
     }
     const { cte, args } = this.buildSql(query, tripsOnly);
-    const client = await scadaDb.getIntakePool().connect();
+    const client = await scadaDb.getReadPool().connect();
     try {
       await client.query('BEGIN READ ONLY');
       await client.query(
@@ -426,7 +612,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
     } else {
       const [cursorDate, cursorId] = query.cursor?.split('|') ?? [];
       const { cte, args } = this.buildSql(query, tripsOnly);
-      const client = await scadaDb.getIntakePool().connect();
+      const client = await scadaDb.getReadPool().connect();
       try {
         await client.query('BEGIN READ ONLY');
         await client.query("SET LOCAL statement_timeout = '30000'");

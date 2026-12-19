@@ -443,14 +443,19 @@ class MqttGateway {
   private bucketWriteQueues = new Map<string, Promise<void>>();
 
   start(): void {
-    const clientId = `${env.MQTT_CLIENT_ID}-${Math.random().toString(16).slice(2, 8)}`;
+    const explicitClientId = process.env.MQTT_CLIENT_ID?.trim();
+    const usePersistentSession = env.NODE_ENV === 'production' && Boolean(explicitClientId);
+    const clientId = usePersistentSession
+      ? explicitClientId!
+      : `${env.MQTT_CLIENT_ID}-${Math.random().toString(16).slice(2, 8)}`;
+    const subscribeQos: 0 | 1 = usePersistentSession ? 1 : 0;
 
     // Connect to prototype / configured broker
     this.client = mqtt.connect(env.MQTT_BROKER_URL, {
       clientId,
       reconnectPeriod: env.MQTT_RECONNECT_PERIOD_MS,
       connectTimeout: 10000,
-      clean: true,
+      clean: !usePersistentSession,
       username: env.MQTT_USERNAME || undefined,
       password: env.MQTT_PASSWORD || undefined,
       ca: env.MQTT_CA_FILE ? fs.readFileSync(env.MQTT_CA_FILE) : undefined,
@@ -479,7 +484,7 @@ class MqttGateway {
         topics.push(`${env.MQTT_TOPIC_PREFIX}/demo/+/telemetry`);
       }
 
-      this.client?.subscribe(topics, { qos: 0 }, (err, grants) => {
+      this.client?.subscribe(topics, { qos: subscribeQos }, (err, grants) => {
         if (err) {
           console.error('[MQTT] Subscription error:', err);
         } else {
@@ -968,8 +973,8 @@ class MqttGateway {
       const fleetSummary = liveTelemetryStore.getFleetSummary(isDemo);
       wsManager.broadcastDelta(updatedState, fleetSummary);
 
-      // 10. Buffer aggregate for one-minute historical bucket (skip demo writes in production)
-      if (!isDemo || env.NODE_ENV !== 'production') {
+      // 10. Buffer aggregate for one-minute historical bucket (never persist demo data)
+      if (!isDemo) {
         this.bufferMinuteSample(data.device_id, measuredMetrics, effectiveQuality, data.ts);
       }
     } catch (err) {
@@ -1129,8 +1134,12 @@ class MqttGateway {
             if (!targetBatch.hydrated && existing) {
               mergeDbRecordIntoBatch(targetBatch, existing, supportsFlowMeter);
             }
-          } finally {
             targetBatch.hydrated = true;
+          } catch (err) {
+            console.warn(
+              `[Storage] Minute bucket hydration deferred for ${ohtId} ${bucketAt}; will retry:`,
+              (err as Error).message
+            );
           }
         }
         const record = buildMinuteRecordFromBatch(ohtId, bucketAt, targetBatch, supportsFlowMeter);
@@ -1157,8 +1166,31 @@ class MqttGateway {
 
   async stop(): Promise<void> {
     if (this.client) {
-      this.client.end(true);
+      const client = this.client;
       this.client = null;
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(() => {
+          try {
+            client.end(true);
+          } catch {
+            // Ignore forced close error
+          }
+          done();
+        }, 2_000);
+        timer.unref();
+        try {
+          client.end(false, {}, done);
+        } catch {
+          done();
+        }
+      });
     }
     await this.flushPendingWrites();
     this.minuteBatches.clear();

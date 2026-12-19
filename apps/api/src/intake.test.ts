@@ -244,6 +244,7 @@ it('coalesces steady analog and null signals while immediately persisting state 
   const saved: Array<Array<{ signal: string; value: unknown; sampledAt: string; quality: string }>> = [];
   const saveSpy = vi.spyOn(scadaDb, 'saveProcessBatch').mockImplementation(async (_proc, recs) => {
     saved.push(recs.map((r) => ({ ...r })));
+    return true;
   });
   const tripsSpy = vi.spyOn(history.trips, 'append');
   try {
@@ -369,7 +370,7 @@ it('clears sticky stale and sourceStatus on fresh unchanged ProcessStore packet 
 it('persists short WTP valve transitions between analog history samples', async () => {
   const history = new ProcessHistory('wtp', WtpRecordSchema, 60_000);
   const mode = env.STORAGE_MODE;
-  const save = vi.spyOn(scadaDb, 'saveProcessBatch').mockResolvedValue(undefined);
+  const save = vi.spyOn(scadaDb, 'saveProcessBatch').mockResolvedValue(true);
   env.STORAGE_MODE = 'postgres';
   try {
     [false, true, true, false].forEach((value, index) => {
@@ -383,5 +384,101 @@ it('persists short WTP valve transitions between analog history samples', async 
   } finally {
     save.mockRestore();
     env.STORAGE_MODE = mode;
+  }
+});
+
+it('retains failed ProcessHistory batches without advancing lastPersisted, serializes flushes beyond 32 batches, and recovers isHealthy on success', async () => {
+  const history = new ProcessHistory('intake', IntakeRecordSchema, 60_000);
+  const origMode = env.STORAGE_MODE;
+  const origHealthy = scadaDb.isHealthy;
+  const dbAny = scadaDb as unknown as {
+    pool: { query: (sql: string, values?: unknown[]) => Promise<{ rows: unknown[] }> } | null;
+  };
+  const origPool = dbAny.pool;
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+  env.STORAGE_MODE = 'postgres';
+  scadaDb.configureSpool(null);
+
+  let failPg = true;
+  let activeQueries = 0;
+  let maxConcurrent = 0;
+  const committedPayloads: Array<Array<{ signal: string; value: unknown }>> = [];
+
+  dbAny.pool = {
+    query: async (_sql: string, values?: unknown[]) => {
+      activeQueries++;
+      maxConcurrent = Math.max(maxConcurrent, activeQueries);
+      try {
+        await new Promise((r) => setTimeout(r, 2));
+        if (failPg) {
+          throw Object.assign(new Error('simulated outage'), { code: '08006' });
+        }
+        const parsed = JSON.parse(String(values?.[0] ?? '[]')) as Array<{
+          signal: string;
+          value: unknown;
+        }>;
+        committedPayloads.push(parsed);
+        return { rows: [] };
+      } finally {
+        activeQueries--;
+      }
+    },
+  };
+
+  try {
+    // Initial state/trip batch fails both PG and spool (spool disabled)
+    history.append(
+      [
+        { signal: 'p01_run', value: true, sampledAt: new Date(start).toISOString(), quality: 'good' },
+        { signal: 'p01_trip', value: true, sampledAt: new Date(start).toISOString(), quality: 'good' },
+        { signal: 'flow_m3h', value: 110, sampledAt: new Date(start).toISOString(), quality: 'good' },
+      ],
+      false,
+    );
+    await history.drain();
+
+    expect(scadaDb.isHealthy).toBe(false);
+    expect(history.getLastPersisted('p01_run')).toBeUndefined();
+    expect(history.getLastPersisted('p01_trip')).toBeUndefined();
+    expect(history.getLastPersisted('flow_m3h')).toBeUndefined();
+    expect(history.getRetryQueueSize()).toBe(3);
+    expect(
+      warnSpy.mock.calls.some(([msg]) => String(msg).includes('08006: simulated outage')),
+    ).toBe(true);
+
+    // Queue 40 additional batches (>32 old drop threshold) including transitions
+    for (let i = 1; i <= 40; i++) {
+      history.append(
+        [
+          {
+            signal: 'p01_run',
+            value: i % 2 === 0,
+            sampledAt: new Date(start + i * 1000).toISOString(),
+            quality: 'good',
+          },
+        ],
+        false,
+      );
+    }
+
+    // Recover PG and drain -> all 41 batches commit serially and restore isHealthy
+    failPg = false;
+    await history.drain();
+
+    expect(scadaDb.isHealthy).toBe(true);
+    expect(maxConcurrent).toBe(1);
+    expect(history.getRetryQueueSize()).toBe(0);
+    expect(committedPayloads).toHaveLength(41);
+    expect(history.getLastPersisted('p01_run')?.value).toBe('ON');
+    expect(history.getLastPersisted('p01_trip')?.value).toBe(true);
+    expect(history.getLastPersisted('flow_m3h')?.value).toBe(110);
+  } finally {
+    warnSpy.mockRestore();
+    errSpy.mockRestore();
+    dbAny.pool = origPool;
+    scadaDb.isHealthy = origHealthy;
+    env.STORAGE_MODE = origMode;
   }
 });
