@@ -16,7 +16,6 @@ import {
 import type { IntakeSignal, ProcessSummary } from '@dbl-scada/contracts';
 import { apiFetch } from '../../lib/apiFetch.js';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
-import { Sparkline } from '../../components/scada/Sparkline.js';
 import { available, formatIst } from '../intake/readings.js';
 import type { ProcessSource } from './ProcessRecords.js';
 import {
@@ -118,8 +117,8 @@ function metrics<Id extends string>(
           (a, b) => Number(!!stats(b)?.valid) - Number(!!stats(a)?.valid),
         );
   return choices.slice(0, 4).map((id) => {
-    const last = /(_trip|_run|totalizer_m3)$/.test(id);
     const s = stats(id);
+    const last = typeof s?.latest === 'boolean' || /(_trip|_run|totalizer_m3)$/.test(id);
     return {
       id,
       label: (last ? 'Latest ' : 'Avg. ') + source.label(id),
@@ -489,11 +488,9 @@ export function ProcessReport<Id extends string>({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {cards.map(({ label, id, value }, i) => {
+        {cards.map(({ label, value }, i) => {
           const Icon = [Droplets, Gauge, Waves, Database][i],
             color = ['#0084ff', '#10b981', '#1680ff', '#a855f7'][i];
-          const samples =
-            summary?.find((item) => item.signal === id)?.trend ?? [];
           return (
             <div key={i} className={panel + ' !space-y-2'}>
               <div className="flex items-center justify-between gap-2">
@@ -506,17 +503,6 @@ export function ProcessReport<Id extends string>({
                 <span className="text-xs font-medium text-slate-500 dark:text-slate-300 flex-1">
                   {label}
                 </span>
-                <Sparkline
-                  data={samples}
-                  strokeColor={color}
-                  gradientId={'report' + i}
-                  width={76}
-                  height={28}
-                  ariaLabel={
-                    source.label(id) +
-                    ' · valid values in the last 16 filtered readings'
-                  }
-                />
               </div>
               <span className="block text-lg xl:text-xl font-bold tabular-nums">
                 {value}

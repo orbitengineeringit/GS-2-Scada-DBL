@@ -1,11 +1,15 @@
+import { useContext } from 'react';
 import { WaterRoute } from '../process/WaterMotion.js';
-import { Convey } from './Convey.js';
+import { Convey, ChlorineSupply } from './Convey.js';
 import { Circulation } from './Circulation.js';
 import { MixerDrive, PitchedRotor } from './MixerDrive.js';
 import {
   Hit,
   Joint,
   useFilterExtent,
+  activeBackwash,
+  activeAir,
+  SceneData,
   useLevelPercent,
   Pipe,
   Pump,
@@ -130,7 +134,16 @@ function DosingTank({ x, name, id }: { x: number; name: string; id: string }) {
         medium={id.startsWith('alum') ? 'alum' : 'lime'}
         id={id + '_pump_run'}
         size={4}
-        d="M24 205V231M28 235H47Q56 235 56 244V273"
+        d="M24 205V231"
+      />
+      <Convey
+        medium={id.startsWith('alum') ? 'alum' : 'lime'}
+        id={id + '_pump_run'}
+        fillWith={
+          id.slice(0, -2) + (id.endsWith('01') ? '02' : '01') + '_pump_run'
+        }
+        size={4}
+        d="M28 235H47Q56 235 56 244V273"
       />
       <Joint x={24} y={207} union />
       <Joint x={56} y={272} union />
@@ -153,10 +166,16 @@ export function DosingBank({ compact = false }: { compact?: boolean }) {
       />
       <Convey
         id="alum01_pump_run"
+        fillWith="alum02_pump_run"
         d="M160 272V302Q160 311 169 311H360"
         medium="alum"
       />
-      <Convey id="alum02_pump_run" d="M360 272V311" medium="alum" />
+      <Convey
+        id="alum02_pump_run"
+        fillWith="alum01_pump_run"
+        d="M360 272V311"
+        medium="alum"
+      />
       <Convey
         id="alum01_pump_run"
         alternate="alum02_pump_run"
@@ -165,10 +184,16 @@ export function DosingBank({ compact = false }: { compact?: boolean }) {
       />
       <Convey
         id="lime01_pump_run"
+        fillWith="lime02_pump_run"
         d="M635 272V281Q635 290 644 290H835"
         medium="lime"
       />
-      <Convey id="lime02_pump_run" d="M835 272V290" medium="lime" />
+      <Convey
+        id="lime02_pump_run"
+        fillWith="lime01_pump_run"
+        d="M835 272V290"
+        medium="lime"
+      />
       <Convey
         id="lime01_pump_run"
         alternate="lime02_pump_run"
@@ -243,6 +268,7 @@ export function ChemicalHouse() {
           <Joint x={x} y={510} angle={180} />
         </g>
       ))}
+      <ChlorineSupply detail />
       <Joint x={405} y={437} angle={-90} />
       <Joint x={514} y={437} angle={90} />
       <Joint x={514} y={415} angle={-90} />
@@ -276,6 +302,51 @@ export function ChemicalHouse() {
 const bedCenter = (column: number, pitch = 119) => 66 + column * pitch;
 const lowerRiser = 49;
 
+function FilterLimit({
+  unit,
+  valve,
+  x,
+  y,
+}: {
+  unit: string;
+  valve: string;
+  x: number;
+  y: number;
+}) {
+  const { fresh, r } = useReading(unit + '_' + valve + '_open');
+  if (!r || r.status === 'UNMAPPED') return null;
+  const open = fresh && typeof r.value === 'boolean' ? r.value : null;
+  return (
+    <g data-filter-limit={valve} transform={`translate(${x} ${y})`}>
+      <title>
+        {unit +
+          ' ' +
+          valve.toUpperCase() +
+          ' / ' +
+          (open === null ? 'Position unconfirmed' : open ? 'Open' : 'Closed')}
+      </title>
+      <circle
+        r="4.4"
+        fill={open === null ? '#617589' : open ? '#008458' : '#a52d31'}
+        stroke="white"
+        strokeWidth=".8"
+      />
+      <path
+        d={
+          open === null
+            ? 'M-1.4 -1.4L1.4 1.4M1.4 -1.4L-1.4 1.4'
+            : open
+              ? 'M0 -2.6V2.6'
+              : 'M-2.6 0H2.6'
+        }
+        stroke="white"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+      />
+    </g>
+  );
+}
+
 export function Bed({ index, columnX }: { index: number; columnX?: number }) {
   const unit = 'filter' + slot(index),
     lower = index > 8;
@@ -283,7 +354,20 @@ export function Bed({ index, columnX }: { index: number; columnX?: number }) {
   const fill = useReading(pct);
   const depth = useReading(unit + '_inlet_level_m');
   const flow = useReading(unit + '_flow_m3h');
-  const filtering = flow.number !== null && flow.number > 0;
+  const { state } = useContext(SceneData);
+  const washing = activeBackwash(state, unit);
+  const air = activeAir(state, unit);
+  const filtering = !washing && !air && flow.number !== null && flow.number > 0;
+  // ROF measures the bed. Avoid drawing transport across a confirmed shut valve.
+  const inlet = useReading(unit + '_fiv_open');
+  const out1 = useReading(unit + '_fov1_open'),
+    out2 = useReading(unit + '_fov2_open');
+  const inletShut = inlet.fresh && inlet.r?.value === false;
+  const outletsShut =
+    out1.fresh &&
+    out2.fresh &&
+    out1.r?.value === false &&
+    out2.r?.value === false;
   const y = lower ? 271 : 60;
   const x = columnX ?? bedCenter((index - 1) % 8);
   // Both rows filter downwards. Route the lower feed up the right wall to
@@ -295,7 +379,11 @@ export function Bed({ index, columnX }: { index: number; columnX?: number }) {
     ? 'M-35 361H-42Q-49 361 -49 354V251Q-49 242 -40 242H-8Q0 242 0 234V216'
     : 'M0 172.5V216';
   return (
-    <g transform={'translate(' + x + ' 0)'} data-bed={index}>
+    <g
+      transform={'translate(' + x + ' 0)'}
+      data-bed={index}
+      data-backwash={washing || undefined}
+    >
       {columnX === undefined && (
         <>
           <Pipe
@@ -326,7 +414,7 @@ export function Bed({ index, columnX }: { index: number; columnX?: number }) {
           angle={lower ? 180 : 0}
           size={10}
         />
-        {filtering && (
+        {filtering && !inletShut && (
           <>
             <WaterRoute d={feed} evidence="filter" size={6.5} moving />
             <path
@@ -336,6 +424,10 @@ export function Bed({ index, columnX }: { index: number; columnX?: number }) {
               stroke="#073e67"
               strokeWidth="1.5"
             />
+          </>
+        )}
+        {filtering && (
+          <>
             <g transform={`translate(0 ${y + 76})`}>
               <path
                 className="media-fall"
@@ -357,7 +449,7 @@ export function Bed({ index, columnX }: { index: number; columnX?: number }) {
           d={outlet}
           size={lower ? 9 : 12}
           tone="aqua"
-          id={unit + '_flow_m3h'}
+          id={washing || air || outletsShut ? undefined : unit + '_flow_m3h'}
         />
         <Joint
           x={lower ? -40 : 0}
@@ -368,13 +460,24 @@ export function Bed({ index, columnX }: { index: number; columnX?: number }) {
         />
         <Joint x={0} y={lower ? 229 : 203} size={lower ? 10 : 13} union />
       </g>
+      <FilterLimit unit={unit} valve="fiv" x={17} y={y - 4} />
+      <FilterLimit unit={unit} valve="fov1" x={-34} y={y + 100} />
+      <FilterLimit unit={unit} valve="fov2" x={34} y={y + 100} />
       <Hit id={unit + '_inlet_level_m'} label={'Filter ' + index}>
         <Strip
           x={0}
           y={lower ? 428 : 14}
-          text={'FILTER ' + slot(index)}
+          text={
+            (air
+              ? washing
+                ? 'BW+AIR '
+                : 'AIR '
+              : washing
+                ? 'BW '
+                : 'FILTER ') + slot(index)
+          }
           w={91}
-          kind="red"
+          kind={washing || air ? 'blue' : 'red'}
         />
       </Hit>
       <Hit

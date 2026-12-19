@@ -23,6 +23,19 @@ function fixture(index = 1) {
 }
 
 describe('Intake common header', () => {
+  it('colours each motor from its feedback even at zero flow', () => {
+    const { state, draw } = fixture(2);
+    state.signals.flow_m3h = sample(0);
+    const motors = () =>
+      Array.from(draw().matchAll(/data-motor-state="([^"]+)"/g), (m) => m[1]);
+    expect(motors()).toEqual(['off', 'off', 'run', 'off']);
+    state.signals.p01_run.status = 'STALE';
+    state.signals.p02_run.status = 'OFFLINE';
+    state.signals.p03_trip = sample(true);
+    state.signals.p04_trip = sample(true);
+    expect(motors()).toEqual(['unknown', 'unknown', 'unknown', 'trip']);
+  });
+
   it.each([0, 1, 2, 3])(
     'starts the schematic wave at active tee %i and resumes after the meter',
     (index) => {

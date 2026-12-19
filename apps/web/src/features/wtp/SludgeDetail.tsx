@@ -1,5 +1,9 @@
 import { Convey } from './Convey.js';
+import { WaterRoute } from '../process/WaterMotion.js';
 import {
+  useReading,
+  useWashBeds,
+  schematicFill,
   Joint,
   Pipe,
   Pump,
@@ -66,14 +70,27 @@ function Pair({
             ? null
             : `M${port + (left ? 21 : -21)} ${suctionY}V${y + 10}q0-10 ${left ? -10 : 10} -10H${port}`;
         const id = unit + '_p' + slot(i + 1) + '_run';
+        const parallel = unit + '_p' + slot(2 - i) + '_run';
         return (
           <g key={id} data-wtp-fitting={id}>
             <Pipe d={discharge} size={8} />
-            <Convey medium={medium} id={id} d={discharge} size={5} />
+            <Convey
+              medium={medium}
+              id={id}
+              fillWith={parallel}
+              d={discharge}
+              size={5}
+            />
             {suction && (
               <>
                 <Pipe d={suction} size={8} />
-                <Convey medium={medium} id={id} d={suction} size={5} />
+                <Convey
+                  medium={medium}
+                  id={id}
+                  fillWith={parallel}
+                  d={suction}
+                  size={5}
+                />
               </>
             )}
             <Joint x={port} y={y - 19} size={8} union />
@@ -146,6 +163,146 @@ function DryingBeds({
   );
 }
 
+function FilterWaste({ compact }: { compact: boolean }) {
+  const { header, collecting, upperFloor } = compact
+    ? overviewLayout
+    : sectionLayout;
+  const beds = useWashBeds().map(Number);
+  const active = beds.length > 0;
+  const columns = beds.map((n) => (n - 1) % 8);
+  const percent = useReading('sludge_level_pct');
+  const depth = useReading('sludge_level_m').number;
+  const level =
+    !percent.r || percent.r.status === 'UNMAPPED'
+      ? schematicFill('sludge_level_pct', depth)
+      : percent.number;
+  const bottom = upperFloor - 16;
+  const surface =
+    level === null
+      ? null
+      : bottom -
+        ((bottom - collecting - 5) * Math.min(100, Math.max(0, level))) / 100;
+  const tip = collecting + 19;
+  // One common waste collector, separate from the potable outlet and inlet loop.
+  const tap = (i: number) => 54.5 + 128.5 * i;
+  const start = (column: number) =>
+    compact ? `M${tap(column)} -17H26Q10 -17 10 -1` : 'M64 34';
+  const x = compact ? 10 : 64;
+  const outlet = `V${collecting - 14}q0 13 13 13H123q13 0 13 13V${tip}`;
+  const d = start(7) + outlet;
+  return (
+    <g
+      data-wtp-route="filter-waste"
+      data-wash-beds={beds.join(',')}
+      pointerEvents="none"
+    >
+      <title>
+        {'Filter waste to collecting sump · valve-based illustration ' +
+          beds.join(', ')}
+      </title>
+      {compact &&
+        Array.from({ length: 8 }, (_, i) => (
+          <g key={i} transform={`translate(${tap(i)} -17)`}>
+            <Pipe d="M0 -344V0" size={10} />
+            <path d="M0 -344V0" stroke="#ae7849" strokeWidth="6" />
+            {columns.includes(i) && (
+              <g data-medium="waste" data-waste-column={i + 1}>
+                <WaterRoute
+                  d={beds.includes(i + 1) ? 'M0 -344V0' : 'M0 -100V0'}
+                  moving
+                  size={7}
+                  evidence="backwash"
+                />
+              </g>
+            )}
+            <Joint x={0} y={-83} size={10} union />
+            <Joint x={0} y={-12} size={10} union />
+          </g>
+        ))}
+      <Pipe d={d} size={11} />
+      <path
+        d={d}
+        fill="none"
+        stroke="#ae7849"
+        strokeWidth="7"
+        strokeLinecap="round"
+      />
+      {active && (
+        <g data-medium="waste">
+          <WaterRoute
+            d={start(Math.max(...columns)) + outlet}
+            moving
+            size={8}
+            evidence="backwash"
+          />
+        </g>
+      )}
+      <Joint x={x} y={collecting - 19} size={11} union />
+      <Joint x={136} y={tip} size={11} union />
+      <Strip
+        x={compact ? 88 : 64}
+        y={header}
+        w={120}
+        kind="blue"
+        text={
+          active
+            ? 'FROM FB ' +
+              beds.slice(0, 2).join(',') +
+              (beds.length > 2 ? ' +' : '')
+            : 'FROM FILTER'
+        }
+      />
+      {active && surface !== null && (
+        <g data-waste-impact="" transform={`translate(136 ${tip})`}>
+          {surface > tip && (
+            <>
+              <path d={`M-4 0H4L6 ${surface - tip}H-6Z`} fill="#ad703d" />
+              <path
+                className="waste-jet"
+                d={`M-1 0V${surface - tip}`}
+                stroke="#ffe1af"
+                strokeWidth="2.5"
+                strokeDasharray="6 5"
+              />
+            </>
+          )}
+          <g
+            transform={`translate(0 ${Math.max(0, Math.min(bottom - 5, surface) - tip)})`}
+          >
+            <ellipse rx="14" ry="4" fill="#cd9359" opacity=".65" />
+            {[0, 1].map((i) => (
+              <ellipse
+                key={i}
+                className="waste-ripple"
+                rx="19"
+                ry="4"
+                fill="none"
+                stroke="#ffe9c4"
+                strokeWidth="1.6"
+                style={{ animationDelay: `-${i * 0.65}s` }}
+              />
+            ))}
+            {surface > tip + 6 &&
+              [-1, 1].map((side) => (
+                <g key={side} transform={`scale(${side} 1)`}>
+                  <path
+                    className="waste-spray"
+                    d="M4 0 Q9 -10 14 -3"
+                    stroke="#ffe3b8"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeDasharray="2 4"
+                    fill="none"
+                  />
+                </g>
+              ))}
+          </g>
+        </g>
+      )}
+    </g>
+  );
+}
+
 export function SludgeDetail({ compact = false }: { compact?: boolean }) {
   const {
     header,
@@ -170,9 +327,7 @@ export function SludgeDetail({ compact = false }: { compact?: boolean }) {
         ports={[92, 240, 33]}
         label="WASTE WATER COLLECTING SUMP"
       />
-      <Strip x={69} y={header} w={120} kind="blue" text="FROM FILTER" />
-      <Pipe d={`M54 ${collecting - 1}H123q13 0 13 13v15`} size={9} />
-      <path d={`M127 ${collecting + 26}h18l-9 11Z`} fill="#078ed6" />
+      <FilterWaste compact={compact} />
       <Pair unit="sludge" x={164} y={upperFloor - 49} header={header} />
       <Pipe d={`M212 ${header}H429`} size={8} />
       <Strip x={505} y={header} w={121} kind="blue" text="TO OPEN CHANNEL" />
@@ -232,6 +387,7 @@ export function SludgeDetail({ compact = false }: { compact?: boolean }) {
       <Convey
         medium="sludge"
         id="sludge_p01_run"
+        fillWith="sludge_p02_run"
         d={`M212 ${header}H342`}
         size={5}
       />
@@ -245,6 +401,7 @@ export function SludgeDetail({ compact = false }: { compact?: boolean }) {
       <Convey
         medium="return"
         id="recirc_p02_run"
+        fillWith="recirc_p01_run"
         d={`M264 ${returnHeader}H194`}
         size={5}
       />
@@ -258,6 +415,7 @@ export function SludgeDetail({ compact = false }: { compact?: boolean }) {
       <Convey
         medium="sludge"
         id="drying_p01_run"
+        fillWith="drying_p02_run"
         d={`M737 ${header}H807`}
         size={5}
       />

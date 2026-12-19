@@ -13,7 +13,7 @@ import { wtpSource } from '../wtp/wtpSource.js';
 import { ProcessRecords } from './ProcessRecords.js';
 import '../intake/intake.css';
 
-type Panel = 'trends' | 'history' | 'alarms';
+type Panel = 'history' | 'alarms';
 function PlantRecords({
   panel,
   plant,
@@ -44,22 +44,16 @@ function PlantRecords({
         </p>
       )}
       {plant === '/intake' ? (
-        <IntakeRecords
-          panel={panel}
-          initialSignal="flow_m3h"
-          state={connected ? intake : null}
-        />
+        <IntakeRecords panel={panel} state={connected ? intake : null} />
       ) : plant === '/wtp' ? (
         <ProcessRecords
           panel={panel}
-          initialSignal="inlet_flow_m3h"
           source={wtpSource}
           state={connected ? wtp : null}
         />
       ) : (
         <ProcessRecords
           panel={panel}
-          initialSignal="flow_m3h"
           source={ipsSource(station)}
           state={connected ? (ips ?? null) : null}
         />
@@ -104,7 +98,6 @@ export function PlantPicker({ panel }: { panel: Panel | 'dashboard' }) {
         role="group"
         aria-label={
           {
-            trends: 'Trend source',
             history: 'Report source',
             alarms: 'Alarm source',
             dashboard: 'Dashboard overview',

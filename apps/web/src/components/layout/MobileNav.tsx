@@ -5,7 +5,7 @@ import {
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { processSections } from './processSections.js';
-import { Activity, LineChart, Bell, Clock } from 'lucide-react';
+import { Activity, Bell, Clock } from 'lucide-react';
 
 export const MobileNav: React.FC = () => {
   const scope = usePlantScope();
@@ -23,7 +23,6 @@ export const MobileNav: React.FC = () => {
       label: current.label,
       icon: <current.icon className="w-5 h-5" />,
     },
-    { to: '/trends', label: 'Trends', icon: <LineChart className="w-5 h-5" /> },
     {
       to: '/alarms',
       label: 'Alarms',

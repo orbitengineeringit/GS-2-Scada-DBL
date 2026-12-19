@@ -14,6 +14,7 @@ import {
   IntakeRecordSchema,
   IpsLiveStateSchema,
   WtpLiveStateSchema,
+  WtpRecordSchema,
   createEmptyIntakeState,
   createEmptyWtpState,
 } from '@dbl-scada/contracts';
@@ -179,7 +180,6 @@ it('uses IST clock hours, latest within bucket, and complete summaries before pa
       count: 3,
       valid: 2,
       average: 4,
-      trend: [0, 8],
       minimum: 0,
       maximum: 8,
       latest: null,
@@ -232,7 +232,6 @@ it('normalizes _run values to ON/OFF in history and computes ON/OFF summary stat
       average: 0.5,
       minimum: 0,
       maximum: 1,
-      trend: [1, 0],
       latest: 'OFF',
     },
   ]);
@@ -365,4 +364,24 @@ it('clears sticky stale and sourceStatus on fresh unchanged ProcessStore packet 
     sourceStatus: 'visu_off' as const,
   };
   expect(IpsLiveStateSchema.safeParse(emptyIps).success).toBe(true);
+});
+
+it('persists short WTP valve transitions between analog history samples', async () => {
+  const history = new ProcessHistory('wtp', WtpRecordSchema, 60_000);
+  const mode = env.STORAGE_MODE;
+  const save = vi.spyOn(scadaDb, 'saveProcessBatch').mockResolvedValue(undefined);
+  env.STORAGE_MODE = 'postgres';
+  try {
+    [false, true, true, false].forEach((value, index) => {
+      history.append([{
+        signal: 'filter05_aiv2_open', quality: 'good', value,
+        sampledAt: new Date(start + index * 5000).toISOString(),
+      }], false);
+    });
+    await history.drain();
+    expect(save.mock.calls.map(([, batch]) => batch[0].value)).toEqual([false, true, false]);
+  } finally {
+    save.mockRestore();
+    env.STORAGE_MODE = mode;
+  }
 });

@@ -194,6 +194,7 @@ export function WaterRoute({
   merge?: boolean;
   inletWidth?: number;
   evidence?:
+    | 'backwash'
     | 'process'
     | 'pump'
     | 'filter'
@@ -217,6 +218,8 @@ export function WaterRoute({
       <title>
         {!moving
           ? 'Illustrative pipe fill'
+          : evidence === 'backwash'
+            ? 'Backwash path open · valve feedback, flow not metered'
           : evidence === 'process'
             ? 'Illustrative treatment route · no individual branch flow measurement'
             : evidence === 'simulation'

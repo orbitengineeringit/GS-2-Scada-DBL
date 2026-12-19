@@ -1,11 +1,10 @@
 import { ScadaSelect } from '../components/ScadaSelect.js';
 import { usePlantScope } from '../features/process/usePlantScope.js';
-import { PlantSources } from '../features/process/TrendSources.js';
+import { PlantSources } from '../features/process/PlantSources.js';
 import React, { useState, useEffect, useRef, useId, useMemo, useCallback } from 'react';
 import { type HistoryRecord, type ExportFormat, type OhtId } from '@dbl-scada/contracts';
 import { useAuth } from '../context/AuthContext.js';
 import { apiFetch } from '../lib/apiFetch.js';
-import { Sparkline } from '../components/scada/Sparkline.js';
 import {ReportHeader,ReportControls,type PresetType,type ResolutionType} from '../features/process/ReportControls.js';
 import { OhtAssetSelector } from '../components/scada/OhtAssetSelector.js';
 import {
@@ -436,27 +435,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
   )?.totalizer_m3;
   const totalizerDisplay = formatTotalizerNumber(latestTot);
 
-  // Sparkline data curves
-  const levelSparkline = records
-    .slice(0, 16)
-    .reverse()
-    .map((r) => r.level_pct)
-    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-  const chlorineSparkline = records
-    .slice(0, 16)
-    .reverse()
-    .map((r) => r.chlorine_mg_l)
-    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-  const flowSparkline = records
-    .slice(0, 16)
-    .reverse()
-    .map((r) => r.flow_m3h)
-    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-  const totalizerSparkline = records
-    .slice(0, 16)
-    .reverse()
-    .map((r) => r.totalizer_m3)
-    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
 
   // Sort loaded records cleanly
   const processedRecords = useMemo(() => {
@@ -563,7 +541,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                 Average Level
               </span>
             </div>
-            <Sparkline data={levelSparkline} strokeColor="#0084ff" gradientId="histLvlSpark" width={88} height={30} />
           </div>
           <div className="min-w-0">
             <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">
@@ -583,7 +560,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                 Average Chlorine
               </span>
             </div>
-            <Sparkline data={chlorineSparkline} strokeColor="#10b981" gradientId="histChlSpark" width={88} height={30} />
           </div>
           <div className="min-w-0">
             <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">
@@ -605,7 +581,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                     Average Flow
                   </span>
                 </div>
-                <Sparkline data={flowSparkline} strokeColor="#0084ff" gradientId="histFlwSpark" width={88} height={30} />
               </div>
               <div className="min-w-0">
                 <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">
@@ -625,7 +600,6 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                     Latest Totalizer
                   </span>
                 </div>
-                <Sparkline data={totalizerSparkline} strokeColor="#a855f7" gradientId="histTotSpark" width={88} height={30} />
               </div>
               <div className="min-w-0">
                 <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">

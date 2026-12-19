@@ -1,5 +1,4 @@
 import { formatOnOff } from './displayStatus.js';
-import { ProcessTrends } from './ProcessTrends.js';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
 import { ProcessReport } from './ProcessReport.js';
 import { TripFeedback } from './TripFeedback.js';
@@ -11,7 +10,7 @@ import { Download, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../../lib/apiFetch.js';
 import { formatIst } from '../intake/readings.js';
 
-type Panel = 'trends' | 'history' | 'alarms';
+type Panel = 'history' | 'alarms';
 const ranges = [
   { label: '15 minutes', minutes: 15 },
   { label: '1 hour', minutes: 60 },
@@ -65,7 +64,6 @@ function displayValue<Id extends string>(
 export function ProcessRecords<Id extends string>(props: {
   panel: Panel;
   state: { signals: Record<Id, IntakeSignal>; isDemo: boolean } | null;
-  initialSignal: Id;
   source: ProcessSource<Id>;
 }) {
   if (props.panel === 'history')
@@ -76,24 +74,20 @@ export function ProcessRecords<Id extends string>(props: {
         state={props.state}
       />
     );
-  if (props.panel === 'alarms')
-    return (
-      <TripFeedback
-        key={props.source.api}
-        source={props.source}
-        signals={props.state?.signals}
-      >
-        {(ids) => (
-          <TripSamples
-            state={props.state}
-            key={ids.join(',')}
-            source={{ ...props.source, signals: ids }}
-          />
-        )}
-      </TripFeedback>
-    );
   return (
-    <ProcessTrends {...props} key={props.source.api + props.initialSignal} />
+    <TripFeedback
+      key={props.source.api}
+      source={props.source}
+      signals={props.state?.signals}
+    >
+      {(ids) => (
+        <TripSamples
+          state={props.state}
+          key={ids.join(',')}
+          source={{ ...props.source, signals: ids }}
+        />
+      )}
+    </TripFeedback>
   );
 }
 function TripSamples<Id extends string>({
@@ -353,13 +347,11 @@ function TripSamples<Id extends string>({
             <caption className="sr-only">{name} alarm records</caption>
             <thead>
               <tr>
-                {['Sample time (IST)', 'Signal', 'Value'].map(
-                  (s) => (
-                    <th scope="col" key={s}>
-                      {s}
-                    </th>
-                  ),
-                )}
+                {['Sample time (IST)', 'Signal', 'Value'].map((s) => (
+                  <th scope="col" key={s}>
+                    {s}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>

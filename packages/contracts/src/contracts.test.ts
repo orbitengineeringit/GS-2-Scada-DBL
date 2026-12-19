@@ -12,7 +12,6 @@ import {
   OhtLiveStateSchema,
   FleetSummarySchema,
   HistoryQuerySchema,
-  TrendsQuerySchema,
   CreateExportRequestSchema,
   IPS_STATION_IDS,
   IPS_STATION_METADATA,
@@ -406,13 +405,6 @@ describe('Contracts & Schema Acceptance Verification', () => {
     const parsedDefaultHist = HistoryQuerySchema.parse({ preset: 'today' });
     expect(parsedDefaultHist.resolution).toBe('5m');
 
-    const parsedDefaultTrends = TrendsQuerySchema.parse({
-      ohtIds: ['OHT-01'],
-      metric: 'level_pct',
-      range: '12h',
-    });
-    expect(parsedDefaultTrends.resolution).toBe('5m');
-    expect(parsedDefaultTrends.range).toBe('12h');
 
     const parsedExportNoLimit = CreateExportRequestSchema.parse({
       format: 'xlsx',

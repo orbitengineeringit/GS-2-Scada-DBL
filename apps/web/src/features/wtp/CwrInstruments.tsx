@@ -22,7 +22,6 @@ import {
 import './cwr.css';
 type Props = {
   state: WtpLiveState | null;
-  trend: (id: WtpSignalId) => void;
   view: 'temperature' | 'mfm';
 };
 function digits(state: Props['state'], id: WtpSignalId) {
@@ -128,26 +127,24 @@ function Motor({ sensors }: { sensors: ReturnType<typeof indication>[] }) {
     </svg>
   );
 }
-export function CwrInstruments({ view, state, trend }: Props) {
+export function CwrInstruments({ view, state }: Props) {
   const [feed, setFeed] = useState<string>(CWR_FEEDERS[0]);
   function reading(id: WtpSignalId) {
     const visual = indication(state, id);
     const s = state?.signals[id],
       v = digits(state, id);
     return (
-      <button
+      <div
         className="cwr-value"
         data-signal={id}
         data-tone={visual.tone}
-        onClick={() => trend(id)}
         title={
           signalLabel(id) +
           ' / ' +
           (s?.quality === 'missing' && s.status === 'UNKNOWN'
             ? '—'
             : displayStatus(s?.status)) +
-          ('reason' in visual ? ' / ' + visual.reason : '') +
-          ' / View trend'
+          ('reason' in visual ? ' / ' + visual.reason : '')
         }
       >
         {v === null ? (
@@ -171,7 +168,7 @@ export function CwrInstruments({ view, state, trend }: Props) {
             </span>
           </>
         )}
-      </button>
+      </div>
     );
   }
   if (view === 'temperature')

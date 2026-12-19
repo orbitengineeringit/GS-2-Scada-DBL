@@ -13,7 +13,7 @@ import {
   type OhtPipeFlowState,
 } from '../../features/live/useLiveTelemetry.js';
 import { Droplets, Waves, Clock, Database, LayoutGrid, Image as ImageIcon } from 'lucide-react';
-import { OHTProcessLiveKpiGraphs } from './OHTProcessLiveKpiGraphs.js';
+import { OHTProcessLiveKpis } from './OHTProcessLiveKpis.js';
 import { CENTER_TANK_BOUNDS, computeCenterTankWaterState } from './tankGeometry.js';
 import {
   formatOhtCapacityKl,
@@ -25,9 +25,7 @@ import {
 interface OHTDetailProcessProps {
   state: OhtLiveState;
   metadata: OhtMetadata;
-  historyRecords?: any[];
   pipeFlow?: OhtPipeFlowState;
-  onOpenTrendsModal?: () => void;
 }
 
 const BASE_WIDTH = 1380;
@@ -189,7 +187,6 @@ const FlowDirectionArrow: React.FC = () => (
 export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
   state,
   metadata,
-  historyRecords,
   pipeFlow: pipeFlowProp,
 }) => {
   const uniqueId = useId().replace(/:/g, '');
@@ -1669,12 +1666,11 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
         </div>
       )}
 
-      {/* 3 METRIC KPI CARDS + 3 LIVE TREND GRAPHS (Directly Underneath Mimic) */}
+      {/* CURRENT METRICS (Directly Underneath Mimic) */}
       <div className="w-full max-w-[1380px] min-w-0">
-        <OHTProcessLiveKpiGraphs
+        <OHTProcessLiveKpis
           state={state}
           metadata={metadata}
-          historyRecords={historyRecords}
         />
       </div>
     </div>

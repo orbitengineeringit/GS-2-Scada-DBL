@@ -13,10 +13,11 @@ import {
 } from 'react';
 import {
   filterBedFillPercent,
+  WTP_FILTERS,
   type WtpLiveState,
   type WtpSignalId,
 } from '@dbl-scada/contracts';
-import { equipmentReading } from './wtpReadings.js';
+import { equipmentReading, valvePosition } from './wtpReadings.js';
 import { SampleAge } from './SampleAge.js';
 import { useBrowserLayoutEffect } from '../../components/layout/useMimicFit.js';
 
@@ -564,11 +565,124 @@ const pipeFinishes = {
   },
 };
 
+export function activeBackwash(state: WtpLiveState | null, bed: string) {
+  const r = state?.signals[(bed + '_backwash_path') as WtpSignalId];
+  return (
+    r?.quality === 'good' &&
+    (r.status === 'LIVE' || r.status === 'DEMO') &&
+    r.value === true
+  );
+}
+export function activeAir(state: WtpLiveState | null, bed: string) {
+  return (['blower01', 'blower02'] as const).some((unit) => {
+    const run = state?.signals[`${unit}_run`],
+      trip = state?.signals[`${unit}_trip`];
+    if (!run || !trip || run.value !== true || trip.value !== false)
+      return false;
+    return ['aiv1', 'aiv2'].some((valve) => {
+      const limit =
+        state?.signals[(bed + '_' + valve + '_open') as WtpSignalId];
+      return (
+        limit?.value === true &&
+        [limit, run, trip].every(
+          (r) =>
+            r.quality === 'good' &&
+            (r.status === 'LIVE' || r.status === 'DEMO') &&
+            r.sampledAt === run.sampledAt,
+        )
+      );
+    });
+  });
+}
+
+export function ValveIndicator({
+  unit,
+  x,
+  y,
+  width = 44,
+  clf = false,
+}: {
+  unit: string;
+  x: number;
+  y: number;
+  width?: number;
+  clf?: boolean;
+}) {
+  const { state } = useContext(SceneData);
+  const open = state?.signals[(unit + '_actuator_open') as WtpSignalId];
+  if (!open || open.status === 'UNMAPPED') return null;
+  const position = valvePosition(state, unit);
+  const moving = position === 'OPENING' || position === 'CLOSING';
+  const color =
+    position === 'TRIP'
+      ? '#a51926'
+      : moving
+        ? '#075bb6'
+        : position === 'OPEN'
+          ? '#00734b'
+          : position === 'SHUT'
+            ? '#41556e'
+            : '#59697a';
+  return (
+    <g
+      data-actuator={unit}
+      data-position={position}
+      data-clf-valve={clf ? position : undefined}
+      transform={`translate(${x} ${y})`}
+    >
+      <title>
+        {(clf
+          ? 'Sludge valve'
+          : unit.replace('_', ' ').toUpperCase() + ' valve') +
+          ' / ' +
+          position}
+      </title>
+      <rect
+        x={-width / 2}
+        y="-5.5"
+        width={width}
+        height="11"
+        rx="2.6"
+        fill={color}
+        stroke="#fff"
+        strokeWidth=".7"
+      />
+      <text
+        textAnchor="middle"
+        y="2.4"
+        fill="white"
+        fontSize="7.2"
+        fontWeight="750"
+      >
+        {moving ? position : 'V ' + position}
+      </text>
+      {moving && (
+        <path
+          className="wtp-valve-travel"
+          d={position === 'OPENING' ? 'M-16 4H16' : 'M16 4H-16'}
+          stroke="#97fbff"
+          strokeWidth="1.4"
+          strokeDasharray="5 3"
+        />
+      )}
+    </g>
+  );
+}
+
+export function useWashBeds() {
+  const { state } = useContext(SceneData);
+  return WTP_FILTERS.filter((n) => activeBackwash(state, 'filter' + n));
+}
 export function useFilterExtent() {
   const { state } = useContext(SceneData);
   let last = -1;
   let lowerLeft = -1;
   for (let i = 1; i <= 16; i++) {
+    if (
+      activeBackwash(state, 'filter' + slot(i)) ||
+      activeAir(state, 'filter' + slot(i))
+    )
+      continue;
     const r = state?.signals[('filter' + slot(i) + '_flow_m3h') as WtpSignalId];
     if (
       r?.quality === 'good' &&
@@ -586,22 +700,6 @@ export function useFilterExtent() {
 
 export function useActiveFilterColumn() {
   return useFilterExtent().last;
-}
-
-export function PumpRoute({
-  id,
-  d,
-  size,
-  source,
-}: {
-  id: string;
-  d: string;
-  size: number;
-  source?: string;
-}) {
-  const run = useDrive(id) === 'RUN';
-  const wet = (useReading(source ?? '').number ?? 0) > 0;
-  return run || wet ? <WaterRoute d={d} size={size} moving={run} /> : null;
 }
 
 // The local header runs left to right. The socket points down before rotation.
@@ -996,21 +1094,30 @@ export function Water({
           ].includes(id) &&
             (inlet || activity)))));
   // Stage tint is an illustration, independent of measured quality and alarms.
-  const tint = /^(sludge|drying)/.test(id)
-    ? '#795338'
-    : id.startsWith('recirc')
-      ? '#827e54'
-      : id.startsWith('lime')
-        ? '#eeeede'
-        : id.startsWith('alum')
-          ? '#d4c699'
-          : /^(inlet|aeration)/.test(id)
-            ? '#537967'
-            : id.startsWith('flash')
-              ? '#86976a'
-              : id.startsWith('filter')
-                ? '#4ca699'
-                : '#37bcea';
+  const { state } = useContext(SceneData);
+  const washing =
+    id.startsWith('filter') &&
+    moving &&
+    activeBackwash(state, id.split('_')[0]);
+  const air =
+    id.startsWith('filter') && moving && activeAir(state, id.split('_')[0]);
+  const tint = washing
+    ? '#ad753d'
+    : /^(sludge|drying)/.test(id)
+      ? '#795338'
+      : id.startsWith('recirc')
+        ? '#827e54'
+        : id.startsWith('lime')
+          ? '#eeeede'
+          : id.startsWith('alum')
+            ? '#d4c699'
+            : /^(inlet|aeration)/.test(id)
+              ? '#537967'
+              : id.startsWith('flash')
+                ? '#86976a'
+                : id.startsWith('filter')
+                  ? '#4ca699'
+                  : '#37bcea';
   const port = /^filter\d+_(inlet|outlet)_level_pct$/.exec(id)?.[1];
   const finish =
     port === 'inlet' || port === 'outlet'
@@ -1102,9 +1209,56 @@ export function Water({
             width={w}
             height={h}
             fill={tint}
-            opacity={/^(sludge|drying|lime|alum)/.test(id) ? 0.83 : 0.4}
+            opacity={
+              washing || /^(sludge|drying|lime|alum)/.test(id) ? 0.83 : 0.4
+            }
             pointerEvents="none"
           />
+          {air && (
+            <g
+              data-air-scour={id.split('_')[0]}
+              stroke="#edfcff"
+              fill="#b8efff"
+              fillOpacity=".36"
+              strokeWidth=".65"
+            >
+              <title>
+                Air scour indication from blower RUN and air inlet feedback
+              </title>
+              {Array.from({ length: 21 }, (_, i) => (
+                <circle
+                  key={i}
+                  className="wtp-scour"
+                  cx={4 + ((i * 23) % (w - 8))}
+                  cy={height - 1}
+                  r={0.85 + (i % 4) * 0.35}
+                  style={{
+                    animationDuration: 0.85 + (i % 5) * 0.09 + 's',
+                    animationDelay: -(i * 0.237) + 's',
+                  }}
+                />
+              ))}
+            </g>
+          )}
+          {washing && (
+            <g
+              data-wash-upflow=""
+              fill="none"
+              stroke="#ffe4b2"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeDasharray="1 6 3 5"
+            >
+              {[9, 25, 41, 57].map((x, i) => (
+                <path
+                  key={x}
+                  className="wash-lift"
+                  style={{ animationDelay: -i * 0.19 + 's' }}
+                  d={`M${x} ${height}q-5 -8 0 -15t0 -16`}
+                />
+              ))}
+            </g>
+          )}
           {moving && /^(alum|lime)/.test(id) && (
             <DoseCurrent id={id} height={height} />
           )}
@@ -1184,6 +1338,7 @@ export function Tank({
   // The level and flow screens occupy the first 44 units of a filter.
   // Scale only the clear window above the media so a half bed looks half full.
   const mediaHeight = id.startsWith('filter') ? 20 : 0;
+  const { state } = useContext(SceneData);
   const waterTop = mediaHeight ? 45 : backwash ? 16 : 5;
   const fasciaTop = h - base;
   const sideHeight = fasciaTop - waterTop;
@@ -1239,7 +1394,7 @@ export function Tank({
             width={w - 16}
             height={mediaHeight}
           >
-            <FilterMedia />
+            <FilterMedia wash={activeBackwash(state, id.split('_')[0])} />
           </svg>
         )}
         <rect

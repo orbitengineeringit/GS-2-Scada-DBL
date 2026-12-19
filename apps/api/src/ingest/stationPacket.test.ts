@@ -13,6 +13,91 @@ import {
 } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
 const now = Math.floor(Date.now() / 1000) * 1000;
+it('derives wash paths from matching, healthy valve positions in a single WTP packet', () => {
+  const store = new WtpStore(siteTags['WTP-01']);
+  store.setConnected(true);
+  let offset = 0;
+  const send = (data: Record<string, unknown>, status = 'live') => {
+    offset += 1000;
+    ingestStation(
+      store,
+      'WTP-01',
+      {
+        ...packet(offset),
+        station_id: 'WTP-01',
+        station_type: 'wtp',
+        source: 'opcua_direct',
+        status,
+        data,
+      },
+      false,
+      undefined,
+      now + offset,
+    );
+    return store.state.signals;
+  };
+  const valve = (i: number, v: string, open: boolean) => {
+    const key = `PLCnext_Arp_Plc_Eclr_MAPPING1_FB${i}_${v}_`;
+    return {
+      [key + 'OPEN_FB_DI']: open,
+      [key + 'CLOSE_FB_DI']: !open,
+      [key + 'TRIP_FB_DI']: false,
+    };
+  };
+  for (let i = 1; i <= 16; i++) {
+    const s = send({
+      ...valve(i, 'BOV', true),
+      ...valve(i, i % 2 ? 'BIV1' : 'BIV2', true),
+    });
+    expect(
+      Object.entries(s)
+        .filter(([k, v]) => k.endsWith('_backwash_path') && v.value === true)
+        .map(([k]) => k),
+    ).toEqual(['filter' + String(i).padStart(2, '0') + '_backwash_path']);
+  }
+  const positions = send({
+    ...valve(7, 'AIV1', true),
+    ...valve(7, 'FIV', false),
+    ...valve(16, 'FOV2', true),
+    PLCnext_Arp_Plc_Eclr_NewProgram1_KW500P1_ACT_OP_FB: true,
+    PLCnext_Arp_Plc_Eclr_CWR_VLV_KW22_2_ACT_CLOSING: false,
+  });
+  expect(positions.filter07_aiv1_open.value).toBe(true);
+  expect(positions.filter07_fiv_open.value).toBe(false);
+  expect(positions.filter16_fov2_open.value).toBe(true);
+  expect(positions.cwr_p02_actuator_open.value).toBe(true);
+  expect(positions.booster_p02_actuator_closing.value).toBe(false);
+  for (const bad of [
+    {
+      ...valve(7, 'AIV1', true),
+      PLCnext_Arp_Plc_Eclr_MAPPING1_FB7_AIV1_TRIP_FB_DI: true,
+    },
+    {
+      ...valve(7, 'AIV1', true),
+      PLCnext_Arp_Plc_Eclr_MAPPING1_FB7_AIV1_CLOSE_FB_DI: true,
+    },
+    { 'derived:filter07:aiv1': true },
+    { ...valve(8, 'AIV1', true) },
+  ])
+    expect(send(bad).filter07_aiv1_open.value).toBeNull();
+  const wash = { ...valve(5, 'BOV', true), ...valve(5, 'BIV2', true) };
+  expect(
+    send({ ...wash, ...valve(5, 'BOV', false) }).filter05_backwash_path.value,
+  ).toBe(false);
+  for (const bad of [
+    { ...valve(5, 'BOV', true), ...valve(6, 'BIV1', true) },
+    { 'derived:filter05:wash-path': true },
+    { ...wash, PLCnext_Arp_Plc_Eclr_MAPPING1_FB5_BIV2_OPEN_FB_DI: 1 },
+    { ...wash, PLCnext_Arp_Plc_Eclr_MAPPING1_FB5_BOV_CLOSE_FB_DI: true },
+    { ...wash, PLCnext_Arp_Plc_Eclr_MAPPING1_FB5_BOV_TRIP_FB_DI: true },
+    { ...wash, PLCnext_Arp_Plc_Eclr_MAPPING1_FB5_BIV2_TRIP_FB_DI: null },
+  ])
+    expect(send(bad).filter05_backwash_path.value).toBeNull();
+  expect(send(wash, 'offline').filter05_backwash_path.value).toBeNull();
+  expect(send(wash).filter05_backwash_path.status).toBe('LIVE');
+  store.refresh(now + offset + env.FRESHNESS_STALE_SECONDS * 1000);
+  expect(store.state.signals.filter05_backwash_path.status).not.toBe('LIVE');
+});
 function packet(offset = 0) {
   return {
     station_id: 'IPS-03',
@@ -58,7 +143,9 @@ it('preserves source age, measured zero, false and unknown separately', () => {
   expect(s.state.signals.p01_run.value).toBe(false);
   expect(s.state.signals.pt01_bar.status).toBe('UNKNOWN');
   expect(s.state.signals.level_pct.status).toBe('UNMAPPED');
-  expect(ingestStation(s, 'IPS-03', packet(), false, undefined, now)).toEqual([]);
+  expect(ingestStation(s, 'IPS-03', packet(), false, undefined, now)).toEqual(
+    [],
+  );
 });
 it('rejects retained, wrong station, timestamp or source and clears staleSince on fresh live packet', () => {
   const s = setup();
@@ -75,9 +162,16 @@ it('rejects retained, wrong station, timestamp or source and clears staleSince o
       ).toISOString(),
     },
   ])
-    expect(ingestStation(s, 'IPS-03', { ...packet(), ...diff }, false, undefined, now)).toEqual(
-      [],
-    );
+    expect(
+      ingestStation(
+        s,
+        'IPS-03',
+        { ...packet(), ...diff },
+        false,
+        undefined,
+        now,
+      ),
+    ).toEqual([]);
   // Moderate NTP drift (+5s) within DEFAULT_MAX_FUTURE_SKEW_MS is accepted
   expect(
     ingestStation(s, 'IPS-03', packet(5000), false, undefined, now).length,
@@ -172,7 +266,9 @@ it('handles same-second updates, last_rx_age_sec jitter, and exact-ms collisions
   expect(r3.map((r) => r.signal)).toEqual(['pt01_bar']);
   expect(s.state.signals.pt01_bar.value).toBe(4.2);
   // Unchanged level_m kept its fresher timestamp instead of regressing
-  expect(s.state.signals.level_m.sampledAt).toBe(new Date(now - 1000).toISOString());
+  expect(s.state.signals.level_m.sampledAt).toBe(
+    new Date(now - 1000).toISOString(),
+  );
 });
 
 it('keeps the PLC header, line, winding and meter register order', () => {
@@ -352,8 +448,14 @@ describe('data-and-freshness liveness, ignored upstream status flags, fractional
       );
       expect(r1).toHaveLength(3);
       expect(s.state.sourceStatus).toBe('live');
-      expect(s.state.signals.level_m).toMatchObject({ value: 0, status: 'LIVE' });
-      expect(s.state.signals.p01_run).toMatchObject({ value: false, status: 'LIVE' });
+      expect(s.state.signals.level_m).toMatchObject({
+        value: 0,
+        status: 'LIVE',
+      });
+      expect(s.state.signals.p01_run).toMatchObject({
+        value: false,
+        status: 'LIVE',
+      });
       expect(s.state.signals.pt01_bar).toMatchObject({
         value: null,
         quality: 'missing',
@@ -378,8 +480,14 @@ describe('data-and-freshness liveness, ignored upstream status flags, fractional
       );
       expect(r2).toHaveLength(2);
       expect(s.state.sourceStatus).toBe('live');
-      expect(s.state.signals.level_m).toMatchObject({ value: 2.1, status: 'LIVE' });
-      expect(s.state.signals.p01_run).toMatchObject({ value: true, status: 'LIVE' });
+      expect(s.state.signals.level_m).toMatchObject({
+        value: 2.1,
+        status: 'LIVE',
+      });
+      expect(s.state.signals.p01_run).toMatchObject({
+        value: true,
+        status: 'LIVE',
+      });
       expect(onStale).not.toHaveBeenCalled();
 
       // status: 'offline', arbitrary 'custom_script_flag', or omitted status -> ingested & LIVE
@@ -425,7 +533,15 @@ describe('data-and-freshness liveness, ignored upstream status flags, fractional
       const s = setup();
       const onStale = vi.fn();
       const onRecover = vi.fn();
-      const first = ingestStation(s, 'IPS-03', packet(0), false, onStale, now, onRecover);
+      const first = ingestStation(
+        s,
+        'IPS-03',
+        packet(0),
+        false,
+        onStale,
+        now,
+        onRecover,
+      );
       expect(first).toHaveLength(3);
       expect(s.state.sourceStatus).toBe('live');
 
@@ -434,11 +550,25 @@ describe('data-and-freshness liveness, ignored upstream status flags, fractional
         status: 'visu_off',
         last_rx_age_sec: 2468.1,
       };
-      const r1 = ingestStation(s, 'IPS-03', oldPacket, false, onStale, now + 5000, onRecover);
+      const r1 = ingestStation(
+        s,
+        'IPS-03',
+        oldPacket,
+        false,
+        onStale,
+        now + 5000,
+        onRecover,
+      );
       expect(r1).toEqual([]);
       expect(s.state.sourceStatus).toBe('stale');
-      expect(s.state.signals.level_m).toMatchObject({ value: 0, status: 'STALE' });
-      expect(s.state.signals.p01_run).toMatchObject({ value: false, status: 'STALE' });
+      expect(s.state.signals.level_m).toMatchObject({
+        value: 0,
+        status: 'STALE',
+      });
+      expect(s.state.signals.p01_run).toMatchObject({
+        value: false,
+        status: 'STALE',
+      });
       expect(onStale).toHaveBeenCalledTimes(1);
       expect(onRecover).not.toHaveBeenCalled();
 
@@ -563,7 +693,10 @@ describe('data-and-freshness liveness, ignored upstream status flags, fractional
     expect(recovered).toEqual([]);
     expect(s.state.sourceStatus).toBe('live');
     expect(s.state.signals.level_m).toMatchObject({ value: 0, status: 'LIVE' });
-    expect(s.state.signals.p01_run).toMatchObject({ value: false, status: 'LIVE' });
+    expect(s.state.signals.p01_run).toMatchObject({
+      value: false,
+      status: 'LIVE',
+    });
     expect(onRecover).toHaveBeenCalledTimes(1);
     expect(onStale).toHaveBeenCalledTimes(1);
 

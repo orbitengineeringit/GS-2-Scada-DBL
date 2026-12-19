@@ -1,4 +1,4 @@
-/* Adapt the same four actions to the room left by each plant's instruments. */
+/* Adapt the same three actions to the room left by each plant's instruments. */
 #main-content nav.detail-views {
   display: flex;
   container: plant-tabs / inline-size;

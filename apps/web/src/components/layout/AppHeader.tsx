@@ -8,7 +8,6 @@ import './processHeader.css';
 import { useLiveTelemetryStore } from '../../features/live/useLiveTelemetry.js';
 import {
   Home,
-  LineChart,
   Bell,
   FileText,
   Sun,
@@ -121,7 +120,6 @@ export const AppHeader: React.FC = () => {
       to, label, icon: <Icon className="w-4 h-4" aria-hidden />, badge: undefined,
     })),
     { to: '/oht', label: 'OHTs', icon: <WaterTowerIcon className="w-4 h-4 sm:w-4.5 sm:h-4.5" /> },
-    { to: '/trends', label: 'Trends', icon: <LineChart className="w-4 h-4 sm:w-4.5 sm:h-4.5" /> },
     { to: '/history', label: 'Reports', icon: <FileText className="w-4 h-4 sm:w-4.5 sm:h-4.5" /> },
     {
       to: '/alarms',
@@ -193,6 +191,11 @@ export const AppHeader: React.FC = () => {
                 );
               })}
             </nav>
+
+            <div className="orbit-credit flex items-center gap-2 shrink-0 text-slate-500 dark:text-slate-300">
+  <img src="/assets/orbit-engineering-solutions.png" alt="Orbit" width="40" height="40" />
+  <span>Powered By <strong className="text-slate-800 dark:text-slate-100">Orbit Engineering Solutions</strong></span>
+</div>
 
             {/* Right Header Controls */}
             <div className="app-header-controls flex items-center gap-0.5 min-[375px]:gap-1 sm:gap-2 shrink-0">

@@ -13,7 +13,6 @@ import { authRoutes } from './routes/authRoutes.js';
 import { projectRoutes } from './routes/projectRoutes.js';
 import { ohtRoutes } from './routes/ohtRoutes.js';
 import { intakeRoutes, wtpRoutes, processRoutes } from './routes/intakeRoutes.js';
-import { trendsRoutes } from './routes/trendsRoutes.js';
 import { historyRoutes } from './routes/historyRoutes.js';
 import { alarmRoutes } from './routes/alarmRoutes.js';
 import { exportRoutes } from './routes/exportRoutes.js';
@@ -280,7 +279,6 @@ export async function buildServer(): Promise<FastifyInstance> {
   await server.register(intakeRoutes, { prefix: '/api/v1/intake' });
   for (const id of IPS_STATION_IDS) await server.register(processRoutes(id), { prefix: '/api/v1/ips/' + id });
   await server.register(wtpRoutes, { prefix: '/api/v1/wtp' });
-  await server.register(trendsRoutes, { prefix: '/api/v1/trends' });
   await server.register(historyRoutes, { prefix: '/api/v1/history' });
   await server.register(alarmRoutes, { prefix: '/api/v1/alarms' });
   await server.register(exportRoutes, { prefix: '/api/v1/exports' });

@@ -147,7 +147,7 @@ function Station({ id }: { id: IpsStationId }) {
   const [client] = useState(() => new QueryClient());
   const state = useLiveTelemetryStore((s) => s.ips[id]) ?? null;
   const connected = useLiveTelemetryStore((s) => s.wsConnected);
-  const { panel, setPanel, trend } = useDetailView(signals, 'flow_m3h');
+  const { panel, setPanel } = useDetailView();
   const diagram = useDiagramFocus(panel === 'process');
   const dockReadings = useMediaQuery('(max-width: 900px)');
   const inline = panel === 'process' && !diagram.expanded;
@@ -410,11 +410,10 @@ function Station({ id }: { id: IpsStationId }) {
           <div className="intake-page detail-content">
             <QueryClientProvider client={client}>
               <ProcessRecords
-                key={panel + trend}
+                key={panel}
                 source={source}
                 panel={panel}
                 state={connected ? state : null}
-                initialSignal={trend}
               />
             </QueryClientProvider>
           </div>
@@ -465,14 +464,6 @@ function Station({ id }: { id: IpsStationId }) {
                 </small>
               </div>
             ))}
-          <button
-            onClick={() => {
-              setPanel('trends', selected);
-              select(null);
-            }}
-          >
-            View trend
-          </button>
         </dialog>
       )}
     </div>

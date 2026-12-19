@@ -16,7 +16,7 @@ export type WtpZone =
   | 'sludge';
 
 export function signalZone(id: WtpSignalId): WtpZone {
-  if (/^(clf|clarified|flash)/.test(id)) return 'clf';
+  if (/^(clf|cl3_|clarified|flash)/.test(id)) return 'clf';
   if (/^(chlorine|alum|lime|prechlorine|postchlorine)/.test(id))
     return 'chemical';
   if (/^filter/.test(id)) return 'filter';
@@ -76,6 +76,7 @@ export function signalLabel(id: WtpSignalId) {
     .replace(/_(bar|pct|m|m3|m3h|m3min|mgl|ntu)$/, '')
     .replace(/^(alum|lime)(\d+)/, '$1 $2')
     .replace(/agitator(\d+)/, 'agitator $1')
+    .replace(/^cl3_/, 'CL3 ')
     .replace(/^clf(\d+)/, 'Clarifier $1')
     .replace(/^filter(\d+)/, 'Filter $1')
     .replace(/^blower(\d+)/, 'Blower $1')
@@ -96,6 +97,11 @@ export function readingText(id: WtpSignalId, sample: IntakeSignal | undefined) {
   if (!sample || !available(sample)) return '—';
   const v: unknown = sample.value;
   if (
+    (id.endsWith('_backwash_path') || /^filter.+_open$/.test(id)) &&
+    typeof v === 'boolean'
+  )
+    return v ? 'OPEN' : 'CLOSED';
+  if (
     typeof v === 'boolean' ||
     v === 'ON' ||
     v === 'OFF' ||
@@ -113,8 +119,7 @@ export function readingText(id: WtpSignalId, sample: IntakeSignal | undefined) {
 const groups: Record<string, string[]> = {
   alum: ['alum01_pump', 'alum02_pump', 'alum01_mixer', 'alum02_mixer'],
   lime: ['lime01_pump', 'lime02_pump', 'lime01_mixer', 'lime02_mixer'],
-  prechlorine: ['chlorine_p01', 'chlorine_p02'],
-  postchlorine: ['chlorine_p03', 'chlorine_p02'],
+  // A shared chlorine pump does not identify the pre/post destination.
 };
 export function groupMembers(id: string) {
   return groups[id.replace(/_(run|trip)$/, '')];
@@ -271,4 +276,46 @@ export function plantStatus(
 // Count stations with any fresh feed while retaining PARTIAL on the detail view.
 export function hasLiveData(status: ReturnType<typeof plantStatus>) {
   return status === 'LIVE' || status === 'PARTIAL';
+}
+
+// Limit and travel bits must agree within the same PLC sample.
+export function valvePosition(state: WtpLiveState | null, unit: string) {
+  const read = (name: string) =>
+    state?.signals[(unit + '_actuator_' + name) as WtpSignalId];
+  const open = read('open'),
+    closed = read('closed'),
+    trip = read('trip'),
+    opening = read('opening'),
+    closing = read('closing');
+  if (available(trip) && trip?.value === true) return 'TRIP';
+  if (
+    !open ||
+    !closed ||
+    !trip ||
+    ![open, closed, trip].every(
+      (s) => available(s) && s.sampledAt === open.sampledAt,
+    ) ||
+    trip.value !== false ||
+    typeof open.value !== 'boolean' ||
+    typeof closed.value !== 'boolean' ||
+    (open.value && closed.value)
+  )
+    return '\u2014';
+  if (opening?.status !== 'UNMAPPED' || closing?.status !== 'UNMAPPED') {
+    if (
+      !opening ||
+      !closing ||
+      ![opening, closing].every(
+        (s) =>
+          available(s) &&
+          s.sampledAt === open.sampledAt &&
+          typeof s.value === 'boolean',
+      ) ||
+      (opening.value && closing.value)
+    )
+      return '\u2014';
+    if (opening.value) return open.value ? '\u2014' : 'OPENING';
+    if (closing.value) return closed.value ? '\u2014' : 'CLOSING';
+  }
+  return open.value ? 'OPEN' : closed.value ? 'SHUT' : '\u2014';
 }

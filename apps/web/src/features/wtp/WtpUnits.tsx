@@ -11,7 +11,9 @@ import {
   Part,
   useMaterial,
   useLevelPercent,
+  useActiveFilterColumn,
   useReading,
+  ValveIndicator,
 } from './WtpEquipment.js';
 
 const clarifierRailPosts = Array.from({ length: 13 }, (_, index) => {
@@ -68,97 +70,16 @@ function ClarifierRailing({ front }: { front: boolean }) {
   );
 }
 
-function ClarifierOutlet({ index }: { index: number }) {
-  const m = useMaterial();
-  return (
-    <g pointerEvents="none">
-      <rect
-        x={index === 1 ? -14 : -12}
-        y="57"
-        width="24"
-        height="6"
-        rx="1.3"
-        fill={m('steel')}
-        stroke="#576972"
-        strokeWidth=".75"
-      />
-    </g>
-  );
-}
-function ClarifierReturnPipe({
-  left,
-  middle,
-  prefix,
-}: {
-  left: boolean;
-  middle: boolean;
-  prefix: string;
-}) {
-  const sleeve = prefix + 'return-sleeve';
-  const finish = prefix + 'return-steel';
-  const shade = prefix + 'return-socket';
-  const pipe = 'M-5.3 55V3Q-5.3 0 0 0t5.3 3v52Z';
-  return (
-    <g aria-hidden="true" pointerEvents="none">
-      <defs>
-        <clipPath id={sleeve}>
-          <rect x="-83" y="40" width="166" height="32" />
-        </clipPath>
-        <linearGradient id={finish}>
-          <stop stopColor="#525c62" />
-          <stop offset=".18" stopColor="#6c777a" />
-          <stop offset=".35" stopColor="#b7bfc1" />
-          <stop offset=".47" stopColor="#fbfcfb" />
-          <stop offset=".59" stopColor="#f6f9fb" />
-          <stop offset=".78" stopColor="#c5ced1" />
-          <stop offset="1" stopColor="#69767d" />
-        </linearGradient>
-        <linearGradient
-          id={shade}
-          gradientUnits="userSpaceOnUse"
-          x1="0"
-          y1="0"
-          x2="0"
-          y2="11"
-        >
-          <stop stopColor="#293333" stopOpacity=".62" />
-          <stop offset="1" stopColor="#36434a" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <g clipPath={'url(#' + sleeve + ')'}>
-        <g
-          transform={
-            middle
-              ? 'translate(-30 52)'
-              : left
-                ? 'translate(-35.8 49.3) rotate(41.6)'
-                : 'translate(36.6 49.1) rotate(-41)'
-          }
-        >
-          <ellipse cy="2.5" rx="7.45" ry="5.5" fill="#31383a" opacity=".73" />
-          <path
-            d="M0 3V55"
-            stroke="#424e55"
-            strokeWidth="12.5"
-            opacity=".24"
-            transform={left ? 'translate(1.8 1.4)' : 'translate(-1.8 1.4)'}
-          />
-          <path d={pipe} fill={'url(#' + finish + ')'} />
-          <path d={pipe} fill={'url(#' + shade + ')'} />
-        </g>
-      </g>
-    </g>
-  );
-}
-
 export function Clarifier({
   x,
   index,
   detailed,
+  isolated = false,
 }: {
   x: number;
   index: number;
   detailed?: boolean;
+  isolated?: boolean;
 }) {
   const m = useMaterial(),
     unit = 'clf' + slot(index),
@@ -167,9 +88,14 @@ export function Clarifier({
     { number, r } = useReading(level),
     status = useDrive(drive),
     running = status === 'RUN';
-  const plantWater = useReading('inlet_flow_m3h').fresh;
+  const inlet = useReading('inlet_flow_m3h');
+  const outlet = useReading('clarified_flow_m3h');
+  const last = useActiveFilterColumn();
+  const throughFlow =
+    (inlet.number ?? 0) > 0 &&
+    (outlet.r?.status === 'UNMAPPED' ? last >= 0 : (outlet.number ?? 0) > 0);
   const surfaceMotion =
-    number !== null || (r?.status === 'UNMAPPED' && plantWater);
+    number !== null || (r?.status === 'UNMAPPED' && (throughFlow || running));
   const clip = 'clf' + useId().replace(/[^a-z0-9]/gi, '');
   const pct = useLevelPercent(level);
   return (
@@ -303,7 +229,30 @@ export function Clarifier({
                     fill={m('water-ripples')}
                     opacity=".34"
                   />
-                  {running && number !== null && (
+                  {surfaceMotion && throughFlow && (
+                    <g
+                      data-clf-through-flow=""
+                      transform="translate(66 55) scale(1 .8)"
+                      fill="none"
+                      stroke="#baf7eb"
+                      strokeWidth="1.4"
+                    >
+                      <title>
+                        Illustrative common flow · individual bridge status
+                        independent
+                      </title>
+                      {[0, 1, 2].map((i) => (
+                        <circle
+                          key={i}
+                          className="clf-current"
+                          r="61"
+                          opacity=".38"
+                          style={{ animationDelay: -i * 1.6 + 's' }}
+                        />
+                      ))}
+                    </g>
+                  )}
+                  {running && surfaceMotion && (
                     <g transform="translate(66 55) scale(1 .80)">
                       {[0, 1, 2].map((j) => (
                         <g
@@ -394,12 +343,6 @@ export function Clarifier({
           strokeWidth=".85"
         />
       </g>
-      <ClarifierReturnPipe
-        left={index === 3}
-        middle={index === 2}
-        prefix={clip}
-      />
-      <ClarifierOutlet index={index} />
       <ClarifierRailing front={false} />
       <Hit id={drive} label={'Clarifier ' + index + ' drive'}>
         <g data-wtp-drive={drive} data-running={running}>
@@ -483,6 +426,12 @@ export function Clarifier({
         </g>
       </Hit>
       <Strip x={0} y={-88} w={76} text={'CLF ' + index + ' · ' + status} />
+      <ValveIndicator
+        unit={unit}
+        clf
+        x={isolated ? 62 : 92}
+        y={isolated ? -87 : -29}
+      />
     </g>
   );
 }
@@ -573,13 +522,20 @@ export function Blower({
           </g>
           {running && (
             <g
-              className="process-eddy"
+              data-air-intake={id}
               fill="none"
-              stroke="#d4f7ff"
-              strokeWidth="1.3"
-              opacity=".85"
+              stroke="#d4faff"
+              strokeWidth="1.1"
+              strokeLinecap="round"
             >
-              <path d="M-15 0Q-13 -13 0 -15M15 0Q13 13 0 15" />
+              {[0, 1, 2].map((i) => (
+                <path
+                  key={i}
+                  className="wtp-air-draw"
+                  style={{ animationDelay: -i * 0.32 + 's' }}
+                  d="M-16 0C-14-12-3-17 6-12M16 0C14 12 3 17-6 12"
+                />
+              ))}
             </g>
           )}
           <circle

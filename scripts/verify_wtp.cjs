@@ -729,16 +729,6 @@ async function browserChecks(engine, stack, values) {
     await noOverflow(page);
     await page
       .getByRole("button", {
-        name: "Realtime & Historical Trends",
-        exact: true,
-      })
-      .click();
-    await page
-      .locator(".process-trends [role=img]")
-      .first()
-      .waitFor();
-    await page
-      .getByRole("button", {
         name: "Process Mimic & Instrumentation",
         exact: true,
       })

@@ -176,13 +176,15 @@ function formatWtpSignalLabel(signal: string): string {
   }
 
   const filterMatch =
-    /^filter(\d{2})_(inlet_level_m|outlet_level_m|inlet_level_pct|outlet_level_pct|flow_m3h)$/.exec(
+    /^filter(\d{2})_(inlet_level_m|outlet_level_m|inlet_level_pct|outlet_level_pct|flow_m3h|backwash_path)$/.exec(
       signal,
     );
   if (filterMatch) {
     const [, num, kind] = filterMatch;
     const n = stripLeadingZero(num);
     switch (kind) {
+      case 'backwash_path':
+        return `Filter ${n} Backwash Valve Path`;
       case 'inlet_level_m':
         return `Filter ${n} Inlet Level`;
       case 'outlet_level_m':
@@ -300,7 +302,7 @@ export function formatProcessDisplayValue(
 }
 
 /**
- * Convert a process signal value to a numeric scalar for summary stats and trends.
+ * Convert a process signal value to a numeric scalar for summary stats.
  */
 export function toProcessNumericValue(value: ProcessValueInput): number | null {
   if (value === true || value === 'ON') return 1;

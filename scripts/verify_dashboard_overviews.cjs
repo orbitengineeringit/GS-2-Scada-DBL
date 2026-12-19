@@ -45,17 +45,8 @@ async function run() {
           await select.selectOption('IPS-07.1');
           await p.locator('a[href="/ips/IPS-07.1"]').first().waitFor();
         }
-        await p.locator('.plant-chart select').first().selectOption('1');
-        await p.waitForTimeout(500);
-        if (!process.env.INTAKE_UNKNOWN && width === 1440) {
-          await p.waitForFunction(
-            () =>
-              document.querySelectorAll('.plant-chart:first-child circle')
-                .length >= 3,
-          );
-        }
         assert.equal(await p.locator('.plant-values strong').count(), 5);
-        assert.equal(await p.locator('.plant-chart').count(), 4);
+        assert.equal(await p.locator('.plant-chart').count(), 2);
         assert.ok(
           await p.evaluate(
             () => document.documentElement.scrollWidth <= innerWidth + 1,
@@ -101,9 +92,7 @@ async function run() {
           document.querySelectorAll('.plant-values strong')[1].textContent ===
           '—',
       );
-      await p.locator('.plant-chart select').first().selectOption('6');
-      await p.locator('.plant-chart:first-child circle').first().waitFor();
-      console.log('MQTT zero, reverse, bad quality and history reload passed');
+      console.log('MQTT zero, reverse and bad quality passed');
     }
     assert.deepEqual(errors, []);
   } finally {

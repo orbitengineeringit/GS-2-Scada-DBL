@@ -591,13 +591,8 @@
 }
 .intake-period,
 .intake-empty,
-.intake-trend,
 .intake-paging {
   margin: 12px 0;
-}
-.intake-trend svg {
-  width: 100%;
-  max-height: 280px;
 }
 .intake-range {
   justify-content: space-between;

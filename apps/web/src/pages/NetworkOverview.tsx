@@ -1,7 +1,7 @@
 import { displayStatus } from '../features/process/displayStatus.js';
 import { usePlantScope } from '../features/process/usePlantScope.js';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, LineChart, Bell, MapPin } from 'lucide-react';
+import { ArrowUpRight, FileText, Bell, MapPin } from 'lucide-react';
 import { IPS_STATION_IDS, OHT_IDS } from '@dbl-scada/contracts';
 import {
   useLiveTelemetryStore,
@@ -131,9 +131,9 @@ export function NetworkOverview() {
             : ''}
         </p>
         <nav>
-          <Link to={link('/trends')}>
-            <LineChart size={17} />
-            View trends
+          <Link to={link('/history')}>
+            <FileText size={17} />
+            View reports
           </Link>
           <Link to={link('/alarms')}>
             <Bell size={16} />

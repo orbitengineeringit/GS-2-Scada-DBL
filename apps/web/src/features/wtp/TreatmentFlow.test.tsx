@@ -25,6 +25,25 @@ function route(state: WtpLiveState) {
 }
 
 describe('Raw water and clarification', () => {
+  it('keeps the bores filled up to the sockets and joins the header with straight tees', () => {
+    const state = createEmptyWtpState();
+    for (const flow of [0, 130]) {
+      Object.assign(state.signals.inlet_flow_m3h, fresh(flow));
+      Object.assign(state.signals.clarified_flow_m3h, fresh(flow));
+      const svg = route(state);
+      for (const [i, end] of ['L504 153', 'V155', 'L809 153'].entries()) {
+        const feed = svg.split(`data-clf-inlet="${i + 1}"`)[1];
+        const tube = feed.match(/<path d="([^"]+)"/)?.[1];
+        expect(tube?.endsWith(end)).toBe(true);
+        expect(feed.includes(`d="${tube}" stroke="#007ab6"`)).toBe(true);
+      }
+      for (const x of [656, 845]) {
+        expect(svg.includes(`d="M${x} 164V197" stroke="#007ab6"`)).toBe(true);
+        expect(svg.includes(`M${x} 164V190Q`)).toBe(false);
+      }
+    }
+  });
+
   it('uses the same raw water labels on the diagram and in the readings list', () => {
     const svg = renderToStaticMarkup(
       <StaticRouter location="/wtp">
@@ -36,6 +55,14 @@ describe('Raw water and clarification', () => {
     for (const label of ['Raw Water pH', 'Raw Water Turbidity'])
       expect(svg.includes(label)).toBe(true);
     expect(svg.match(/data-clf-inlet=/g)).toHaveLength(3);
+    const feeds = svg.indexOf('data-wtp-route="flash-to-clf"');
+    const collector = svg.indexOf('data-wtp-route="clf-to-filters"');
+    expect(collector).toBeGreaterThan(feeds);
+    for (const id of ['clf01', 'clf02', 'clf03']) {
+      const tank = svg.indexOf(`data-wtp-drive="${id}_run"`);
+      expect(tank).toBeGreaterThan(-1);
+      expect(feeds).toBeGreaterThan(tank);
+    }
     expect(svg.match(/data-wtp-fitting="bypass-gate"/g)).toHaveLength(1);
     const gate = renderToStaticMarkup(
       <svg>

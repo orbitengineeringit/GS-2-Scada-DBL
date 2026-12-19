@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OhtIdSchema, type OhtId } from './oht.js';
+import { OhtIdSchema } from './oht.js';
 
 export const HistoryPresetSchema = z.enum(['today', 'yesterday', '7d', '30d', 'custom']);
 export type HistoryPreset = z.infer<typeof HistoryPresetSchema>;
@@ -68,43 +68,3 @@ export const HistoryResponseSchema = z.object({
   filteredCount: z.number().int().nonnegative(),
 });
 export type HistoryResponse = z.infer<typeof HistoryResponseSchema>;
-
-/**
- * Trends query and response
- */
-export const TrendsQuerySchema = z.object({
-  ohtIds: z.array(OhtIdSchema).min(1).max(12),
-  metric: z.enum(['level_pct', 'chlorine_mg_l', 'flow_m3h', 'totalizer_m3']),
-  range: z.enum(['15m', '1h', '6h', '12h', '24h', '7d', 'custom']).default('1h'),
-  from: ValidIsoDateString.optional(),
-  to: ValidIsoDateString.optional(),
-  resolution: HistoryResolutionSchema.default('5m'),
-});
-export type TrendsQuery = z.infer<typeof TrendsQuerySchema>;
-
-export const TrendPointSchema = z.object({
-  timestamp: z.string(), // ISO UTC
-  timestampIst: z.string(), // IST formatted
-  value: z.number().nullable(),
-  quality: z.string(),
-});
-export type TrendPoint = z.infer<typeof TrendPointSchema>;
-
-export const TankTrendSeriesSchema = z.object({
-  ohtId: OhtIdSchema,
-  points: z.array(TrendPointSchema),
-  min: z.number().nullable(),
-  max: z.number().nullable(),
-  avg: z.number().nullable(),
-  current: z.number().nullable(),
-  rateOfChangePerHour: z.number().nullable(),
-});
-export type TankTrendSeries = z.infer<typeof TankTrendSeriesSchema>;
-
-export const TrendsResponseSchema = z.object({
-  metric: z.enum(['level_pct', 'chlorine_mg_l', 'flow_m3h', 'totalizer_m3']),
-  series: z.array(TankTrendSeriesSchema),
-  range: z.string(),
-  resolution: HistoryResolutionSchema,
-});
-export type TrendsResponse = z.infer<typeof TrendsResponseSchema>;

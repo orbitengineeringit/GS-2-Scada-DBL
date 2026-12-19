@@ -18,9 +18,6 @@ const WtpPage = lazy(() =>
 const OHTDetailPage = lazy(() =>
   import('./pages/OHTDetailPage.js').then((m) => ({ default: m.OHTDetailPage }))
 );
-const TrendsPage = lazy(() =>
-  import('./pages/TrendsPage.js').then((m) => ({ default: m.TrendsPage }))
-);
 const AlarmsPage = lazy(() =>
   import('./pages/AlarmsPage.js').then((m) => ({ default: m.AlarmsPage }))
 );
@@ -115,14 +112,6 @@ export const App: React.FC = () => {
                 element={
                   <Suspense fallback={<RouteLoadingFallback message="Loading OHT process..." />}>
                     <OHTDetailPage />
-                  </Suspense>
-                }
-              />
-              <Route
-                path="trends"
-                element={
-                  <Suspense fallback={<RouteLoadingFallback message="Loading trends..." />}>
-                    <TrendsPage />
                   </Suspense>
                 }
               />

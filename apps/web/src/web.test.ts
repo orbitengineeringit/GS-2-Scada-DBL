@@ -702,19 +702,15 @@ describe('SCADA UI Engineering Verification', () => {
     ).toBe(4);
   });
 
-  it('A18: Process Mimic Live KPI Metrics & 3 Trend Graphs verification (Rule 2: Level, Flow, Chlorine - NO FCV)', async () => {
+  it('A18: Process Mimic Live KPI Metrics verification (Rule 2: Level, Flow, Chlorine - NO FCV)', async () => {
     const {
-      OHTProcessLiveKpiGraphs,
+      OHTProcessLiveKpis,
       CHLORINE_RANGE_MAX_PPM,
-      CHLORINE_Y_TICKS,
       computeChlorineBarPct,
-      computeChlorineChartY,
       getQualityBadge,
-      getTimeRangeConfig,
-      generateSmoothCurvePath,
-    } = await import('./components/scada/OHTProcessLiveKpiGraphs.js');
+    } = await import('./components/scada/OHTProcessLiveKpis.js');
 
-    expect(OHTProcessLiveKpiGraphs).toBeDefined();
+    expect(OHTProcessLiveKpis).toBeDefined();
 
     // 1. Truthful Status Badge Resolution (Rule 7 & 8) without Quality jargon
     const goodBadge = getQualityBadge('good', 'LIVE');
@@ -739,35 +735,6 @@ describe('SCADA UI Engineering Verification', () => {
     expect(getQualityBadge('good', 'STALE').label).toBe('Stale');
     expect(getQualityBadge('good', 'DEMO').label).toBe('Demo');
 
-    // 2. Trend Graph Time Range Configurations
-    const cfg24h = getTimeRangeConfig('24h');
-    expect(cfg24h.hours).toBe(24);
-    expect(cfg24h.ticks).toEqual(['00:00', '04:00', '08:00', '12:00', '16:00', '20:00', '24:00']);
-    expect(cfg24h.ticks[4]).toBe('16:00'); // Active marker timestamp
-    expect(cfg24h.defaultActiveRatio).toBeCloseTo(16 / 24, 4);
-
-    const cfg12h = getTimeRangeConfig('12h');
-    expect(cfg12h.hours).toBe(12);
-    expect(cfg12h.ticks).toEqual(['12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '24:00']);
-
-    const cfg6h = getTimeRangeConfig('6h');
-    expect(cfg6h.hours).toBe(6);
-    expect(cfg6h.ticks).toEqual(['18:00', '19:00', '20:00', '21:00', '22:00', '23:00', '24:00']);
-
-    const cfg1h = getTimeRangeConfig('1h');
-    expect(cfg1h.hours).toBe(1);
-    expect(cfg1h.ticks).toEqual(['00m', '10m', '20m', '30m', '40m', '50m', '60m']);
-
-    // 3. Smooth Bezier Curve Path Generator
-    expect(generateSmoothCurvePath([])).toBe('');
-    expect(generateSmoothCurvePath([{ x: 10, y: 20 }])).toBe('M 10.0 20.0');
-    const path3 = generateSmoothCurvePath([
-      { x: 0, y: 100 },
-      { x: 50, y: 50 },
-      { x: 100, y: 20 },
-    ]);
-    expect(path3.startsWith('M 0.0 100.0 C')).toBe(true);
-
     // 4. Calibrated UI readouts (% and KL for Level; m³/h for Flow; mg/L for Chlorine — no meters for water level)
     const defaultLevel = 37.6;
     const defaultFlow = 19.5;
@@ -779,17 +746,9 @@ describe('SCADA UI Engineering Verification', () => {
     expect(`${defaultFlow.toFixed(1)} m³/h`).toBe('19.5 m³/h');
     expect(`${defaultChlorine.toFixed(2)} mg/L`).toBe('0.44 mg/L');
 
-    // 5. Y-Axis Ticks & 0-5 ppm Scaling Verification for the 3 trend graphs
-    const levelYTicks = [100, 75, 50, 25, 0];
-    const flowYTicks = [40, 30, 20, 0];
-    const chlorineYTicks = [...CHLORINE_Y_TICKS];
-
-    expect(levelYTicks).toHaveLength(5);
-    expect(flowYTicks).toHaveLength(4);
-    expect(chlorineYTicks).toEqual([5.0, 2.5, 0.0]);
     expect(CHLORINE_RANGE_MAX_PPM).toBe(5.0);
 
-    // 6. 0-5 ppm Chlorine Bar & Chart Y scaling (1.13 mg/L must never clip at 1.0)
+    // 6. 0-5 ppm Chlorine Bar scaling (1.13 mg/L must never clip at 1.0)
     expect(computeChlorineBarPct(null)).toBe(0);
     expect(computeChlorineBarPct(0)).toBe(0);
     expect(computeChlorineBarPct(1.13)).toBeCloseTo(22.6, 2);
@@ -797,10 +756,6 @@ describe('SCADA UI Engineering Verification', () => {
     expect(computeChlorineBarPct(5.0)).toBe(100);
     expect(computeChlorineBarPct(7.2)).toBe(100);
 
-    expect(computeChlorineChartY(0, 122, 96)).toBe(122);
-    expect(computeChlorineChartY(2.5, 122, 96)).toBe(74);
-    expect(computeChlorineChartY(1.13345, 122, 96)).toBeCloseTo(122 - (1.13345 / 5.0) * 96, 3);
-    expect(computeChlorineChartY(5.0, 122, 96)).toBe(26);
   });
 
   it('Sight Tube: Calibrated 0% to 100% scale and dynamic liquid alignment', () => {
@@ -985,17 +940,15 @@ describe('SCADA UI Engineering Verification', () => {
 
     const uiFiles = [
       'components/scada/OHTDetailProcess.tsx',
-      'components/scada/OHTProcessLiveKpiGraphs.tsx',
+      'components/scada/OHTProcessLiveKpis.tsx',
       'components/scada/MetricCard.tsx',
       'components/scada/AnimatedTankHero.tsx',
       'components/scada/RadialLevelGauge.tsx',
       'components/scada/OHTMiniatureSvg.tsx',
-      'components/trends/TrendsModal.tsx',
       'pages/OHTDetailPage.tsx',
       'pages/OHTGridPage.tsx',
       'pages/DashboardPage.tsx',
       'pages/HistoryPage.tsx',
-      'pages/TrendsPage.tsx',
       'pages/AlarmsPage.tsx',
     ];
 
@@ -1019,7 +972,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(processSource).not.toMatch(/capacityKl\s*(?:\|\||\?\?)\s*500/);
 
     const kpiSource = fs.readFileSync(
-      path.join(srcRoot, 'components/scada/OHTProcessLiveKpiGraphs.tsx'),
+      path.join(srcRoot, 'components/scada/OHTProcessLiveKpis.tsx'),
       'utf8'
     );
     expect(kpiSource).toContain('Usable Capacity: {capacityDisplay}');
@@ -1338,7 +1291,7 @@ describe('SCADA UI Engineering Verification', () => {
       updatePipeFlowState,
       computePipeAnimationState,
     } = await import('./features/live/useLiveTelemetry.js');
-    const { getQualityBadge } = await import('./components/scada/OHTProcessLiveKpiGraphs.js');
+    const { getQualityBadge } = await import('./components/scada/OHTProcessLiveKpis.js');
 
     const ohmbrSample = {
       ohtId: 'OHT-03' as const,
@@ -1377,15 +1330,14 @@ describe('SCADA UI Engineering Verification', () => {
 
     // Audit source files to guarantee no hardcoded 0-1.0 chlorine caps remain
     const kpiSrc = fs.readFileSync(
-      path.join(srcRoot, 'components/scada/OHTProcessLiveKpiGraphs.tsx'),
+      path.join(srcRoot, 'components/scada/OHTProcessLiveKpis.tsx'),
       'utf8'
     );
-    expect(kpiSrc).toContain('[5.0, 2.5, 0.0]');
+    expect(kpiSrc).toContain('computeChlorineBarPct(chlorineMgL)');
+    expect(kpiSrc).not.toContain('/api/v1/trends');
     expect(kpiSrc).not.toMatch(/\/\s*1\.0\b|Math\.min\([^)]*1\.0\b|\[1\.0,\s*0\.5,\s*0\.0\]/);
 
     const dashSrc = fs.readFileSync(path.join(srcRoot, 'pages/DashboardPage.tsx'), 'utf8');
-    expect(dashSrc).toContain("label: '5.0'");
-    expect(dashSrc).toContain("label: '2.5'");
     expect(dashSrc).not.toMatch(/label:\s*'1\.0'|\/\s*1\.0\b|Math\.min\(0,\s*Math\.min\(1\.0|Math\.min\(1\.0,/);
   });
 
@@ -1413,7 +1365,7 @@ describe('SCADA UI Engineering Verification', () => {
     }
   });
 
-  it('OHMBR-01 (OHT-03) No-Flow Capability: omits FT-01, TT-01, Flow, and Totalizer across mimic, KPIs, grid, history, and trends', async () => {
+  it('OHMBR-01 (OHT-03) No-Flow Capability: omits FT-01, TT-01, Flow, and Totalizer across mimic, KPIs, grid, history, and KPI cards', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const React = await import('react');
@@ -1423,7 +1375,7 @@ describe('SCADA UI Engineering Verification', () => {
     const { isFlowMeterSupported } = await import('./features/ohts/ohtMetadata.js');
     const { buildOhtGridItem } = await import('./features/ohts/ohtGridUtils.js');
     const { OHTDetailProcess } = await import('./components/scada/OHTDetailProcess.js');
-    const { OHTProcessLiveKpiGraphs } = await import('./components/scada/OHTProcessLiveKpiGraphs.js');
+    const { OHTProcessLiveKpis } = await import('./components/scada/OHTProcessLiveKpis.js');
 
     // 1. Capability helper checks explicit hasFlowMeter and OHT-03 fallback
     expect(isFlowMeterSupported('OHT-03')).toBe(false);
@@ -1535,7 +1487,6 @@ describe('SCADA UI Engineering Verification', () => {
       React.createElement(OHTDetailProcess, {
         state: liveBesala,
         metadata: { ...oht03Meta, capacityKl: 5700 },
-        historyRecords: [],
       })
     );
     expect(besalaHtml).toContain('/assets/mimic_base_no_flow.png?v=20261204d');
@@ -1545,8 +1496,8 @@ describe('SCADA UI Engineering Verification', () => {
     expect(besalaHtml).toContain('CL-01');
     expect(besalaHtml).toContain('WATER LEVEL (LT)');
     expect(besalaHtml).toContain('RESIDUAL CHLORINE');
-    expect(besalaHtml).toContain('Tank Level Trend (%)');
-    expect(besalaHtml).toContain('Chlorine Trend (mg/L)');
+    expect(besalaHtml).not.toContain('Tank Level Trend (%)');
+    expect(besalaHtml).not.toContain('Chlorine Trend (mg/L)');
     expect(besalaHtml).not.toContain('FT-01');
     expect(besalaHtml).not.toContain('TT-01');
     expect(besalaHtml).not.toContain('Flow Meter');
@@ -1561,7 +1512,6 @@ describe('SCADA UI Engineering Verification', () => {
       React.createElement(OHTDetailProcess, {
         state: { ...liveBesala, ohtId: 'OHT-01' },
         metadata: { ...oht01Meta, capacityKl: 230 },
-        historyRecords: [],
       })
     );
     expect(hanspurHtml).toContain('/assets/mimic_base_empty_tank.png?v=20261204c');
@@ -1569,7 +1519,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(hanspurHtml).toContain('FT-01');
     expect(hanspurHtml).toContain('TT-01');
     expect(hanspurHtml).toContain('INLET FLOW RATE');
-    expect(hanspurHtml).toContain('Inlet Flow Trend (m³/h)');
+    expect(hanspurHtml).not.toContain('Inlet Flow Trend (m³/h)');
 
     const khetpaliyaMeta = {
       id: 'OHT-04' as const,
@@ -1598,7 +1548,6 @@ describe('SCADA UI Engineering Verification', () => {
       React.createElement(OHTDetailProcess, {
         state: khetpaliyaLive,
         metadata: khetpaliyaMeta,
-        historyRecords: [],
       })
     );
     expect(khetpaliyaHtml).toContain('OHT N07 Khetpaliya');
@@ -1640,7 +1589,6 @@ describe('SCADA UI Engineering Verification', () => {
       React.createElement(OHTDetailProcess, {
         state: jodmiLive,
         metadata: jodmiMeta,
-        historyRecords: [],
       })
     );
     const jodmiText = jodmiHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -1698,7 +1646,6 @@ describe('SCADA UI Engineering Verification', () => {
       React.createElement(OHTDetailProcess, {
         state: kundaliyaLive,
         metadata: kundaliyaMeta,
-        historyRecords: [],
       })
     );
     const kundaliyaText = kundaliyaHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -1724,12 +1671,11 @@ describe('SCADA UI Engineering Verification', () => {
     expect(kundaliyaHtml).not.toContain('Stopped');
     expect(kundaliyaHtml).not.toContain('inlet-pipe-flow-active');
 
-    // 5. SSR render of OHTProcessLiveKpiGraphs for OHT-03 uses 2-column grids only
+    // 5. SSR render of OHTProcessLiveKpis for OHT-03 uses 2-column grids only
     const kpiHtml03 = renderToStaticMarkup(
-      React.createElement(OHTProcessLiveKpiGraphs, {
+      React.createElement(OHTProcessLiveKpis, {
         state: liveBesala,
         metadata: oht03Meta,
-        historyRecords: [],
       })
     );
     expect(kpiHtml03).toContain('md:grid-cols-2');
@@ -1738,10 +1684,10 @@ describe('SCADA UI Engineering Verification', () => {
     expect(kpiHtml03).not.toContain('Inlet Flow Trend');
     expect(kpiHtml03).not.toContain('m³/h');
 
-    // 6. Source checks for OHTDetailPage, OHTGridPage, HistoryPage, TrendsPage, TrendsModal, OhtAssetSelector
+    // 6. Source checks for OHTDetailPage, OHTGridPage, HistoryPage, OhtAssetSelector
     const detailSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTDetailPage.tsx'), 'utf8');
     expect(detailSrc).toContain('<OhtHistory embedded');
-    expect(detailSrc).toMatch(/<OhtTrends\s+tank=\{validOhtId\}/);
+    expect(detailSrc).not.toMatch(/<OhtTrends\s+tank=\{validOhtId\}/);
 
     const gridSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTGridPage.tsx'), 'utf8');
     expect(gridSrc).toContain('{tank.hasFlowMeter && (');
@@ -1749,14 +1695,6 @@ describe('SCADA UI Engineering Verification', () => {
     const historySrc = fs.readFileSync(path.join(srcRoot, 'pages/HistoryPage.tsx'), 'utf8');
     expect(historySrc).toContain('showFlowColumns');
     expect(historySrc).toContain('isFlowMeterSupported');
-
-    const trendsSrc = fs.readFileSync(path.join(srcRoot, 'pages/TrendsPage.tsx'), 'utf8');
-    expect(trendsSrc).toContain('excludeNonFlowOhts={isFlowMetric}');
-    expect(trendsSrc).toContain('isFlowMeterSupported');
-
-    const modalSrc = fs.readFileSync(path.join(srcRoot, 'components/trends/TrendsModal.tsx'), 'utf8');
-    expect(modalSrc).toContain('visibleMetricKeys');
-    expect(modalSrc).toContain('isFlowMeterSupported(metadata)');
 
     const selectorSrc = fs.readFileSync(path.join(srcRoot, 'components/scada/OhtAssetSelector.tsx'), 'utf8');
     expect(selectorSrc).toContain('excludeNonFlowOhts');
@@ -1802,7 +1740,6 @@ describe('SCADA UI Engineering Verification', () => {
       React.createElement(OHTDetailProcess, {
         state: oht01ZeroFlowLive,
         metadata: oht01Meta,
-        historyRecords: [],
       })
     );
     expect(oht01Html).toContain('0.00');
@@ -1844,7 +1781,6 @@ describe('SCADA UI Engineering Verification', () => {
         state: oht04Live,
         metadata: oht04Meta,
         pipeFlow: oht04FlowState,
-        historyRecords: [],
       })
     );
     expect(oht01Html).not.toContain('data-inlet-wake');
@@ -1976,7 +1912,7 @@ describe('SCADA UI Engineering Verification', () => {
     } = await import('./features/ohts/ohtMetadata.js');
     const { buildOhtGridItem } = await import('./features/ohts/ohtGridUtils.js');
     const { OHTDetailProcess } = await import('./components/scada/OHTDetailProcess.js');
-    const { OHTProcessLiveKpiGraphs } = await import('./components/scada/OHTProcessLiveKpiGraphs.js');
+    const { OHTProcessLiveKpis } = await import('./components/scada/OHTProcessLiveKpis.js');
     const {
       createDefaultPipeFlowState,
       updatePipeFlowState,
@@ -2043,7 +1979,6 @@ describe('SCADA UI Engineering Verification', () => {
         state: amarpuraLive,
         metadata: amarpuraMeta,
         pipeFlow,
-        historyRecords: [],
       })
     );
     const processText = processHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -2063,10 +1998,9 @@ describe('SCADA UI Engineering Verification', () => {
     expect(processHtml).toContain('inlet-pipe-flow-active');
 
     const kpiHtml = renderToStaticMarkup(
-      React.createElement(OHTProcessLiveKpiGraphs, {
+      React.createElement(OHTProcessLiveKpis, {
         state: amarpuraLive,
         metadata: amarpuraMeta,
-        historyRecords: [],
       })
     );
     const kpiText = kpiHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -2088,7 +2022,7 @@ describe('SCADA UI Engineering Verification', () => {
     const { buildOhtGridItem } = await import('./features/ohts/ohtGridUtils.js');
     const { GoogleMapsLocationButton } = await import('./components/scada/GoogleMapsLocationButton.js');
     const { OHTDetailProcess } = await import('./components/scada/OHTDetailProcess.js');
-    const { OHTProcessLiveKpiGraphs } = await import('./components/scada/OHTProcessLiveKpiGraphs.js');
+    const { OHTProcessLiveKpis } = await import('./components/scada/OHTProcessLiveKpis.js');
     const {
       createDefaultPipeFlowState,
       updatePipeFlowState,
@@ -2163,7 +2097,6 @@ describe('SCADA UI Engineering Verification', () => {
         state: kadikhurdLive,
         metadata: kadikhurdMeta,
         pipeFlow,
-        historyRecords: [],
       })
     );
     const processText = processHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -2184,10 +2117,9 @@ describe('SCADA UI Engineering Verification', () => {
     expect(processHtml).not.toContain('inlet-pipe-flow-active');
 
     const kpiHtml = renderToStaticMarkup(
-      React.createElement(OHTProcessLiveKpiGraphs, {
+      React.createElement(OHTProcessLiveKpis, {
         state: kadikhurdLive,
         metadata: kadikhurdMeta,
-        historyRecords: [],
       })
     );
     const kpiText = kpiHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -2212,7 +2144,7 @@ describe('SCADA UI Engineering Verification', () => {
     const { buildOhtGridItem } = await import('./features/ohts/ohtGridUtils.js');
     const { GoogleMapsLocationButton } = await import('./components/scada/GoogleMapsLocationButton.js');
     const { OHTDetailProcess } = await import('./components/scada/OHTDetailProcess.js');
-    const { OHTProcessLiveKpiGraphs } = await import('./components/scada/OHTProcessLiveKpiGraphs.js');
+    const { OHTProcessLiveKpis } = await import('./components/scada/OHTProcessLiveKpis.js');
     const {
       createDefaultPipeFlowState,
       updatePipeFlowState,
@@ -2283,7 +2215,6 @@ describe('SCADA UI Engineering Verification', () => {
         state: ratanpuraLive,
         metadata: ratanpuraMeta,
         pipeFlow,
-        historyRecords: [],
       })
     );
     const processText = processHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -2303,10 +2234,9 @@ describe('SCADA UI Engineering Verification', () => {
     expect(processHtml).toContain('inlet-pipe-flow-active');
 
     const kpiHtml = renderToStaticMarkup(
-      React.createElement(OHTProcessLiveKpiGraphs, {
+      React.createElement(OHTProcessLiveKpis, {
         state: ratanpuraLive,
         metadata: ratanpuraMeta,
-        historyRecords: [],
       })
     );
     const kpiText = kpiHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -2366,8 +2296,8 @@ describe('SCADA UI Engineering Verification', () => {
       path.resolve(__dirname, './features/ips/ips.css'),
       'utf8'
     );
-    const trendSourcesSrc = fs.readFileSync(
-      path.resolve(__dirname, './features/process/TrendSources.tsx'),
+    const plantSourcesSrc = fs.readFileSync(
+      path.resolve(__dirname, './features/process/PlantSources.tsx'),
       'utf8'
     );
     const usePlantScopeSrc = fs.readFileSync(
@@ -2389,14 +2319,14 @@ describe('SCADA UI Engineering Verification', () => {
 
     expect(usePlantScopeSrc).toContain("plant === '/ips' ? title(station)");
     expect(usePlantScopeSrc).not.toContain('displayName(');
-    expect(trendSourcesSrc).toContain("plant === '/ips' ? title(station) : label");
+    expect(plantSourcesSrc).toContain("plant === '/ips' ? title(station) : label");
 
     // SSR verification of IpsPage header & PlantPicker toolbar without duplicate station names
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const { MemoryRouter, Route, Routes } = await import('react-router-dom');
     const { default: IpsPage } = await import('./features/ips/IpsPage.js');
-    const { PlantPicker } = await import('./features/process/TrendSources.js');
+    const { PlantPicker } = await import('./features/process/PlantSources.js');
 
     const ips71Html = renderToStaticMarkup(
       React.createElement(
@@ -2439,18 +2369,18 @@ describe('SCADA UI Engineering Verification', () => {
     );
     expect(ips6Html).toContain('<span class="ips-inlet">FROM OHMBR-6</span>');
 
-    const trendsPickerHtml = renderToStaticMarkup(
+    const reportsPickerHtml = renderToStaticMarkup(
       React.createElement(
         MemoryRouter,
-        { initialEntries: ['/trends?plant=ips&station=IPS-07.1'] },
-        React.createElement(PlantPicker, { panel: 'trends' })
+        { initialEntries: ['/history?plant=ips&station=IPS-07.1'] },
+        React.createElement(PlantPicker, { panel: 'history' })
       )
     );
-    const trendsLinkMatch = trendsPickerHtml.match(/<a [^>]*href="\/ips\/IPS-07\.1"[^>]*>([\s\S]*?)<\/a>/);
-    expect(trendsLinkMatch).not.toBeNull();
-    const trendsLinkText = trendsLinkMatch![1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    expect(trendsLinkText).toBe('IPS-7.1 Overview');
-    expect(trendsPickerHtml.match(/OHMBR-1 TO SUMP-7\.1/g)).toHaveLength(1);
+    const reportsLinkMatch = reportsPickerHtml.match(/<a [^>]*href="\/ips\/IPS-07\.1"[^>]*>([\s\S]*?)<\/a>/);
+    expect(reportsLinkMatch).not.toBeNull();
+    const reportsLinkText = reportsLinkMatch![1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    expect(reportsLinkText).toBe('IPS-7.1 Overview');
+    expect(reportsPickerHtml.match(/OHMBR-1 TO SUMP-7\.1/g)).toHaveLength(1);
 
     const dashboardPickerHtml = renderToStaticMarkup(
       React.createElement(

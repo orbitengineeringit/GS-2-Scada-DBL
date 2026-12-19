@@ -90,6 +90,7 @@ const originalSignals = [
 // Independent logical points for the detailed screens. Never alias outlet levels to other beds.
 const chemicalTanks = ['alum01', 'alum02', 'lime01', 'lime02'] as const;
 const extraFilters = ['09', '10', '11', '12', '13', '14', '15', '16'] as const;
+export const WTP_FILTERS = [...eight, ...extraFilters] as const;
 const extraDrives = [
   ...chemicalTanks.flatMap((n) => [`${n}_mixer`, `${n}_pump`] as const),
   ...three.flatMap((n) => four.map((a) => `clf${n}_agitator${a}` as const)),
@@ -128,6 +129,24 @@ export const CWR_MOTORS = [
   '500kw_p2',
 ] as const;
 export const CWR_PROBES = ['de', 'winding', 'nde'] as const;
+export const WTP_FILTER_VALVES = [
+  'aiv1',
+  'aiv2',
+  'fiv',
+  'fov1',
+  'fov2',
+] as const;
+export const WTP_ACTUATORS = [
+  'clf01',
+  'clf02',
+  'cl3',
+  'cwr_p01',
+  'cwr_p02',
+  'cwr_p03',
+  'cwr_p04',
+  'booster_p01',
+  'booster_p02',
+] as const;
 export const WTP_SIGNAL_IDS = [
   ...originalSignals,
   'cwr_ph',
@@ -147,6 +166,15 @@ export const WTP_SIGNAL_IDS = [
   ),
   ...CWR_MOTORS.flatMap((m) =>
     CWR_PROBES.map((p) => `cwr_temp_${m}_${p}_c` as const),
+  ),
+  ...WTP_FILTERS.map((n) => `filter${n}_backwash_path` as const),
+  ...WTP_FILTERS.flatMap((n) =>
+    WTP_FILTER_VALVES.map((v) => `filter${n}_${v}_open` as const),
+  ),
+  ...WTP_ACTUATORS.flatMap((unit) =>
+    (['open', 'closed', 'trip', 'opening', 'closing'] as const).map(
+      (key) => `${unit}_actuator_${key}` as const,
+    ),
   ),
 ] as const;
 export type WtpSignalId = (typeof WTP_SIGNAL_IDS)[number];

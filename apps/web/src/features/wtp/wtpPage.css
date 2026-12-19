@@ -1164,7 +1164,47 @@ dialog.wtp-wide[open] {
   25% {opacity:1}
   100% {transform: rotate(65deg) scale(.08);opacity:0}
 }
-[data-medium="air"] {--bore:#627594;--fluid:#c7e3fb;--current:#778eb6}
+.wtp-air-stream, .wtp-air-draw { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .wtp-air-stream {
+    opacity: 1;
+    animation: wtp-air-travel linear infinite;
+  }
+  .wtp-air-draw {
+    transform-origin: 0 0;
+    animation: wtp-air-suction .96s ease-in infinite;
+  }
+}
+@keyframes wtp-air-travel {
+  to { stroke-dashoffset: -100; }
+}
+@keyframes wtp-air-suction {
+  from { opacity: 0; transform: rotate(-35deg) scale(1); }
+  38% { opacity: .96; }
+  to { opacity: 0; transform: rotate(175deg) scale(.24); }
+}
+[data-medium="waste"] {--bore:#674631;--fluid:#c38a50;--current:#8f5129}
+@media (prefers-reduced-motion:no-preference) {
+  .waste-jet {animation: waste-fall .19s linear infinite}
+  .waste-spray {animation: waste-splash .38s linear infinite}
+  .waste-ripple {animation: waste-spread 1.3s ease-out infinite}
+  .wash-lift {animation: wash-lift .72s linear infinite}
+  .flash-current {animation: flash-current 1.45s linear infinite}
+  .clf-current {animation: clf-current 4.8s ease-out infinite}
+}
+@keyframes flash-current {to {stroke-dashoffset:-33}}
+@keyframes clf-current {
+  from {transform:scale(.18);opacity:0}
+  30% {opacity:.65}
+  to {transform:scale(1);opacity:0}
+}
+@keyframes wash-lift {to {stroke-dashoffset:-15}}
+@keyframes waste-fall {to {stroke-dashoffset:-11}}
+@keyframes waste-splash {to {stroke-dashoffset:-6}}
+@keyframes waste-spread {
+  from {transform:scale(.24);opacity:1}
+  to {transform:scale(1);opacity:0}
+}
 [data-medium="lime"] {--bore:#a68c58;--fluid:#f9f2dd;--current:#aa9d80}
 [data-medium="alum"] {--bore:#995509;--fluid:#ffcd61;--current:#c46712}
 [data-medium="chlorine"] {--bore:#848334;--fluid:#ece892;--current:#a8a037}
@@ -1261,3 +1301,14 @@ dialog.wtp-wide[open] {
     grid-template-rows: repeat(4, minmax(0, 1fr));
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .wtp-scour { animation: wtp-scour 1s linear infinite; }
+  .wtp-valve-travel { animation: wtp-valve-travel .55s linear infinite; }
+}
+@keyframes wtp-scour {
+  from { transform: translateY(0); opacity: .45; }
+  45% { transform: translate(1.6px,-13px); opacity: .96; }
+  to { transform: translate(-1.4px,-33px); opacity: 0; }
+}
+@keyframes wtp-valve-travel { to { stroke-dashoffset: -8; } }

@@ -1854,7 +1854,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(res15m.records[0].last_totalizer_m3).toBe(8010);
     expect(res15m.records[0].sample_count).toBe(4);
 
-    // Log in to verify default 5m resolution & 12h trends range via REST API
+    // Log in to verify default 5m resolution and removal of the trend endpoint via REST API
     loginRateLimiter.recordSuccessfulLogin('127.0.0.1', env.SCADA_USERNAME);
     const loginRes = await server.inject({
       method: 'POST',
@@ -1882,10 +1882,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       url: '/api/v1/trends?ohtIds=OHT-11&metric=level_pct&range=12h',
       headers: { cookie: tmpCookie },
     });
-    expect(trends12hRes.statusCode).toBe(200);
-    const trends12hBody = JSON.parse(trends12hRes.payload);
-    expect(trends12hBody.range).toBe('12h');
-    expect(trends12hBody.resolution).toBe('5m');
+    expect(trends12hRes.statusCode).toBe(404);
 
     // Fleet summary propagates real active/unacknowledged alarm counts
     const fleetSum = liveTelemetryStore.getFleetSummary();
@@ -2122,6 +2119,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     const sent: string[] = [];
     const origLevel = { ...wtpStore.state.signals.cwr_level_pct };
     const origClf = { ...wtpStore.state.signals.clf01_run };
+    const origAir = wtpStore.state.signals.filter05_aiv2_open;
     const fakeWs = {
       readyState: 1, // OPEN
       bufferedAmount: 1024 * 1024 + 100, // Above 1 MiB soft threshold, below 2 MiB hard cutoff
@@ -2183,9 +2181,15 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       vi.advanceTimersByTime(1000);
       expect(sent).toHaveLength(3);
       expect(JSON.parse(sent[2]).wtp.signals.cwr_level_pct.value).toBe(53);
+      for (const value of [false, true, false]) {
+        wtpStore.state.signals.filter05_aiv2_open = { ...origClf, status: 'LIVE', quality: 'good', value };
+        wsManager.broadcastWtp();
+      }
+      expect(sent.slice(3).map((raw) => JSON.parse(raw).wtp.signals.filter05_aiv2_open.value)).toEqual([false, true, false]);
     } finally {
       wtpStore.state.signals.cwr_level_pct = origLevel;
       wtpStore.state.signals.clf01_run = origClf;
+      wtpStore.state.signals.filter05_aiv2_open = origAir;
       (fakeWs as unknown as { readyState: number }).readyState = 3; // CLOSED
       wsManager.broadcastHeartbeat(); // Triggers cleanup of fakeWs
       vi.useRealTimers();

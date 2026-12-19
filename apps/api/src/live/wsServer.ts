@@ -205,7 +205,7 @@ class WebSocketManager {
     if (this.lastWtpBroadcastAt === 0) return true;
     if ((wtpStore.state.sourceStatus ?? null) !== this.lastWtpSourceStatus) return true;
     for (const [id, signal] of Object.entries(wtpStore.state.signals)) {
-      const isDiscrete = id.endsWith('_run') || id.endsWith('_trip');
+      const isDiscrete = typeof signal.value === 'boolean' || id.endsWith('_run') || id.endsWith('_trip');
       const sig = isDiscrete
         ? `${String(signal.value)}|${signal.quality}|${signal.status}`
         : `${signal.quality}|${signal.status}`;
@@ -218,7 +218,7 @@ class WebSocketManager {
     this.lastWtpSourceStatus = wtpStore.state.sourceStatus ?? null;
     this.lastWtpSignalSignature.clear();
     for (const [id, signal] of Object.entries(wtpStore.state.signals)) {
-      const isDiscrete = id.endsWith('_run') || id.endsWith('_trip');
+      const isDiscrete = typeof signal.value === 'boolean' || id.endsWith('_run') || id.endsWith('_trip');
       const sig = isDiscrete
         ? `${String(signal.value)}|${signal.quality}|${signal.status}`
         : `${signal.quality}|${signal.status}`;

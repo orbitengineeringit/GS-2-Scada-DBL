@@ -3,6 +3,12 @@
 # Implementation Status & Acceptance Matrix
 ## Project: DBL Gandhisagar Package, District Neemuch — 12-OHT Monitoring WebSCADA
 
+### Signed-in branding and removal of Trends
+
+The signed-in header shows the supplied Orbit logo and “Powered By Orbit Engineering Solutions”. The client requested removal of Trends across all plants. This supersedes earlier trend feature entries. The dashboard and OHT cards retain current readings. Reports, exports, historical records and alarms remain available. The retired page falls back to Home, old detail tab links open the mimic, and the retired API route returns 404. Process report summaries no longer include the sparkline array. No stored readings were removed.
+
+Local checks passed with `pnpm build`, `pnpm lint`, `pnpm typecheck` and `pnpm test` (9 contracts, 96 API, 106 web). `node scripts/verify_branding.cjs` passed in local simulation at nine dashboard widths from 320 to 1440 px. It also checked station pages, Reports, Alarms and old links at 360 and 1440 px. Screenshots are in `test-results/branding/`. No production deployment or live PLC verification was performed for this change.
+
 **Product Specification:** `PRD.md` v1.0  
 **Operating Standard:** `AGENTS.md` & `.agents/skills/*`  
 **Overall Status:** **PROTOTYPE / STAGING VERIFIED — ALL AUTOMATED & RESPONSIVE GATES PASSING (PRODUCTION SIGN-OFF BLOCKED PENDING EXTERNAL INFRASTRUCTURE & SITE CALIBRATION)**
@@ -511,3 +517,47 @@ Verification on the local build
 - `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` passed with 193 tests (9 contracts, 88 API, 96 web). Vite still warns about large chunks.
 - `node scripts/verify_water_route.cjs` passed using an authenticated local MQTT fixture in Chrome. All 16 beds and dashboard bars showed 50% at 1.75 m. Subsequent packets confirmed empty, full, over-range and a 25% update without reloading.
 - Chrome simulation screenshots at 1440×800, 768×1024 and 360×800 showed all 16 beds with no Fit overflow. Additional fixed DEMO samples verified the drawn water heights across the range, including the 360 px close-up. Evidence is local under `test-results/filter-level/`. No hosted deployment, site PLC or physical handset verification.
+
+## CLF pipe joints
+
+- The three flash mixer feeds now share continuous metal and water paths up to the clarifier sockets. The front collector covers the crossings and its branch highlights blend into the header. The same geometry serves the overview, CLF section and single clarifier views.
+- Local checks passed for lint, typecheck, build, 193 tests and the loopback water route script. Chrome simulation at 1440, 768 and 360 px showed three feeds and no Fit overflow. See `test-results/clf-joints/` for flow and zero-flow close-ups. No deployment or field changes.
+
+## Intake VT motor colours
+
+- Intake and the WTP overview use the same motor drawing. RUN is green, OFF red, a confirmed trip amber, and unknown or conflicting feedback grey. Pump motion still uses the original feedback and hydraulic conditions. The IPS and other WTP pump renderers already use green for RUN and red for OFF.
+- Local lint, typecheck, build and 203 tests passed. The loopback MQTT water route check verified the P-02 motor changed from green to red on stop. Chrome simulation at 1440, 768 and 360 px covered Intake and WTP in light and dark themes. Screenshots under `test-results/motors/` use separate demo feeds for the two pages. No site deployment.
+
+## WTP blower animation
+
+- Overview and blower detail share the fan intake effect and air lines. Fresh RUN feedback enables the corresponding branch. Either running blower enables one common duct animation towards the filter. This illustrates direction only. Air volume and individual filter air delivery are unmeasured.
+- Lint, typecheck, build and 204 tests passed. Local Chrome DEMO at 1440, 768 and 360 px verified both single-blower combinations, both running, both stopped, reduced motion and Fit sizing. Unit cases also cover trip conflicts, bad quality, stale and offline. Local evidence in `test-results/blower/` includes a 6.8 second clip sampled at 20 fps. No physical blower or production deployment was involved.
+
+## Clarifier inlet fills and outlet tees
+
+- The silver inlet bores now carry a continuous illustrative fill to the sockets even when stationary. Only fresh forward inlet flow animates them. CLF-2 and CLF-3 join the horizontal collector vertically. The first outlet retains its required bend.
+- Local build, lint, typecheck, 205 tests and the loopback water-route check passed. Chrome DEMO checks covered 1440, 768 and 360 px. Zoomed flowing and stationary previews are in `test-results/clf-tees/`. No deployment.
+
+## Parallel wash pump piping
+
+- The wash-water diagram uses static fill in both branches when either pump runs, with travel confined to the running branches and the downstream header. When both stop, positive CWR and backwash levels support stationary suction and discharge fill respectively. The tank outlet to the filters has no inferred motion. Fill illustrates the pipe contents and does not indicate measured flow.
+- Shared sludge, drying, recirculation, alum and lime discharge lines use the same distinction between stationary fill and travel. Independent media and headers remain separate.
+- Local build, lint, typecheck and 206 tests passed. Chrome simulation checked the four wash pump combinations at 1440, 768 and 360 px with no Fit overflow. Evidence under `test-results/wash/` includes a 6.8 second demo. No deployment or changes to field data.
+
+### WTP filter waste collector
+
+- Connected the schematic filter bank waste collector to the collecting sump in Overview and added the matching inlet in Sludge. Fresh tank level positions the falling stream and ripples.
+- Local pnpm build, lint, typecheck and 206 tests passed. Rebuilt web and reran both SludgeDetail cases after the final alignment. Chrome demo Fit checks at 1440, 768 and 360 px recorded zero overflow. Evidence in `test-results/waste/`. No deployment.
+
+### WTP valve-based backwash and clarifier indications
+
+- Site clarification supersedes the original waste meter assumption. The adapter uses existing valve feedback for all 16 filter beds. Their wash paths drive bed, tank outlet, collector and sump animation. The demo simulates Filter 11. Flash mixer motor state is independent of incoming water. CLF 1 and 2 show actuator position. CLF bridge feedback remains unavailable.
+- Read-only live WTP packets on 19 December 2026 at 17:11:47 and 17:11:52 IST produced 246 observations each in a local in-memory store. All wash paths were closed, both actuators were closed and mixer RUN and TRIP were false. BIV1 trip inputs were true on beds 2, 9 and 16. Verify polarity and confirm the positive case during a field wash.
+- Local build, typecheck, lint and 209 tests passed. Browser simulation checked Overview, CLF, Filter and Sludge at 1440 and 360 px with zero Fit overflow. Evidence under `test-results/backwash/`. No production deployment.
+
+### WTP live demonstration and feedback audit, 19 December 2026
+
+- Updated the Gandhisagar station adapter, shared WTP views and live readings. Discrete valve and path changes now bypass analog WebSocket coalescing and persistence sampling. Tests cover rapid transitions with the database writer mocked. Deploy the API, contracts and web bundle together. The site alias resolves the new bindings. Custom tag maps require a separate update.
+- Authenticated loopback Chrome with the configured MQTT gateway, in-memory history and simulation disabled received 342 fresh signals of 365 at 17:53:24.800 IST. All 28 mapped WTP drives had live run and trip bits. Six were running. The remaining 23 signals were 17 unavailable MFM values and six unresolved filter outlet positions. A hydraulic mismatch is flagged for on-site review in DECISIONS.md. No positive air scour or backwash cycle was observed during capture.
+- Verified overview, CLF, chemical, filter, blower, CWR and sludge at 1440 x 800 and 360 x 800. All 14 Fit views had zero measured viewport overflow. Evidence under test-results/wtp-live includes the timestamped WTP-Live.mp4, desktop and mobile PNGs, WTP-feedback.csv and metrics.json.
+- pnpm build, typecheck, lint and test succeeded. Contracts 9, API 96, web 109. Vite reported a large bundle warning. No production deployment, database changes, controller actions or MQTT writes.

@@ -96,7 +96,6 @@ async function run() {
       ['/oht', 'select[aria-label=Status]'],
       ['/history', '#history-interval'],
       ['/alarms?plant=wtp', '.trip-area select'],
-      ['/trends?plant=intake', signal],
     ]) {
       await p.goto(stack.origin + path);
       await open(loc);

@@ -11,7 +11,13 @@ import { env } from '../config/env.js';
 import { ProcessStore } from './processStore.js';
 
 function validValue(id: WtpSignalId, value: number | boolean) {
-  if (id.endsWith('_run') || id.endsWith('_trip'))
+  if (
+    id.endsWith('_run') ||
+    id.endsWith('_trip') ||
+    id.endsWith('_backwash_path') ||
+    id.endsWith('_open') ||
+    id.includes('_actuator_')
+  )
     return typeof value === 'boolean';
   if (typeof value !== 'number') return false;
   if (id.endsWith('_pf')) return Math.abs(value) <= 1;
@@ -124,6 +130,11 @@ export function createWtpDemoPacket(seq: number, now: number) {
       else if (id.endsWith('_ntu') || id.endsWith('_mgl'))
         value = 1 + 0.25 * wave;
       else if (id.endsWith('_bar')) value = 2.4 + 0.6 * wave;
+      else if (id.endsWith('_backwash_path'))
+        value = id === 'filter11_backwash_path' && seq % 30 < 23;
+      else if (id.includes('_actuator_')) value = id.endsWith('_closed');
+      else if (id.endsWith('_open')) value = false;
+      else if (id === 'filter11_flow_m3h' && seq % 30 < 23) value = 0;
       else if (id.startsWith('filter') && id.endsWith('_flow_m3h'))
         value = 138 + 33 * wave;
       else value = 540 + 110 * wave;

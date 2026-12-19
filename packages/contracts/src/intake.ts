@@ -138,7 +138,6 @@ export const ProcessSummarySchema = z.object({
   minimum: z.number().finite().nullable(),
   maximum: z.number().finite().nullable(),
   latest: IntakeValueSchema,
-  trend: z.array(z.number().finite()).max(16),
 });
 export type ProcessSummary = z.infer<typeof ProcessSummarySchema>;
 export const IntakeHistoryResponseSchema = z.object({

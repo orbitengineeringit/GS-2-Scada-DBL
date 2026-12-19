@@ -140,7 +140,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
       }
       const currentMs = Number.isFinite(sampledMs) ? sampledMs : prev.sampledMs;
       const elapsed = currentMs - prev.sampledMs;
-      const isStateSignal = r.signal.endsWith('_run') || r.signal.endsWith('_trip');
+      const isStateSignal = typeof r.value === 'boolean' || r.signal.endsWith('_run') || r.signal.endsWith('_trip');
       const valueChanged = r.value !== prev.value;
       const qualityChanged = r.quality !== prev.quality;
       const isNullOrMissing = r.value === null || r.quality === 'missing';
@@ -389,7 +389,6 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
         const stats = new Map<string, ProcessSummary>();
         for (const row of rows) {
           const r: ProcessSummary = stats.get(row.signal) ?? {
-            trend: [],
             signal: row.signal,
             count: 0,
             valid: 0,
@@ -403,7 +402,6 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
             r.valid++;
             const num = toProcessNumericValue(row.value);
             if (num !== null) {
-              if (r.count <= 16) r.trend.unshift(num);
               r.average =
                 (r.average ?? 0) + (num - (r.average ?? 0)) / r.valid;
               r.minimum = Math.min(r.minimum ?? num, num);
@@ -436,7 +434,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
           const stats = await client.query(
             cte +
               `, measured AS (
-            SELECT *, row_number() OVER(PARTITION BY signal ORDER BY bucket DESC) AS position,
+            SELECT *,
               CASE
                 WHEN quality='good' AND jsonb_typeof(value)='number' THEN value::text::float8
                 WHEN quality='good' AND value IN ('true'::jsonb, '"ON"'::jsonb) THEN 1::float8
@@ -444,10 +442,9 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
               END AS reading FROM filtered
           ), totals AS (
             SELECT signal,count(*)::int AS count, (count(*) FILTER(WHERE quality='good' AND value <> 'null'::jsonb))::int AS valid,
-              avg(reading) AS average,min(reading) AS minimum,max(reading) AS maximum,max(bucket) AS stamp,
-              COALESCE(array_agg(reading ORDER BY bucket) FILTER(WHERE position<=16 AND reading IS NOT NULL), '{}'::float8[]) AS trend
+              avg(reading) AS average,min(reading) AS minimum,max(reading) AS maximum,max(bucket) AS stamp
             FROM measured GROUP BY signal
-          ) SELECT t.signal,t.count,t.valid,t.trend,t.average,t.minimum,t.maximum,CASE WHEN f.quality='good' THEN f.value END AS latest
+          ) SELECT t.signal,t.count,t.valid,t.average,t.minimum,t.maximum,CASE WHEN f.quality='good' THEN f.value END AS latest
             FROM totals t JOIN filtered f ON t.signal=f.signal AND t.stamp=f.bucket`,
             args,
           );

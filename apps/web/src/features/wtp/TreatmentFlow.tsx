@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { WaterRoute } from '../process/WaterMotion.js';
 import {
   Pipe,
@@ -9,9 +10,19 @@ import {
 // These three silver risers pass behind the cyan collector. The central
 // riser is offset from CLF-2's outlet and the flash mixer drive shaft.
 const feeds = [
-  { x: 603, d: 'M603 277V261Q603 250 591 242L561 220Q549 212 538 192L504 153' },
-  { x: 626, d: 'M626 277V155' },
-  { x: 712, d: 'M712 277V261Q712 250 725 242L760 218Q771 211 778 188L809 153' },
+  {
+    x: 603,
+    route: 'M603 277V261C603 242 565.5 225 545 201',
+    cx: 504,
+    cy: 153,
+  },
+  { x: 626, route: 'M626 277', cx: 626, cy: 155 },
+  {
+    x: 712,
+    route: 'M712 277V261C712 242 747.5 225 768 201',
+    cx: 809,
+    cy: 153,
+  },
 ];
 
 export function ClarifierFeeds() {
@@ -22,50 +33,61 @@ export function ClarifierFeeds() {
       <title>
         Flash mixer to clarifiers · schematic based on common inlet flow
       </title>
-      {feeds.map(({ x, d }, i) => (
-        <g key={x} data-clf-inlet={i + 1}>
-          <Pipe d={d} size={10.6} />
-          {inlet !== null && inlet > 0 && (
+      {feeds.map(({ x, route, cx, cy }, i) => {
+        // One continuous tube and water path, in front of the tank wall.
+        const d = route + (x === cx ? 'V' + cy : `L${cx} ${cy}`);
+        return (
+          <g key={x} data-clf-inlet={i + 1}>
+            <ellipse
+              cx={cx}
+              cy={cy}
+              rx="7.4"
+              ry="6.2"
+              fill="#455156"
+              stroke="#a5afb3"
+              strokeWidth=".8"
+            />
+            <Pipe d={d} size={10.6} />
             <WaterRoute
               d={d}
-              size={5.7}
-              moving
+              size={7.5}
+              moving={inlet !== null && inlet > 0}
               speed={1.6}
               evidence="process"
             />
-          )}
-          <g transform={`translate(${x} 0)`}>
-            <rect
-              x="-8"
-              y="258"
-              width="16"
-              height="5"
-              rx="1"
-              fill={paint('steel')}
-              stroke="#697371"
-              strokeWidth=".65"
-            />
-            <rect
-              x="-6"
-              y="264"
-              width="12"
-              height="3.5"
-              rx="1"
-              fill={paint('aluminium')}
-              stroke="#7e8d8a"
-              strokeWidth=".5"
-            />
-            <ellipse
-              cy="277"
-              rx="5"
-              ry="1.6"
-              fill="#34535b"
-              stroke="#c0d3d1"
-              strokeWidth=".7"
-            />
+            <g transform={`translate(${x} 0)`}>
+              <rect
+                x="-8"
+                y="258"
+                width="16"
+                height="5"
+                rx="1"
+                fill={paint('steel')}
+                stroke="#697371"
+                strokeWidth=".65"
+              />
+              <rect
+                x="-6"
+                y="264"
+                width="12"
+                height="3.5"
+                rx="1"
+                fill={paint('aluminium')}
+                stroke="#7e8d8a"
+                strokeWidth=".5"
+              />
+              <ellipse
+                cy="277"
+                rx="5"
+                ry="1.6"
+                fill="#34535b"
+                stroke="#c0d3d1"
+                strokeWidth=".7"
+              />
+            </g>
           </g>
-        </g>
-      ))}
+        );
+      })}
     </g>
   );
 }
@@ -74,6 +96,8 @@ const collector =
   'M465 164V184Q465 197 479 197H934Q945.5 197 945.5 208.5V281Q945.5 292 956.5 292H974';
 
 export function ClarifierManifold() {
+  const paint = useMaterial();
+  const uid = useId().replace(/[^a-z0-9]/gi, '') + 'clf';
   const inlet = useReading('inlet_flow_m3h').number;
   const clarified = useReading('clarified_flow_m3h');
   const last = useActiveFilterColumn();
@@ -88,39 +112,77 @@ export function ClarifierManifold() {
     illustrate || (clarified.number !== null && clarified.number > 0);
   return (
     <g data-wtp-route="clf-to-filters" pointerEvents="none">
-      {[656, 845].map((x) => (
-        <Pipe key={x} d={`M${x} 164V197`} size={17.5} tone="aqua" />
-      ))}
-      <Pipe d={collector} size={17.5} tone="aqua" id="clarified_flow_m3h" />
-      {illustrate && (
-        <WaterRoute
-          d={collector}
-          size={12.6}
-          moving
-          speed={1.65}
-          evidence="process"
-        />
-      )}
-      {[656, 845].map((x) => (
-        <g key={x}>
-          <path
-            d={`M${x} 164V190Q${x} 197 ${x + 7} 197`}
-            fill="none"
-            stroke="#1dc7e6"
-            strokeWidth="12.6"
+      <defs>
+        <clipPath id={uid + 'ports'}>
+          <rect x="430" y="163" width="570" height="160" />
+        </clipPath>
+        <linearGradient
+          id={uid + 'fade'}
+          gradientUnits="userSpaceOnUse"
+          x1="0"
+          x2="0"
+          y1="191"
+          y2="197"
+        >
+          <stop stopColor="white" />
+          <stop offset="1" stopColor="white" stopOpacity="0" />
+        </linearGradient>
+        <mask
+          id={uid + 'merge'}
+          maskUnits="userSpaceOnUse"
+          x="640"
+          y="163"
+          width="245"
+          height="44"
+        >
+          <rect
+            x="640"
+            y="163"
+            width="245"
+            height="44"
+            fill={`url(#${uid}fade)`}
           />
-          {forward && (
+        </mask>
+      </defs>
+      <g clipPath={`url(#${uid}ports)`}>
+        {[656, 845].map((x) => (
+          <Pipe key={x} d={`M${x} 160V189`} size={17.5} tone="aqua" />
+        ))}
+        <Pipe d={collector} size={17.5} tone="aqua" id="clarified_flow_m3h" />
+        {illustrate && (
+          <WaterRoute
+            d={collector}
+            size={12.6}
+            moving
+            speed={1.65}
+            evidence="process"
+          />
+        )}
+        {[656, 845].map((x) => (
+          <g key={x} mask={`url(#${uid}merge)`}>
+            {/* A straight tee meets the uninterrupted horizontal bore. */}
             <WaterRoute
-              d={`M${x} 164V190Q${x} 197 ${x + 7} 197H${x + 21}`}
+              d={`M${x} 164V197`}
               size={12.6}
-              moving
-              waveOnly
+              moving={forward}
               speed={1.65}
-              merge
               evidence="process"
             />
-          )}
-        </g>
+          </g>
+        ))}
+      </g>
+      {[465, 656, 845].map((x) => (
+        <rect
+          key={x}
+          x={x - 12}
+          y="160"
+          width="24"
+          height="6"
+          rx="1.3"
+          fill={paint('steel')}
+          stroke="#576972"
+          strokeWidth=".75"
+        />
       ))}
     </g>
   );

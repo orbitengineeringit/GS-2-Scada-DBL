@@ -54,13 +54,11 @@ flowchart TD
         AuthCtx["Argon2id Session Guard"]
         ProcessView["P&ID Process Mimic\n(Dynamic SVG Water & Animated Flow)"]
         Dashboard["Executive Dashboard\n(N/12 Fleet Reporting & Hero Tank)"]
-        Trends["Interactive Trends Engine\n(Min/Max/Avg & Rate of Change)"]
         HistoryUI["Historical Explorer\n(IST Filter + Cursor Pagination)"]
 
         WSClient --> Zustand
         Zustand --> ProcessView
         Zustand --> Dashboard
-        Zustand --> Trends
     end
 
     RTU -->|MQTT Publish| MQTT
@@ -239,7 +237,9 @@ DBL OHT SCADA/
 
 ## Intake Well
 
-Open **Intake** on the dashboard, or go to `/intake` after signing in. Select a pump or transmitter to inspect its feedback, quality, age and trend. The mobile instrument list provides the same information as the diagram. Open **WTP** or visit `/wtp` for the treatment plant process diagram, equipment inspection, trends and records. The [WTP commissioning runbook](docs/RUNBOOK.md#water-treatment-plant) describes tag mapping and local validation. Open **IPS** at `/ips` to select IPS-1, IPS-3, IPS-4, IPS-6, IPS-7.1, IPS-8, IPS-12, IPS-17, IPS-18 or IPS-20. Each station has its own read-only mimic, signal details, trends and records. See the [IPS configuration](docs/RUNBOOK.md#ips-stations).
+After sign-in, the header displays the Orbit logo and **Powered By Orbit Engineering Solutions**. Use Reports for historical readings and exports.
+
+Open **Intake** on the dashboard, or go to `/intake` after signing in. Select a pump or transmitter to inspect its feedback, quality and age. The mobile instrument list provides the same information as the diagram. Open **WTP** or visit `/wtp` for the treatment plant process diagram, equipment inspection and records. The [WTP commissioning runbook](docs/RUNBOOK.md#water-treatment-plant) describes tag mapping and local validation. Open **IPS** at `/ips` to select IPS-1, IPS-3, IPS-4, IPS-6, IPS-7.1, IPS-8, IPS-12, IPS-17, IPS-18 or IPS-20. Each station has its own read-only mimic, signal details and records. See the [IPS configuration](docs/RUNBOOK.md#ips-stations).
 
 The project's default configuration subscribes to the Intake and WTP topics below. For an isolated development demonstration, use a local test broker and memory storage, remove both `MQTT_INTAKE_TOPIC` and `MQTT_WTP_TOPIC` from the active environment files, set both tag maps to `{}`, and enable `ENABLE_DEMO_SIMULATOR=true`. Start the API and web app with `pnpm dev`. The gateway generates the explicitly labelled simulated observations.
 
@@ -257,17 +257,17 @@ With `INTAKE_TAG_MAP=contract-ids` and `WTP_TAG_MAP=contract-ids`, publishers us
 
 ## WTP process sections · 2026-12-13
 
-Open /wtp and select CLF, Chemical, Filter, Blower, CWR or Sludge pump for a separate read-only mimic. Direct links use /wtp?section=clf with clf, chemical, filter, blower, cwr or sludge. Tap an instrument for quality, age and trend access. See [mobile walkthrough](docs/evidence/wtp/sections-mobile.mp4) recorded in simulation.
+Open /wtp and select CLF, Chemical, Filter, Blower, CWR or Sludge pump for a separate read-only mimic. Direct links use /wtp?section=clf with clf, chemical, filter, blower, cwr or sludge. Tap an instrument for quality and age. See [mobile walkthrough](docs/evidence/wtp/sections-mobile.mp4) recorded in simulation.
 
 
 ## CWR instruments · 2026-12-14
 
-Open WTP > CWR > MFM-1 or Pump Temperature. Direct links are /wtp?section=cwr&view=mfm and /wtp?section=cwr&view=temperature. Select a reading for its trend. On mobile, choose one meter feeder at a time.
+Open WTP > CWR > MFM-1 or Pump Temperature. Direct links are /wtp?section=cwr&view=mfm and /wtp?section=cwr&view=temperature. On mobile, choose one meter feeder at a time.
 
 
 ## Plant reports and alarms
 
-Select Intake, WTP, IPS or OHTs in Home, Trends, Reports or Alarms. Navigation retains the selected plant and IPS station. For example, open /history?plant=ips&station=IPS-07.1 or /alarms?plant=wtp. An unqualified /history or /alarms opens the OHT view. Use /history?oht=OHT-06 for an individual tank.
+Select Intake, WTP, IPS or OHTs in Home, Reports or Alarms. Navigation retains the selected plant and IPS station. For example, open /history?plant=ips&station=IPS-07.1 or /alarms?plant=wtp. An unqualified /history or /alarms opens the OHT view. Use /history?oht=OHT-06 for an individual tank.
 
 Process reports support a single signal or all signals, rolling windows and IST dates up to 31 days inclusive. A bucket contains the last observation per signal. Refresh updates the history window. CSV uses the same bounds, signal and resolution across pages, with UTC timestamps and a Plant column. The operator screen shows IST.
 

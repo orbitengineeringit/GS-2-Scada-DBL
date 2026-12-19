@@ -16,7 +16,7 @@ import { title } from '../ips/ipsSource.js';
 
 type Plant = (typeof processSections)[number]['to'];
 export const LastIps = createContext<IpsStationId>(IPS_STATION_IDS[0]);
-const sharedPages = ['/dashboard', '/trends', '/history', '/alarms'];
+const sharedPages = ['/dashboard', '/history', '/alarms'];
 
 export function scopeParams(plant: Plant, station: IpsStationId, oht?: string) {
   const params = new URLSearchParams();

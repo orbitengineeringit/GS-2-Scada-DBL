@@ -13,7 +13,6 @@ import {
 import { matchesOhtSearch } from '../features/ohts/ohtGridUtils.js';
 import { GoogleMapsLocationButton } from '../components/scada/GoogleMapsLocationButton.js';
 import { OHTDetailProcess } from '../components/scada/OHTDetailProcess.js';
-import { TrendsModal } from '../components/trends/TrendsModal.js';
 import {
   DetailViews,
   useDetailView,
@@ -21,12 +20,11 @@ import {
 } from '../features/process/DetailViews.js';
 import { AlarmPanel } from './AlarmPanel.js';
 import { OhtHistory } from './HistoryPage.js';
-import { OhtTrends } from './TrendsPage.js';
 
 export function OHTDetailPage() {
   const { ohtId } = useParams();
   const navigate = useNavigate();
-  const { panel: activeTab, setPanel } = useDetailView([], '');
+  const { panel: activeTab, setPanel } = useDetailView();
   const validOhtId = OHT_IDS.find((id) => id === ohtId) ?? OHT_IDS[0];
   const ohtMetadataList = useOhtMetadataList();
   const metadata = ohtMetadataList.find((m) => m.id === validOhtId);
@@ -34,10 +32,6 @@ export function OHTDetailPage() {
   const ohtsLiveMap = useLiveTelemetryStore((s) => s.ohts);
   const connected = useLiveTelemetryStore((s) => s.wsConnected);
   const pillRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [expandedMetric, setExpandedMetric] = useState<
-    'level_pct' | 'flow_m3h' | 'totalizer_m3' | 'chlorine_mg_l'
-  >('level_pct');
-  const [trendsModalOpen, setTrendsModalOpen] = useState(false);
   const [pillFilterMode, setPillFilterMode] = useState<'all' | 'live'>('all');
   const [pillSearch, setPillSearch] = useState('');
 
@@ -289,35 +283,16 @@ export function OHTDetailPage() {
           key={validOhtId}
           state={liveState}
           metadata={metadata}
-          onOpenTrendsModal={() => {
-            setExpandedMetric('level_pct');
-            setTrendsModalOpen(true);
-          }}
         />
       ) : (
         <div className="detail-content" key={validOhtId}>
           {activeTab === 'alarms' ? (
             <AlarmPanel embedded />
-          ) : activeTab === 'history' ? (
-            <OhtHistory embedded />
           ) : (
-            <OhtTrends
-              tank={validOhtId}
-              expand={(metric) => {
-                setExpandedMetric(metric);
-                setTrendsModalOpen(true);
-              }}
-            />
+            <OhtHistory embedded />
           )}
         </div>
       )}
-      {/* Embedded Trends Modal */}
-      <TrendsModal
-        isOpen={trendsModalOpen}
-        onClose={() => setTrendsModalOpen(false)}
-        ohtId={validOhtId}
-        initialMetric={expandedMetric}
-      />
     </div>
   );
 }

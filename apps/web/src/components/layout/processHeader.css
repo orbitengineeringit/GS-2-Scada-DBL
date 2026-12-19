@@ -12,3 +12,40 @@
     height: 18px;
   }
 }
+
+.orbit-credit {
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: 500;
+}
+.orbit-credit strong {
+  display: block;
+  font-size: 12px;
+}
+@media (min-width: 1280px) and (max-width: 1399px) {
+  .app-primary-nav > a {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 767px) {
+  .app-header-inner .app-header-row {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 0;
+  }
+  .orbit-credit {
+    order: 3;
+    flex: 0 0 100%;
+    justify-content: center;
+    padding-bottom: 3px;
+    font-size: 11px;
+  }
+  .orbit-credit img {
+    width: 27px;
+    height: 27px;
+  }
+  .orbit-credit strong {
+    display: inline;
+    font-size: 11px;
+  }
+}

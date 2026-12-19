@@ -4,6 +4,36 @@ import {
   isValidTelemetryTimestamp,
 } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
+import { filterKeys } from '../config/siteTags.js';
+
+// The valve path is an indication, not a measured flow or an auto-start command.
+// Never combine limits from different MQTT packets.
+function filterFeedback(
+  data: Record<string, unknown>,
+  bed: number,
+  valveName: string,
+) {
+  function open(valve: string) {
+    const key = `PLCnext_Arp_Plc_Eclr_MAPPING1_FB${bed}_${valve}_`;
+    const a = data[key + 'OPEN_FB_DI'],
+      b = data[key + 'CLOSE_FB_DI'];
+    if (
+      data[key + 'TRIP_FB_DI'] !== false ||
+      typeof a !== 'boolean' ||
+      typeof b !== 'boolean' ||
+      a === b
+    )
+      return null;
+    return a;
+  }
+  if (valveName !== 'BACKWASH_PATH') return open(valveName);
+  const outlet = open('BOV'),
+    first = open('BIV1'),
+    second = open('BIV2');
+  if (outlet === false || (first === false && second === false)) return false;
+  if (outlet === true && (first === true || second === true)) return true;
+  return null;
+}
 
 const WARN_INTERVAL_MS = 60_000;
 const MAX_WARN_KEYS = 256;
@@ -57,7 +87,10 @@ export function ingestStation<T>(
         onStateChange?: () => void;
       },
     ) => T[];
-    markSourceStale: (ms: number, sourceStatus?: 'live' | 'stale' | 'offline' | 'visu_off') => boolean;
+    markSourceStale: (
+      ms: number,
+      sourceStatus?: 'live' | 'stale' | 'offline' | 'visu_off',
+    ) => boolean;
   },
   id: string,
   raw: unknown,
@@ -70,15 +103,29 @@ export function ingestStation<T>(
     warnRateLimited(id, 'retained', 'ignored retained station packet');
     return [];
   }
-  if (!raw || typeof raw !== 'object' || !('station_id' in raw))
+  if (!raw || typeof raw !== 'object' || !('station_id' in raw)) {
+    // Legacy packets may deliver ordinary tags, never internal calculations.
+    if (
+      id === 'WTP-01' &&
+      raw &&
+      typeof raw === 'object' &&
+      'signals' in raw &&
+      raw.signals &&
+      typeof raw.signals === 'object' &&
+      Object.keys(raw.signals).some((key) => filterKeys.has(key))
+    )
+      return [];
     return store.ingest(raw, false, now);
+  }
   const parsed = packet.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     warnRateLimited(
       id,
       'invalid_schema',
-      issue ? `${issue.path.join('.') || '<root>'}: ${issue.message}` : 'zod validation failed',
+      issue
+        ? `${issue.path.join('.') || '<root>'}: ${issue.message}`
+        : 'zod validation failed',
     );
     return [];
   }
@@ -99,11 +146,19 @@ export function ingestStation<T>(
     return [];
   }
   if (p.tags_live > p.tags_total) {
-    warnRateLimited(id, 'tags_count_invalid', `live=${p.tags_live} total=${p.tags_total}`);
+    warnRateLimited(
+      id,
+      'tags_count_invalid',
+      `live=${p.tags_live} total=${p.tags_total}`,
+    );
     return [];
   }
   if (Math.floor(Date.parse(p.ts_ist) / 1000) !== p.ts_unix) {
-    warnRateLimited(id, 'ts_mismatch', `ts_ist=${p.ts_ist} ts_unix=${p.ts_unix}`);
+    warnRateLimited(
+      id,
+      'ts_mismatch',
+      `ts_ist=${p.ts_ist} ts_unix=${p.ts_unix}`,
+    );
     return [];
   }
   if (!isValidTelemetryTimestamp(p.ts_ist, now, DEFAULT_MAX_FUTURE_SKEW_MS)) {
@@ -128,6 +183,15 @@ export function ingestStation<T>(
   }
   const signals: Record<string, unknown> = Object.create(null);
   for (const tag of Object.values(store.mapping) as string[]) {
+    const point = id === 'WTP-01' && filterKeys.get(tag);
+    if (point) {
+      const value =
+        p.status === 'live' && p.tags_live > 0 && p.last_rx_age_sec !== null
+          ? filterFeedback(p.data, point.bed, point.valve)
+          : null;
+      signals[tag] = { value, quality: value === null ? 'missing' : 'good' };
+      continue;
+    }
     // Do NOT inject synthetic { value: null, quality: 'missing' } rows for tags
     // omitted from a partial packet. Explicit nulls in p.data are preserved honestly.
     if (!Object.hasOwn(p.data, tag)) continue;

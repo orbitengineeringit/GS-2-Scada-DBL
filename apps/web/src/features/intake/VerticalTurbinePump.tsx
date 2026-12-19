@@ -67,19 +67,20 @@ function ColumnFlange({
 export function VerticalTurbinePump({
   x,
   strainerXOffset,
-  running,
+  status,
   hydraulic,
   animateImpeller,
   detail,
 }: {
   x: number;
   strainerXOffset: number;
-  running: boolean;
+  status: string;
   hydraulic?: boolean;
   animateImpeller: boolean;
   detail: boolean;
 }) {
   const id = 'vt' + useId().replace(/[^a-z0-9]/gi, '');
+  const running = status === 'RUN';
   const casing = 'url(#' + id + '-casing)';
   const vane = `url(#${id}-blade)`;
   const hub = `url(#${id}-hub)`;
@@ -332,8 +333,7 @@ export function VerticalTurbinePump({
       />
       <ColumnFlange y={461} finish={flange} radius={39} />
 
-      {/* Static motor skin. The coupling and bowl section below are separate live parts. */}
-      <TurbineMotor casing={casing} flange={flange} />
+      <TurbineMotor id={id + '-motor'} status={status} />
       <path
         d="M40 347c0 9-3 11-2 20"
         fill="none"

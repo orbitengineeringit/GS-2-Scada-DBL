@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ArrowRight, Maximize2, Minimize2, Waves, X } from 'lucide-react';
+import { ArrowRight, Maximize2, Minimize2, X } from 'lucide-react';
 import { INTAKE_SIGNAL_IDS, type IntakeSignalId } from '@dbl-scada/contracts';
 import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { IntakeScene } from './IntakeScene.js';
@@ -108,10 +108,7 @@ export function IntakePage() {
   // Retain the last numeric readings while reconnecting, but stop motion.
   const sceneState = connected ? state : null;
   const [client] = useState(() => new QueryClient());
-  const { panel, setPanel, trend } = useDetailView(
-    INTAKE_SIGNAL_IDS,
-    'flow_m3h',
-  );
+  const { panel, setPanel } = useDetailView();
   const [selected, setSelected] = useState<IntakeSignalId | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -469,10 +466,9 @@ export function IntakePage() {
         ) : (
           <div className="detail-content">
             <IntakeRecords
-              key={panel + trend}
+              key={panel}
               panel={panel}
               state={connected ? state : null}
-              initialSignal={trend}
             />
           </div>
         )}
@@ -554,15 +550,6 @@ export function IntakePage() {
                     </div>
                   ))}
                 </dl>
-                <button
-                  onClick={() => {
-                    dialog.current?.close();
-                    setPanel('trends', selected);
-                  }}
-                >
-                  <Waves size={17} />
-                  View trend
-                </button>
               </section>
             </div>
           </dialog>

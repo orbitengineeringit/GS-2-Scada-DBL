@@ -40,16 +40,44 @@ export function SuctionStrainer() {
   );
 }
 
-// The motor, coupling and guard share the pump centreline at x=0.
-export function TurbineMotor({
-  casing,
-  flange,
-}: {
-  casing: string;
-  flange: string;
-}) {
+// Keep the hydraulic casting blue. Only confirmed feedback colours the motor.
+const finishes = {
+  run: ['#034321', '#07843a', '#19d559', '#95ffaf'],
+  off: ['#62080e', '#bc1019', '#ff373c', '#ffaaa2'],
+  trip: ['#71300a', '#c05708', '#f59b17', '#ffe2a8'],
+  unknown: ['#273746', '#526374', '#899bab', '#dce5eb'],
+};
+
+export function TurbineMotor({ id, status }: { id: string; status: string }) {
+  const state =
+    status === 'RUN'
+      ? 'run'
+      : status === 'OFF'
+        ? 'off'
+        : status === 'TRIP'
+          ? 'trip'
+          : 'unknown';
+  const [rim, base, face, glint] = finishes[state];
+  const casing = `url(#${id})`;
+  const flange = `url(#${id}-edge)`;
   return (
-    <g data-vt-motor="" stroke="#042e4a" strokeWidth=".7">
+    <g data-vt-motor="" data-motor-state={state} stroke={rim} strokeWidth=".7">
+      <defs>
+        <linearGradient id={id}>
+          <stop stopColor={rim} />
+          <stop offset=".1" stopColor={base} />
+          <stop offset=".29" stopColor={face} />
+          <stop offset=".38" stopColor={glint} />
+          <stop offset=".47" stopColor={face} />
+          <stop offset=".8" stopColor={base} />
+          <stop offset="1" stopColor={rim} />
+        </linearGradient>
+        <linearGradient id={id + '-edge'}>
+          <stop stopColor={rim} />
+          <stop offset=".38" stopColor={base} />
+          <stop offset="1" stopColor={rim} />
+        </linearGradient>
+      </defs>
       <rect x="-28" y="279" width="56" height="68" rx="5" fill={flange} />
       <path
         d="M-30 284V268Q-30 257-20 257Q0 254 20 257Q30 258 30 268V284Q0 280-30 284Z"
@@ -63,7 +91,7 @@ export function TurbineMotor({
       <path
         d="M-27 264Q-25 257-8 258M-28 269Q-3 266 27 269"
         fill="none"
-        stroke="#a7ecff"
+        stroke={glint}
         opacity=".5"
       />
       <path d="M-30 282Q0 279 30 282V285Q0 282-30 285Z" fill={flange} />
@@ -87,7 +115,7 @@ export function TurbineMotor({
             />
             <path
               d="M-1 289v50"
-              stroke={i < 10 ? '#80dcff' : '#2983a5'}
+              stroke={i < 10 ? glint : face}
               strokeWidth=".56"
             />
           </g>
@@ -98,7 +126,7 @@ export function TurbineMotor({
       <path d="M27 319h10v21H27Z" fill={flange} />
       <rect x="32" y="317" width="14" height="27" rx="1" fill={casing} />
       <rect x="35" y="318" width="11" height="24" rx="1" fill={flange} />
-      <path d="M36 319h9M36 321v18" stroke="#55abcf" />
+      <path d="M36 319h9M36 321v18" stroke={glint} />
       <rect x="37" y="344" width="6" height="4" fill={steel} />
       <path d="M-30 342H30V349H-30Z" fill={flange} />
       {[-25, -10, 10, 25].map((x) => (

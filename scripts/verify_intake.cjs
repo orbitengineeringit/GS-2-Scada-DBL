@@ -1197,7 +1197,7 @@ async function runBrowser(stack, engine) {
       }
     });
     await record(
-      'phone instrument detail, rotation, trends, history and export',
+      'phone instrument detail, rotation, history and export',
       async () => {
         await page.setViewportSize({ width: 360, height: 800 });
         await navigateWithOhtMetadata(() => page.goto(origin + '/dashboard'));
@@ -1221,14 +1221,7 @@ async function runBrowser(stack, engine) {
         assert.ok(await dialog.isVisible());
         await noOverflow(page);
         await page.setViewportSize({ width: 360, height: 800 });
-        await dialog.getByRole('button', { name: /trend/i }).click();
-        await page
-          .getByRole('group', { name: 'Compare signals' })
-          .getByRole('button', {
-            name: /^(Pump 03|P-03 run feedback)$/i,
-            pressed: true,
-          })
-          .waitFor();
+        await dialog.getByRole('button', { name: 'Close instrument details' }).click();
         const history = page
           .getByText('Historical Records', { exact: true })
           .first();

@@ -86,6 +86,11 @@ async function main() {
           0,
         );
         assert.match(await totalizer.innerText(), /555/);
+        const motors = () =>
+          scene
+            .locator('[data-vt-motor]')
+            .evaluateAll((nodes) => nodes.map((el) => el.dataset.motorState));
+        assert.deepEqual(await motors(), ['off', 'run', 'off', 'off']);
         publish({ p02_run: false, totalizer_m3: 556 });
         await until(
           async () =>
@@ -93,6 +98,7 @@ async function main() {
             (await totalizer.innerText()).includes('556'),
           'Header stops on loss of RUN',
         );
+        assert.deepEqual(await motors(), Array(4).fill('off'));
         publish({ flow_m3h: 0, totalizer_m3: 557 });
         await until(
           async () => (await totalizer.innerText()).includes('557'),

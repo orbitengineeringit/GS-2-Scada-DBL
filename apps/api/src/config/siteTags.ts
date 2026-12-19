@@ -1,3 +1,33 @@
+import { WTP_FILTERS, WTP_FILTER_VALVES } from '@dbl-scada/contracts';
+
+// These are internal packet adapter keys, never PLC node IDs.
+const washKey = (n: string) => `derived:filter${n}:wash-path`;
+const filterPoints = WTP_FILTERS.flatMap((n) =>
+  ['backwash_path', ...WTP_FILTER_VALVES].map((v) => ({
+    id: 'filter' + n + '_' + (v === 'backwash_path' ? v : v + '_open'),
+    key: v === 'backwash_path' ? washKey(n) : 'derived:filter' + n + ':' + v,
+    bed: Number(n),
+    valve: v.toUpperCase(),
+  })),
+);
+export const filterKeys = new Map(filterPoints.map((p) => [p.key, p]));
+const plc = 'PLCnext_Arp_Plc_Eclr_';
+const cwrValves = ['275P1', '500P1', '500P2', '275P2', '22P1', '22P2'].flatMap(
+  (rating, i) => {
+    const base =
+      (i < 4 ? 'cwr_p0' + (i + 1) : 'booster_p0' + (i - 3)) + '_actuator_';
+    const limits = plc + 'NewProgram1_KW' + rating + '_ACT_';
+    const travel = plc + 'CWR_VLV_KW' + rating.replace('P', '_') + '_ACT_';
+    return [
+      [base + 'open', limits + 'OP_FB'],
+      [base + 'closed', limits + 'CL_FB'],
+      [base + 'trip', limits + 'TRIP_FB'],
+      [base + 'opening', travel + 'OPENING'],
+      [base + 'closing', travel + 'CLOSING'],
+    ];
+  },
+);
+
 // Site PLC bindings, 17 December 2026. Absent publisher tags remain unavailable.
 export const siteTags = {
   'INTAKE-01': {
@@ -129,6 +159,30 @@ export const siteTags = {
     p02_run: 'IPS20_P2_RUN',
   },
   'WTP-01': {
+    ...Object.fromEntries(filterPoints.map(({ id, key }) => [id, key])),
+    ...Object.fromEntries(cwrValves),
+    clf01_actuator_opening: plc + 'FB_AUTO_LOGIC1_CL1_OPENING',
+    clf01_actuator_closing: plc + 'FB_AUTO_LOGIC1_CL1_CLOSING',
+    clf02_actuator_opening: plc + 'FB_AUTO_LOGIC1_CL2_OPENING',
+    clf02_actuator_closing: plc + 'FB_AUTO_LOGIC1_CL2_CLOSING',
+    // CL3 is a PLC identifier. Its physical destination is not verified.
+    cl3_actuator_open: plc + 'IO_MAPIING_CL3_OPEN_FB',
+    cl3_actuator_closed: plc + 'IO_MAPIING_CL3_CLOSE_FB',
+    cl3_actuator_trip: plc + 'IO_MAPIING_CL3_TRIP_FB',
+    cl3_actuator_opening: plc + 'WTP_PUMP_CL3_OPENING',
+    cl3_actuator_closing: plc + 'WTP_PUMP_CL3_CLOSING',
+    clf01_actuator_open:
+      'PLCnext_Arp_Plc_Eclr_MAPPING1_CLF1_ACTUATOR_OPEN_FB_DI',
+    clf01_actuator_closed:
+      'PLCnext_Arp_Plc_Eclr_MAPPING1_CLF1_ACTUATOR_CLOSE_FB_DI',
+    clf01_actuator_trip:
+      'PLCnext_Arp_Plc_Eclr_MAPPING1_CLF1_ACTUATOR_TRIP_FB_DI',
+    clf02_actuator_open:
+      'PLCnext_Arp_Plc_Eclr_MAPPING1_CLF2_ACTUATOR_OPEN_FB_DI',
+    clf02_actuator_closed:
+      'PLCnext_Arp_Plc_Eclr_MAPPING1_CLF2_ACTUATOR_CLOSE_FB_DI',
+    clf02_actuator_trip:
+      'PLCnext_Arp_Plc_Eclr_MAPPING1_CLF2_ACTUATOR_TRIP_FB_DI',
     flash_mixer_run: 'PLCnext_Arp_Plc_Eclr_IO_MAPIING_FLASH_MIXER_RUN_FB',
     alum01_pump_run: 'PLCnext_Arp_Plc_Eclr_IO_MAPIING_ALUM_PUMP1_OFB_DIM',
     alum01_mixer_run:

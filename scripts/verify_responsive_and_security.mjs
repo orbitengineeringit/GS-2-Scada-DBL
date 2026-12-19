@@ -43,7 +43,7 @@ const VIEWPORTS = [
 ];
 
 const PUBLIC_ROUTES = ['/login'];
-const PROTECTED_ROUTES = ['/dashboard', '/oht', '/oht/OHT-01', '/trends', '/alarms', '/history'];
+const PROTECTED_ROUTES = ['/dashboard', '/oht', '/oht/OHT-01', '/alarms', '/history'];
 const THEMES = ['light', 'dark'];
 
 const MIME_TYPES = {
@@ -762,8 +762,6 @@ async function main() {
       '/oht/OHT-01|360x800|dark',
       '/oht/OHT-01|768x1024|light',
       '/oht/OHT-01|1440x900|light',
-      '/trends|360x800|light',
-      '/trends|1440x900|dark',
       '/alarms|360x800|light',
       '/alarms|1440x900|light',
       '/history|360x800|light',

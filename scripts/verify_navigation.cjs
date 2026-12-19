@@ -37,10 +37,11 @@ async function main() {
       'oht',
       'history',
       'alarms',
-      'trends',
     ]) {
       await p.goto(stack.origin + '/' + path);
-      await nav.locator('a[aria-current="page"]').waitFor();
+      await nav
+        .locator('a[aria-current="page"]')
+        .waitFor({ state: 'attached' });
       await p.evaluate(() => document.fonts.ready);
       await p.waitForTimeout(350);
       const shape = await nav
@@ -52,7 +53,7 @@ async function main() {
             a.offsetHeight,
           ]),
         );
-      assert.equal(shape.length, 8);
+      assert.equal(shape.length, 7);
       console.log(
         path,
         shape.map((a) => a[1]),
@@ -62,37 +63,31 @@ async function main() {
       await fits();
       if (['intake', 'wtp'].includes(path)) await shot(path);
     }
+    await p.goto(stack.origin + '/history');
     const select = (name) =>
       p
-        .getByRole('group', { name: 'Trend source' })
+        .getByRole('group', { name: 'Report source' })
         .getByText(name, { exact: true })
         .click();
     for (const plant of ['Intake', 'WTP', 'IPS']) {
       await select(plant);
       if (plant === 'IPS') {
-        const station = p.getByRole('combobox', { name: 'Station' });
-        await station.waitFor();
+        const station = p.getByLabel('Station', { exact: true });
+        await station.waitFor({ state: 'attached' });
         assert.equal(await station.locator('option').count(), 10);
         await station.selectOption('IPS-04');
       }
       const signal = p.getByLabel('Signal', { exact: true });
-      await signal.waitFor();
+      await signal.waitFor({ state: 'attached' });
       console.log(plant, await signal.locator('option').count());
-      await p.locator('.process-trends [role=img]').waitFor();
       await fits();
-      await p.waitForTimeout(2300);
-      await shot(plant + '-trend');
-      const api = plant === 'IPS' ? 'ips/IPS-04' : plant.toLowerCase();
-      const response = p.waitForResponse((r) =>
-        r.url().includes('/api/v1/' + api + '/history?'),
-      );
-      await p.getByRole('button', { name: 'Historical', exact: true }).click();
-      assert.equal((await response).status(), 200);
     }
     await p.reload();
-    await p.locator('.process-trends [role=img]').waitFor();
+    await p
+      .getByLabel('Signal', { exact: true })
+      .waitFor({ state: 'attached' });
     assert.equal(
-      await p.getByRole('combobox', { name: 'Station' }).inputValue(),
+      await p.getByLabel('Station', { exact: true }).inputValue(),
       'IPS-04',
     );
     for (const width of [360, 320]) {
@@ -101,9 +96,9 @@ async function main() {
         await select(name);
         await (
           name === 'OHTs'
-            ? p.getByText('Cross-OHT Trends')
-            : p.locator('.process-trends [role=img]')
-        ).waitFor();
+            ? p.locator('#history-interval')
+            : p.locator('.process-report')
+        ).waitFor({ state: 'attached' });
         await fits();
         if (width === 360) await shot(name + '-mobile');
       }

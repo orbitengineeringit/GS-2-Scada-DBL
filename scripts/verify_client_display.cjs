@@ -21,7 +21,7 @@ const paths = [
     (n) => 'ips/IPS-' + n,
   ),
   ...['intake', 'wtp', 'ips', 'oht'].flatMap((z) =>
-    ['trends', 'history', 'alarms'].map((r) => r + '?plant=' + z),
+    ['history', 'alarms'].map((r) => r + '?plant=' + z),
   ),
 ];
 const banned =

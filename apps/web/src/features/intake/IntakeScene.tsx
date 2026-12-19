@@ -1822,7 +1822,7 @@ export function IntakeScene({
           <VerticalTurbinePump
             x={pump.x}
             strainerXOffset={pump.strainerXOffset}
-            running={pumpState(state, pump) === 'RUN'}
+            status={pumpState(state, pump)}
             hydraulic={canDraw(pump)}
             animateImpeller={animateImpeller}
             detail={slot?.name === pump.name}

@@ -41,7 +41,7 @@ async function run() {
         requests.push(new URL(r.url()).pathname);
     });
     const heading = p.locator(
-      '.intake-records h2,.process-report h1,.process-alarms h1,.process-trends h1',
+      '.intake-records h2,.process-report h1,.process-alarms h1',
     );
     const nav = async (page) => {
       const selector =
@@ -158,8 +158,6 @@ async function run() {
       await nav('alarms');
       await heading.filter({ hasText: 'IPS-7.1' }).waitFor();
       assert.equal(await p.locator('.trip-list button').count(), 2);
-      await nav('trends');
-      await heading.filter({ hasText: 'IPS-7.1' }).waitFor();
       await nav('dashboard');
       await p.locator('.plant-values').waitFor();
       assert.equal(
@@ -284,7 +282,7 @@ async function run() {
         400,
       );
       console.log(
-        'Desktop/mobile plant selection, scoped IPS CSV, alarms, trends, Home, OHT isolation, date limits and tabs passed',
+        'Desktop/mobile plant selection, scoped IPS CSV, alarms, Home, OHT isolation, date limits and tabs passed',
       );
     }
     assert.deepEqual(errors, []);

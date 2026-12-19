@@ -1153,12 +1153,6 @@ export const OHTGridPage: React.FC = () => {
                 Flow Summary (KLD)
               </h2>
             </div>
-            <Link
-              to="/trends"
-              className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline min-h-[44px] px-2 -mr-2 inline-flex items-center shrink-0"
-            >
-              Trends →
-            </Link>
           </div>
 
           <div className="w-full h-36 flex items-center justify-center">

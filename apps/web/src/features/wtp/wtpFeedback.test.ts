@@ -15,16 +15,25 @@ describe('site feedback', () => {
     expect(groupReading('lime_run', state)).toBeNull();
     expect(equipmentReading('clf01_agitator01_run', state)).toBe('—');
   });
-  it('uses the common pump on both lines and keeps trips visible', () => {
+  it('keeps shared pump feedback separate from unconfirmed destinations', () => {
     for (const p of ['01', '02', '03'] as const) {
       set(`chlorine_p${p}_trip`, false);
       set(`chlorine_p${p}_run`, p === '02');
     }
-    expect(equipmentReading('prechlorine_run', state)).toBe('RUN');
-    expect(equipmentReading('postchlorine_run', state)).toBe('RUN');
+    expect(equipmentReading('prechlorine_run', state)).not.toMatch(
+      /RUN|TRIP|OFF/,
+    );
+    expect(equipmentReading('postchlorine_run', state)).not.toMatch(
+      /RUN|TRIP|OFF/,
+    );
     set('chlorine_p03_trip', true);
-    expect(equipmentReading('postchlorine_run', state)).toBe('TRIP');
-    expect(equipmentReading('prechlorine_run', state)).toBe('RUN');
+    expect(equipmentReading('chlorine_p03_run', state)).toBe('TRIP');
+    expect(equipmentReading('postchlorine_run', state)).not.toMatch(
+      /RUN|TRIP|OFF/,
+    );
+    expect(equipmentReading('prechlorine_run', state)).not.toMatch(
+      /RUN|TRIP|OFF/,
+    );
   });
   it('includes mixers and excludes stale indications', () => {
     set('alum02_mixer_run', true);

@@ -167,13 +167,11 @@ async function run() {
       await nav.waitFor();
       assert.deepEqual(await tabs.evaluateAll((bs) => bs.map((b) => b.title)), [
         'Process Mimic & Instrumentation',
-        'Realtime & Historical Trends',
         'Historical Records',
         'Alarms',
       ]);
       for (const [i, tab] of [
         'process',
-        'trends',
         'history',
         'alarms',
       ].entries()) {
@@ -186,18 +184,6 @@ async function run() {
         }
         await p.evaluate(() => scrollTo(0, 0));
         await fit(name + '-' + tab);
-        if (tab === 'trends') {
-          const heading = p.locator('.detail-content h1').first();
-          assert.ok(
-            await heading.evaluate(
-              (h) =>
-                parseFloat(
-                  getComputedStyle(h.querySelector('span') ?? h).fontSize,
-                ) >= 18,
-            ),
-            name + ' trend heading',
-          );
-        }
         if (!i && name === 'wtp') {
           await checkWtpFit(p, snap);
         } else if (!i && name !== 'intake') {
@@ -238,7 +224,7 @@ async function run() {
       }
       await p.reload();
       await nav.waitFor();
-      assert.equal(await tabs.nth(3).getAttribute('aria-pressed'), 'true');
+      assert.equal(await tabs.nth(2).getAttribute('aria-pressed'), 'true');
       await tabs.first().focus();
       await p.keyboard.press('Enter');
       await p.waitForURL(stack.origin + '/' + path);
@@ -249,15 +235,15 @@ async function run() {
         await p.waitForURL('**/ips/IPS-07.1?tab=alarms');
       }
       if (name === 'oht') {
-        await p.goto(stack.origin + '/oht/OHT-03?tab=trends');
-        await p.getByRole('heading', { name: 'OHT-03 Trends' }).waitFor();
+        await p.goto(stack.origin + '/oht/OHT-03');
+        await nav.waitFor();
         assert.equal(
           await p
             .getByRole('button', { name: /Measured Flow|Totalizer Volume/ })
             .count(),
           0,
         );
-        await tabs.nth(2).click();
+        await tabs.nth(1).click();
         await p.locator('#history-interval').waitFor();
         assert.equal(await p.locator('#history-interval').inputValue(), '5m');
         assert.doesNotMatch(

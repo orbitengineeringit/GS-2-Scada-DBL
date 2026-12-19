@@ -25,7 +25,6 @@ import {
   Truck,
   Waves,
   X,
-  TrendingUp,
 } from 'lucide-react';
 import {
   WTP_SIGNAL_IDS,
@@ -36,6 +35,7 @@ import { formatIst } from '../intake/readings.js';
 import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { ProcessRecords } from '../process/ProcessRecords.js';
 import { WtpScene } from './WtpScene.js';
+import { activeAir, activeBackwash } from './WtpEquipment.js';
 import { SampleAge } from './SampleAge.js';
 import {
   formatStationStatusLabel,
@@ -92,13 +92,11 @@ function Detail({
   selected,
   select,
   close,
-  trend,
 }: {
   state: WtpLiveState | null;
   selected: Selection;
   select: (value: Selection) => void;
   close: () => void;
-  trend: (id: WtpSignalId) => void;
 }) {
   const [params, setParams] = useSearchParams();
   const connected = useLiveTelemetryStore((s) => s.wsConnected);
@@ -187,7 +185,9 @@ function Detail({
                   : area.title}
           </h2>
         </div>
-        {full && zone === 'filter' && !signal && <FilterGuide />}
+        {state?.isDemo && full && zone === 'filter' && !signal && (
+          <FilterGuide />
+        )}
         {full && zone === 'cwr' && !signal && (
           <nav className="cwr-nav" aria-label="CWR views">
             {[
@@ -253,7 +253,7 @@ function Detail({
         </nav>
       )}
       {instrument ? (
-        <CwrInstruments view={instrument} state={state} trend={trend} />
+        <CwrInstruments view={instrument} state={state} />
       ) : (
         <div className="wtp-detail-body">
           <div className="wtp-detail-scene" data-testid="wtp-detail-scene">
@@ -302,6 +302,9 @@ function Detail({
           {signal ? (
             <section className="wtp-detail-reading">
               <strong>{equipmentReading(signal, state)}</strong>
+              {signal.startsWith('cl3_') && (
+                <p>PLC CL3 valve. Equipment assignment unconfirmed.</p>
+              )}
               {absent ? (
                 <p>Reading unavailable</p>
               ) : derived ? (
@@ -322,9 +325,6 @@ function Detail({
                           ? 'TRIP'
                           : 'CLEAR'}
                     </p>
-                  )}
-                  {signal.includes('chlorine') && (
-                    <p>P2 is shared. Manual valve routing is unconfirmed.</p>
                   )}
                 </div>
               ) : (
@@ -358,10 +358,6 @@ function Detail({
                       </div>
                     ))}
                   </dl>
-                  <button className="wtp-primary" onClick={() => trend(signal)}>
-                    <TrendingUp size={16} />
-                    View trend
-                  </button>
                 </>
               )}
               <button className="wtp-back" onClick={() => select({ zone })}>
@@ -384,7 +380,23 @@ function Detail({
                     return (
                       <section className="wtp-bed" key={n}>
                         <h3>Filter {n}</h3>
-                        {['inlet_level_m', 'flow_m3h', 'inlet_level_pct']
+                        {[
+                          'inlet_level_m',
+                          'flow_m3h',
+                          'inlet_level_pct',
+                          'backwash_path',
+                          'aiv1_open',
+                          'aiv2_open',
+                          'fiv_open',
+                          'fov1_open',
+                          'fov2_open',
+                        ]
+                          .filter(
+                            (suffix) =>
+                              state?.signals[
+                                `filter${n}_${suffix}` as WtpSignalId
+                              ]?.status !== 'UNMAPPED',
+                          )
                           .filter(
                             (suffix) =>
                               suffix !== 'inlet_level_pct' ||
@@ -395,7 +407,7 @@ function Detail({
                                   ('filter' + n + '_' + suffix) as WtpSignalId
                                 ]?.status !== 'UNMAPPED'),
                           )
-                          .map((suffix, j) => {
+                          .map((suffix) => {
                             const id = ('filter' +
                               n +
                               '_' +
@@ -407,7 +419,17 @@ function Detail({
                                 data-wtp-signal={id}
                                 onClick={() => select({ zone, signal: id })}
                               >
-                                <span>{['Level', 'Flow', 'Fill'][j]}</span>
+                                <span>
+                                  {(
+                                    {
+                                      backwash_path: 'Wash path',
+                                      inlet_level_m: 'Level',
+                                      inlet_level_pct: 'Fill',
+                                      flow_m3h: 'Flow',
+                                    } as Record<string, string>
+                                  )[suffix] ??
+                                    suffix.split('_')[0].toUpperCase()}
+                                </span>
                                 <strong>{equipmentReading(id, state)}</strong>
                                 <small>
                                   {displayStatus(sample?.status)} ·{' '}
@@ -449,7 +471,8 @@ function Detail({
                     .filter(
                       (id) =>
                         !full ||
-                        (!id.endsWith('_trip') &&
+                        ((!id.endsWith('_trip') ||
+                          id.endsWith('_actuator_trip')) &&
                           !id.includes('_outlet_') &&
                           (state?.signals[id]?.status !== 'UNMAPPED' ||
                             groupMembers(id) ||
@@ -510,7 +533,15 @@ function FilterReadings({
           const bed = String(index + 1).padStart(2, '0');
           return (
             <div key={bed}>
-              <b>{bed}</b>
+              <b>
+                {bed}
+                {activeAir(state, 'filter' + bed) && (
+                  <small title="Blower running and air inlet open"> AIR</small>
+                )}
+                {activeBackwash(state, 'filter' + bed) && (
+                  <small title="Backwash path open"> BW</small>
+                )}
+              </b>
               {['inlet_level_m', 'flow_m3h'].map((key) => {
                 const id = ('filter' + bed + '_' + key) as WtpSignalId;
                 const sample = state?.signals[id];
@@ -542,10 +573,7 @@ export function WtpPage() {
   const state = useLiveTelemetryStore((store) => store.wtp);
   const connected = useLiveTelemetryStore((store) => store.wsConnected);
   const [client] = useState(() => new QueryClient());
-  const { panel, setPanel, trend } = useDetailView(
-    WTP_SIGNAL_IDS,
-    'inlet_flow_m3h',
-  );
+  const { panel, setPanel } = useDetailView();
   const mimic = useRef<HTMLDivElement>(null);
   const diagram = useDiagramFocus(panel === 'process');
   const compact = useMediaQuery('(max-width: 1050px)');
@@ -725,10 +753,7 @@ export function WtpPage() {
             <DiagramFocus
               focus={diagram}
               footer={dockAreas && areaNavigation}
-              title={
-                'WTP · ' +
-                formatStationStatusLabel(status, statusSummary)
-              }
+              title={'WTP · ' + formatStationStatusLabel(status, statusSummary)}
             >
               <div className="wtp-overview-fit" ref={mimic}>
                 <div
@@ -786,11 +811,10 @@ export function WtpPage() {
         ) : (
           <div className="detail-content">
             <ProcessRecords
-              key={panel + trend}
+              key={panel}
               source={source}
               panel={panel}
               state={connected ? state : null}
-              initialSignal={trend}
             />
           </div>
         )}
@@ -800,10 +824,6 @@ export function WtpPage() {
             select={select}
             state={state}
             close={() => select(null)}
-            trend={(id) => {
-              setPanel('trends', id);
-              setDetail(null);
-            }}
           />
         )}
       </div>
