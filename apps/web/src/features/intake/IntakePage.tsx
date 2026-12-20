@@ -11,6 +11,7 @@ import { INTAKE_SIGNAL_IDS, type IntakeSignalId } from '@dbl-scada/contracts';
 import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { IntakeScene } from './IntakeScene.js';
 import { IntakeRecords } from './IntakeRecords.js';
+import { IntakeIncomersPanel } from './IntakeIncomersPanel.js';
 import {
   formatStationStatusLabel,
   formatStationStatusNote,
@@ -19,12 +20,15 @@ import {
 } from '../wtp/wtpReadings.js';
 import {
   available,
+  formatIntakeValue,
   formatIst,
-  pressureValue,
+  formatVoltageKv,
+  incomerSlots,
+  incomerSummaryText,
+  incomerVisualState,
   pumpSlots,
   pumpState,
   signalLabel,
-  signalUnit,
 } from './readings.js';
 import './intake.css';
 import './closeup.css';
@@ -115,12 +119,17 @@ export function IntakePage() {
   const hasAgedSignals = Object.values(state?.signals ?? {}).some(
     (r) => r.sampledAt && ['STALE', 'OFFLINE'].includes(r.status),
   );
+  const hasMappedIncomers = incomerSlots.some((slot) =>
+    [slot.voltage, slot.current, slot.pf].some(
+      (id) => state?.signals[id]?.sampledAt,
+    ),
+  );
   useEffect(() => {
-    if (!hasAgedSignals && !selected) return;
+    if (!hasAgedSignals && !hasMappedIncomers && !selected) return;
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [hasAgedSignals, selected]);
+  }, [hasAgedSignals, hasMappedIncomers, selected]);
   const dialog = useRef<HTMLDialogElement>(null);
   const {
     zoom,
@@ -205,7 +214,7 @@ export function IntakePage() {
           ? 'TRIP'
           : 'Clear'
         : displayStatus(reading?.status);
-    return pressureValue(reading, signalUnit(id));
+    return formatIntakeValue(reading, id);
   };
   const detailValue = (id: IntakeSignalId) => {
     const v = value(id);
@@ -278,14 +287,26 @@ export function IntakePage() {
       selected === slot.pressure ||
       selected === slot.flow,
   );
+  const detailIncomer = incomerSlots.find(
+    (slot) =>
+      selected === slot.voltage ||
+      selected === slot.current ||
+      selected === slot.pf,
+  );
   const relatedSignals = detailSlot
     ? [detailSlot.run, detailSlot.trip, detailSlot.pressure, detailSlot.flow]
-    : ([
-        'flow_m3h',
-        'totalizer_m3',
-        'header_pressure_bar',
-        'well_level_pct',
-      ] as const);
+    : detailIncomer
+      ? [detailIncomer.voltage, detailIncomer.current, detailIncomer.pf]
+      : ([
+          'flow_m3h',
+          'totalizer_m3',
+          'header_pressure_bar',
+          'well_level_pct',
+        ] as const);
+  const detailVoltageKv =
+    selected?.endsWith('_v') && available(detail ?? undefined)
+      ? formatVoltageKv(detail?.value)
+      : null;
   const detailStatus =
     selected && notInstalled(selected)
       ? '—'
@@ -413,6 +434,34 @@ export function IntakePage() {
                 {pumpSlots.map((slot) =>
                   badge(slot.run, slot.name, slot.x + slot.labelOffset, 463),
                 )}
+                <div
+                  className="intake-incomer-summary"
+                  role="group"
+                  aria-label="Incomer supply summary"
+                  style={anchor(166, 255)}
+                  data-incomer-summary=""
+                >
+                  {incomerSlots.map((slot) => {
+                    const visual = incomerVisualState(sceneState, slot);
+                    return (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        data-incomer-summary-row={slot.id}
+                        data-incomer-mode={visual.mode}
+                        onClick={() => select(slot.voltage)}
+                      >
+                        <span
+                          className="intake-incomer-dot"
+                          data-mode={visual.mode}
+                          aria-hidden="true"
+                        />
+                        <strong>{slot.shortName}</strong>
+                        <span>{incomerSummaryText(sceneState, slot)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
                 <Link className="intake-destination" to="/wtp">
                   <span>
                     To WTP <ArrowRight aria-hidden="true" />
@@ -442,10 +491,19 @@ export function IntakePage() {
                 <b aria-hidden="true">→</b> Measured flow direction
               </span>
             </p>
+            <IntakeIncomersPanel
+              state={sceneState}
+              now={now}
+              onSelect={select}
+            />
             <section className="intake-instruments">
               <h2>Instrument readings</h2>
               <div>
-                {INTAKE_SIGNAL_IDS.filter(id=>state?.signals[id]?.status!=='UNMAPPED').map((id) => (
+                {INTAKE_SIGNAL_IDS.filter(
+                  (id) =>
+                    !/^incom[12]_/.test(id) &&
+                    state?.signals[id]?.status !== 'UNMAPPED',
+                ).map((id) => (
                   <button
                     key={id}
                     data-intake-signal={id}
@@ -529,6 +587,9 @@ export function IntakePage() {
                 aria-label="Instrument telemetry"
               >
                 <p className="intake-detail-value">{detailValue(selected)}</p>
+                {detailVoltageKv && (
+                  <p className="intake-detail-sub">{detailVoltageKv}</p>
+                )}
                 <dl>
                   {Object.entries({
                     Signal: selected,

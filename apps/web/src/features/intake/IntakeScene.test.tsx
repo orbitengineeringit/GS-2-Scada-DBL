@@ -93,4 +93,35 @@ describe('Intake common header', () => {
     expect(html).not.toContain('data-intake-header-motion="pump"');
     expect(html).not.toContain('data-vt-suction');
   });
+
+  it('drives DeckCabinet doors and feeder drop lines from honest incomer telemetry', () => {
+    const { state, draw } = fixture();
+    const unmapped = draw();
+    expect(unmapped).toContain('data-select-signal="incom1_voltage_v"');
+    expect(unmapped).toContain('data-select-signal="incom2_voltage_v"');
+    expect(unmapped).toContain('data-incomer-door="incom1" data-incomer-mode="PENDING"');
+    expect(unmapped).toContain('data-incomer-door="incom2" data-incomer-mode="PENDING"');
+    expect(unmapped).toContain('data-incomer-feeder="incom1" data-incomer-mode="PENDING" data-incomer-energized="no"');
+    expect(unmapped).not.toContain('data-incomer-pulse=');
+
+    state.signals.incom1_voltage_v = sample(6433.6);
+    state.signals.incom1_current_a = sample(18.4);
+    state.signals.incom2_voltage_v = sample(6433.6);
+    state.signals.incom2_current_a = sample(0);
+    const energized = draw();
+    expect(energized).toContain('data-incomer-door="incom1" data-incomer-mode="LOAD"');
+    expect(energized).toContain('data-incomer-door="incom2" data-incomer-mode="NO_LOAD"');
+    expect(energized).toContain('data-incomer-pulse="incom1"');
+    expect(energized).not.toContain('data-incomer-pulse="incom2"');
+
+    state.signals.incom1_voltage_v.status = 'OFFLINE';
+    const offline = draw();
+    expect(offline).toContain('data-incomer-door="incom1" data-incomer-mode="OFFLINE"');
+    expect(offline).not.toContain('data-incomer-pulse=');
+
+    const focused = renderToStaticMarkup(
+      <IntakeScene state={state} focus="incom1_voltage_v" />,
+    );
+    expect(focused).toContain('viewBox="80 280 205 205"');
+  });
 });

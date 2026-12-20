@@ -1,5 +1,197 @@
+import type { IntakeSignalId } from '@dbl-scada/contracts';
+import {
+  incomerSlots,
+  type IncomerSlot,
+  type IncomerVisualMode,
+  type IncomerVisualState,
+} from './readings.js';
+
 const steel = 'var(--intake-post)';
 const chrome = 'var(--intake-metal)';
+
+const incomerPalette: Record<
+  IncomerVisualMode,
+  {
+    core: string;
+    glow: string;
+    pulse: string | null;
+    screen: string;
+    led: string;
+    ledRim: string;
+    text: string;
+    dashed: boolean;
+  }
+> = {
+  LOAD: {
+    core: '#0ea578',
+    glow: '#22d3ee',
+    pulse: '#b7fff5',
+    screen: '#073c38',
+    led: '#10b981',
+    ledRim: '#065f46',
+    text: '#a7f3d0',
+    dashed: false,
+  },
+  NO_LOAD: {
+    core: '#0284c7',
+    glow: '#38bdf8',
+    pulse: null,
+    screen: '#0f3654',
+    led: '#f59e0b',
+    ledRim: '#92400e',
+    text: '#bae6fd',
+    dashed: false,
+  },
+  DEENERGIZED: {
+    core: '#5c6b78',
+    glow: 'none',
+    pulse: null,
+    screen: '#2b363e',
+    led: '#475569',
+    ledRim: '#1e293b',
+    text: '#cbd5e1',
+    dashed: false,
+  },
+  STALE: {
+    core: '#8492a0',
+    glow: 'none',
+    pulse: null,
+    screen: '#3c454e',
+    led: '#94a3b8',
+    ledRim: '#475569',
+    text: '#d8dee5',
+    dashed: true,
+  },
+  OFFLINE: {
+    core: '#7c8a97',
+    glow: 'none',
+    pulse: null,
+    screen: '#37414a',
+    led: '#94a3b8',
+    ledRim: '#475569',
+    text: '#cbd5e1',
+    dashed: true,
+  },
+  FAULT: {
+    core: '#8a8580',
+    glow: 'none',
+    pulse: null,
+    screen: '#423c39',
+    led: '#9ca3af',
+    ledRim: '#4b5563',
+    text: '#e5e7eb',
+    dashed: true,
+  },
+  PENDING: {
+    core: '#8a97a4',
+    glow: 'none',
+    pulse: null,
+    screen: '#49585e',
+    led: '#94a3b8',
+    ledRim: '#526068',
+    text: '#dbe4e8',
+    dashed: true,
+  },
+};
+
+export interface DeckIncomerDatum {
+  slot: IncomerSlot;
+  visual: IncomerVisualState;
+  readout: string;
+}
+
+const defaultDeckIncomers: readonly DeckIncomerDatum[] = incomerSlots.map(
+  (slot) => ({
+    slot,
+    visual: {
+      mode: 'PENDING',
+      label: 'PENDING',
+      energized: false,
+      loaded: false,
+    },
+    readout: '—',
+  }),
+);
+
+export function IncomerFeeders({
+  incomers = defaultDeckIncomers,
+}: {
+  incomers?: readonly DeckIncomerDatum[];
+}) {
+  return (
+    <g
+      aria-hidden="true"
+      pointerEvents="none"
+      data-incomer-feeders=""
+    >
+      {incomers.map(({ slot, visual }) => {
+        const pal = incomerPalette[visual.mode];
+        const x = slot.feederX;
+        const dash = pal.dashed ? '5 4' : undefined;
+        return (
+          <g
+            key={slot.id}
+            data-incomer-feeder={slot.id}
+            data-incomer-mode={visual.mode}
+            data-incomer-energized={visual.energized ? 'yes' : 'no'}
+          >
+            {/* Steel roof drop conduit backing */}
+            <rect
+              x={x - 10}
+              y="160"
+              width="20"
+              height="173"
+              fill="#263946"
+              fillOpacity="0.16"
+            />
+            <rect
+              x={x - 11}
+              y="326"
+              width="22"
+              height="8"
+              rx="2"
+              fill={chrome}
+              stroke="#44525c"
+              strokeWidth="0.7"
+            />
+            {[-6, 0, 6].map((dx) => (
+              <g key={dx}>
+                {visual.energized && pal.glow !== 'none' && (
+                  <path
+                    d={`M${x + dx} 162V328`}
+                    stroke={pal.glow}
+                    strokeWidth={visual.loaded ? '6.5' : '4.5'}
+                    strokeOpacity={visual.loaded ? '0.28' : '0.2'}
+                    strokeLinecap="round"
+                  />
+                )}
+                <path
+                  d={`M${x + dx} 162V328`}
+                  stroke={pal.core}
+                  strokeWidth="2.3"
+                  strokeDasharray={dash}
+                  strokeLinecap="round"
+                />
+                {visual.loaded && pal.pulse && (
+                  <path
+                    className="intake-incomer-pulse"
+                    data-incomer-pulse={slot.id}
+                    d={`M${x + dx} 162V328`}
+                    stroke={pal.pulse}
+                    strokeWidth="1.9"
+                    strokeDasharray="10 20"
+                    strokeLinecap="round"
+                    style={{ animationDelay: dx * 0.08 + 's' }}
+                  />
+                )}
+              </g>
+            ))}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
 
 export function SuctionStrainer() {
   return (
@@ -183,9 +375,20 @@ export function CouplingGuard({
   );
 }
 
-export function DeckCabinet() {
+export function DeckCabinet({
+  incomers = defaultDeckIncomers,
+  onSelect,
+}: {
+  incomers?: readonly DeckIncomerDatum[];
+  onSelect?: (id: IntakeSignalId) => void;
+}) {
   return (
-    <g transform="translate(125 333)" stroke="#525a5b" strokeWidth=".7">
+    <g
+      transform="translate(125 333)"
+      stroke="#525a5b"
+      strokeWidth=".7"
+      data-deck-cabinet=""
+    >
       <path d="M0 0H103L117 7V130L103 138H0Z" fill="#868c90" />
       <path d="M0 0H103V138H0Z" fill="#bec4c4" />
       <path d="M0 1H102M1 1V137" stroke="white" strokeWidth="2" />
@@ -193,36 +396,111 @@ export function DeckCabinet() {
       <rect x="30" y="11" width="41" height="15" rx="1" fill="#343e46" />
       <path d="M34 14H67V23H34Z" fill="#89989c" />
       <path d="M41 15V22M51 15V22M61 15V22" stroke="#495764" />
-      {[4, 52].map((x) => (
-        <g key={x} transform={'translate(' + x + ' 0)'}>
-          <rect y="31" width="46" height="96" rx="1.5" fill="#d9dad8" />
-          <path d="M1 126V32H45" stroke="#fff" fill="none" />
-          <rect x="13" y="39" width="20" height="14" rx="1" fill="#283236" />
-          <rect x="16" y="42" width="14" height="7" fill="#91a9aa" />
-          <path
-            d="M12 57H34M12 61H34M12 65H34"
-            stroke="#536068"
-            strokeWidth="1.7"
-            strokeDasharray="4 5"
-          />
-          <rect
-            x={x === 4 ? 38 : 5}
-            y="70"
-            width="3"
-            height="11"
-            rx="1"
-            fill="#2c3237"
-          />
-          {[2, 43].map((k) => (
-            <path
-              key={k}
-              d={'M' + k + ' 37v84'}
-              stroke="#777"
-              strokeDasharray="2 80"
+      {incomers.map(({ slot, visual, readout }) => {
+        const x = slot.doorX;
+        const pal = incomerPalette[visual.mode];
+        const title = `${slot.name} · ${visual.label}${readout && readout !== '—' ? ' · ' + readout : ''}`;
+        return (
+          <g
+            key={slot.id}
+            transform={'translate(' + x + ' 0)'}
+            data-select-signal={slot.voltage}
+            data-incomer-door={slot.id}
+            data-incomer-mode={visual.mode}
+            role={onSelect ? 'button' : undefined}
+            tabIndex={onSelect ? 0 : undefined}
+            aria-label={onSelect ? title : undefined}
+            onKeyDown={
+              onSelect
+                ? (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onSelect(slot.voltage);
+                    }
+                  }
+                : undefined
+            }
+          >
+            <title>{title}</title>
+            <rect y="31" width="46" height="96" rx="1.5" fill="#d9dad8" />
+            <path d="M1 126V32H45" stroke="#fff" fill="none" />
+            {/* Door status beacon */}
+            {visual.energized && pal.glow !== 'none' && (
+              <circle
+                cx="23"
+                cy="36"
+                r="5"
+                fill={pal.glow}
+                opacity={visual.loaded ? '0.45' : '0.32'}
+                stroke="none"
+              />
+            )}
+            <circle
+              cx="23"
+              cy="36"
+              r="2.4"
+              fill={pal.led}
+              stroke={pal.ledRim}
+              strokeWidth="0.6"
             />
-          ))}
-        </g>
-      ))}
+            {/* Backlit meter window */}
+            <rect
+              x="9"
+              y="41"
+              width="28"
+              height="15"
+              rx="1.2"
+              fill="#222c31"
+              stroke={visual.energized ? pal.core : '#525a5b'}
+              strokeWidth={visual.energized ? '1.1' : '0.7'}
+            />
+            <rect
+              x="11"
+              y="43"
+              width="24"
+              height="11"
+              rx="0.6"
+              fill={pal.screen}
+              stroke="none"
+            />
+            <text
+              x="23"
+              y="48.8"
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontFamily="monospace"
+              fontWeight="700"
+              fontSize="5.4"
+              fill={pal.text}
+              stroke="none"
+            >
+              {slot.shortName}
+            </text>
+            <path
+              d="M12 60H34M12 64H34M12 68H34"
+              stroke="#536068"
+              strokeWidth="1.7"
+              strokeDasharray="4 5"
+            />
+            <rect
+              x={x === 4 ? 38 : 5}
+              y="72"
+              width="3"
+              height="11"
+              rx="1"
+              fill="#2c3237"
+            />
+            {[2, 43].map((k) => (
+              <path
+                key={k}
+                d={'M' + k + ' 37v84'}
+                stroke="#777"
+                strokeDasharray="2 80"
+              />
+            ))}
+          </g>
+        );
+      })}
       <path d="M26 83L36 101H16Z" fill="#ffd740" stroke="#242d31" />
       <path d="M27 87L22 94H26L24 99L30 92H26Z" fill="#26232c" stroke="none" />
       <path

@@ -1,4 +1,9 @@
-import { DeckCabinet, LifeRing } from './IntakeHardware.js';
+import {
+  DeckCabinet,
+  IncomerFeeders,
+  LifeRing,
+  type DeckIncomerDatum,
+} from './IntakeHardware.js';
 import { HydraulicDefs } from '../process/HydraulicParts.js';
 import { WaterRoute } from '../process/WaterMotion.js';
 import { displayStatus } from '../process/displayStatus.js';
@@ -14,6 +19,9 @@ import {
 } from './IntakeWater.js';
 import {
   available,
+  incomerSlots,
+  incomerSummaryText,
+  incomerVisualState,
   pressureValue,
   pumpSlots,
   pumpState,
@@ -864,7 +872,13 @@ function Rails() {
     </g>
   );
 }
-function Foreground() {
+function Foreground({
+  incomers,
+  onSelect,
+}: {
+  incomers: readonly DeckIncomerDatum[];
+  onSelect?: (id: IntakeSignalId) => void;
+}) {
   return (
     <g>
       <path d="M0 470h1414v25H0Z" fill={concrete} />
@@ -1042,7 +1056,8 @@ function Foreground() {
         height="268.5"
         preserveAspectRatio="none"
       />
-      <DeckCabinet />
+      <IncomerFeeders incomers={incomers} />
+      <DeckCabinet incomers={incomers} onSelect={onSelect} />
     </g>
   );
 }
@@ -1558,7 +1573,13 @@ export function IntakeScene({
   if (slot) view = slot.x - 150 + ' 145 260 524';
   else if (focus === 'well_level_pct') view = '1110 465 450 215';
   else if (focus === 'header_pressure_bar') view = '825 83 188 160';
+  else if (focus?.startsWith('incom')) view = '80 280 205 205';
   else if (focus) view = '1228 139 205 100';
+  const incomers: DeckIncomerDatum[] = incomerSlots.map((incomer) => ({
+    slot: incomer,
+    visual: incomerVisualState(state, incomer),
+    readout: incomerSummaryText(state, incomer),
+  }));
   const flow = state?.signals.flow_m3h;
   const measuredRate =
     available(flow) && typeof flow?.value === 'number' ? flow.value : null;
@@ -1626,7 +1647,7 @@ export function IntakeScene({
       <Materials prefix={prefix} />
       <StationShell />
       <IntakeWater state={state} layer="surface" />
-      <Foreground />
+      <Foreground incomers={incomers} onSelect={onSelect} />
       <path
         d={`M${headerStart} ${headerAxis}H1600`}
         stroke="#545d5e"

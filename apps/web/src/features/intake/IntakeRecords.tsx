@@ -16,6 +16,12 @@ export const intakeSource: ProcessSource<IntakeSignalId> = {
   signals: INTAKE_SIGNAL_IDS,
   label: signalLabel,
   unit: signalUnit,
+  group: (id) => {
+    if (id.startsWith('incom1_')) return 'Incomer 1';
+    if (id.startsWith('incom2_')) return 'Incomer 2';
+    const pump = /^pt?(\d{2})_/.exec(id);
+    return pump ? 'Pump ' + pump[1] : 'Inlet & header';
+  },
   parse: (data) => IntakeHistoryResponseSchema.parse(data),
 };
 
