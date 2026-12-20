@@ -19,7 +19,10 @@ import {
   INTAKE_SIGNAL_IDS,
   IPS_SIGNAL_IDS,
   WTP_SIGNAL_IDS,
+  IntakeLiveStateSchema,
   IntakeValueSchema,
+  createEmptyIntakeState,
+  processSignalUnit,
   formatProcessSignalLabel,
   normalizeProcessStoredValue,
   formatProcessDisplayValue,
@@ -443,6 +446,12 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(formatProcessSignalLabel('intake', 'totalizer_m3')).toBe('Totalized Flow');
     expect(formatProcessSignalLabel('intake', 'header_pressure_bar')).toBe('Header Pressure');
     expect(formatProcessSignalLabel('intake', 'well_level_pct')).toBe('Well Level');
+    expect(formatProcessSignalLabel('intake', 'incom1_voltage_v')).toBe('Incomer 1 Voltage');
+    expect(formatProcessSignalLabel('intake', 'incom1_current_a')).toBe('Incomer 1 Current');
+    expect(formatProcessSignalLabel('intake', 'incom1_pf')).toBe('Incomer 1 Power Factor');
+    expect(formatProcessSignalLabel('intake', 'incom2_voltage_v')).toBe('Incomer 2 Voltage');
+    expect(formatProcessSignalLabel('intake', 'incom2_current_a')).toBe('Incomer 2 Current');
+    expect(formatProcessSignalLabel('intake', 'incom2_pf')).toBe('Incomer 2 Power Factor');
 
     expect(formatProcessSignalLabel('IPS-04', 'p05_run')).toBe('Pump 05');
     expect(formatProcessSignalLabel('IPS-04', 'p05_trip')).toBe('Pump 05 Trip');
@@ -502,6 +511,9 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(formatProcessDisplayValue(true, '', 'p01_trip')).toBe('TRIP');
     expect(formatProcessDisplayValue(false, '', 'p01_trip')).toBe('CLEAR');
     expect(formatProcessDisplayValue(42.5, 'm³/h', 'flow_m3h')).toBe('42.5 m³/h');
+    expect(formatProcessDisplayValue(6433.6, 'V', 'incom1_voltage_v')).toBe('6,433.6 V');
+    expect(formatProcessDisplayValue(0, 'A', 'incom2_current_a')).toBe('0 A');
+    expect(formatProcessDisplayValue(0.92, '', 'incom1_pf')).toBe('0.92');
 
     expect(toProcessNumericValue(true)).toBe(1);
     expect(toProcessNumericValue('ON')).toBe(1);
@@ -514,5 +526,48 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(IntakeValueSchema.safeParse('ON').success).toBe(true);
     expect(IntakeValueSchema.safeParse('OFF').success).toBe(true);
     expect(IntakeValueSchema.safeParse('INVALID').success).toBe(false);
+  });
+
+  it('INTAKE-INCOMERS: Defines 26 intake signals, electrical units, and backfills older 20-signal snapshots', () => {
+    expect(INTAKE_SIGNAL_IDS).toHaveLength(26);
+    const incomerIds = [
+      'incom1_voltage_v',
+      'incom1_current_a',
+      'incom1_pf',
+      'incom2_voltage_v',
+      'incom2_current_a',
+      'incom2_pf',
+    ] as const;
+    for (const id of incomerIds) {
+      expect(INTAKE_SIGNAL_IDS).toContain(id);
+    }
+
+    expect(processSignalUnit('incom1_voltage_v')).toBe('V');
+    expect(processSignalUnit('incom2_voltage_v')).toBe('V');
+    expect(processSignalUnit('incom1_current_a')).toBe('A');
+    expect(processSignalUnit('incom2_current_a')).toBe('A');
+    expect(processSignalUnit('incom1_pf')).toBe('');
+    expect(processSignalUnit('incom2_pf')).toBe('');
+
+    const legacy = createEmptyIntakeState();
+    const legacySignals = { ...legacy.signals } as Record<string, unknown>;
+    for (const id of incomerIds) {
+      delete legacySignals[id];
+    }
+    expect(Object.keys(legacySignals)).toHaveLength(20);
+
+    const parsed = IntakeLiveStateSchema.parse({
+      ...legacy,
+      signals: legacySignals,
+    });
+    for (const id of incomerIds) {
+      expect(parsed.signals[id]).toEqual({
+        value: null,
+        quality: 'missing',
+        sampledAt: null,
+        receivedAt: null,
+        status: 'UNMAPPED',
+      });
+    }
   });
 });

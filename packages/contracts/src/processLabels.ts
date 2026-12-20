@@ -37,6 +37,12 @@ const INTAKE_EXACT_LABELS: Record<string, string> = {
   totalizer_m3: 'Totalized Flow',
   header_pressure_bar: 'Header Pressure',
   well_level_pct: 'Well Level',
+  incom1_voltage_v: 'Incomer 1 Voltage',
+  incom1_current_a: 'Incomer 1 Current',
+  incom1_pf: 'Incomer 1 Power Factor',
+  incom2_voltage_v: 'Incomer 2 Voltage',
+  incom2_current_a: 'Incomer 2 Current',
+  incom2_pf: 'Incomer 2 Power Factor',
 };
 
 const IPS_EXACT_LABELS: Record<string, string> = {

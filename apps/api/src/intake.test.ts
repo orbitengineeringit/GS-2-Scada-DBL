@@ -15,6 +15,7 @@ import {
   IpsLiveStateSchema,
   WtpLiveStateSchema,
   WtpRecordSchema,
+  INTAKE_SIGNAL_IDS,
   createEmptyIntakeState,
   createEmptyWtpState,
 } from '@dbl-scada/contracts';
@@ -123,6 +124,105 @@ describe('Intake signal isolation and recovery', () => {
       store.ingest({ ...packet(2, 0, {}), device_id: 'OHT-01' }, false, start),
     ).toEqual([]);
   });
+  it('validates Incomer-1 & Incomer-2 electrical ranges, populates demo mode, and keeps unmapped prod tags UNMAPPED', () => {
+    const incomerIds = [
+      'incom1_voltage_v',
+      'incom1_current_a',
+      'incom1_pf',
+      'incom2_voltage_v',
+      'incom2_current_a',
+      'incom2_pf',
+    ] as const;
+
+    // Default unmapped production state stays UNMAPPED
+    const prodUnmapped = new IntakeStore({}, 'unconfirmed', false, 3, 6);
+    prodUnmapped.setConnected(true);
+    for (const id of incomerIds) {
+      expect(prodUnmapped.state.signals[id]).toMatchObject({
+        value: null,
+        quality: 'missing',
+        status: 'UNMAPPED',
+      });
+    }
+
+    // Explicit INTAKE_TAG_MAP-style override maps incomers live cleanly
+    const mapped = new IntakeStore(
+      {
+        incom1_voltage_v: 'INC1_V',
+        incom1_current_a: 'INC1_A',
+        incom1_pf: 'INC1_PF',
+        incom2_voltage_v: 'INC2_V',
+        incom2_current_a: 'INC2_A',
+        incom2_pf: 'INC2_PF',
+      },
+      'unconfirmed',
+      false,
+      3,
+      6,
+    );
+    mapped.setConnected(true);
+
+    // Valid readings including 0, 6433.6, 50000, 1, -0.95
+    mapped.ingest(
+      packet(1, 0, {
+        INC1_V: good(6433.6),
+        INC1_A: good(25.4),
+        INC1_PF: good(-0.95),
+        INC2_V: good(0),
+        INC2_A: good(0),
+        INC2_PF: good(0),
+      }),
+      false,
+      start,
+    );
+    expect(mapped.state.signals.incom1_voltage_v).toMatchObject({ value: 6433.6, quality: 'good', status: 'LIVE' });
+    expect(mapped.state.signals.incom1_current_a).toMatchObject({ value: 25.4, quality: 'good', status: 'LIVE' });
+    expect(mapped.state.signals.incom1_pf).toMatchObject({ value: -0.95, quality: 'good', status: 'LIVE' });
+    expect(mapped.state.signals.incom2_voltage_v).toMatchObject({ value: 0, quality: 'good', status: 'LIVE' });
+    expect(mapped.state.signals.incom2_current_a).toMatchObject({ value: 0, quality: 'good', status: 'LIVE' });
+    expect(mapped.state.signals.incom2_pf).toMatchObject({ value: 0, quality: 'good', status: 'LIVE' });
+
+    // Boundary valid PF = 1 and voltage = 50000
+    mapped.ingest(
+      packet(2, 100, { INC1_V: good(50000), INC1_PF: good(1) }),
+      false,
+      start + 100,
+    );
+    expect(mapped.state.signals.incom1_voltage_v).toMatchObject({ value: 50000, status: 'LIVE' });
+    expect(mapped.state.signals.incom1_pf).toMatchObject({ value: 1, status: 'LIVE' });
+
+    // Out-of-range rejections become FAULT / null / bad
+    mapped.ingest(
+      packet(3, 200, {
+        INC1_V: good(-1),
+        INC1_A: good(-0.1),
+        INC1_PF: good(1.2),
+        INC2_V: good(60000),
+        INC2_PF: good(-1.1),
+      }),
+      false,
+      start + 200,
+    );
+    expect(mapped.state.signals.incom1_voltage_v).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
+    expect(mapped.state.signals.incom1_current_a).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
+    expect(mapped.state.signals.incom1_pf).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
+    expect(mapped.state.signals.incom2_voltage_v).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
+    expect(mapped.state.signals.incom2_pf).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
+
+    // Demo packet populates both incomers cleanly inside DEMO mode
+    const demoMap = Object.fromEntries(INTAKE_SIGNAL_IDS.map((id) => [id, id]));
+    const demo = new IntakeStore(demoMap, 'toward_wtp', true);
+    demo.ingest(createIntakeDemoPacket(1, start), false, start);
+    expect(demo.state.signals.incom1_voltage_v.status).toBe('DEMO');
+    expect(demo.state.signals.incom1_voltage_v.value).toBeGreaterThan(6000);
+    expect(demo.state.signals.incom1_current_a.value).toBeGreaterThan(0);
+    expect(demo.state.signals.incom1_pf.value).toBeGreaterThan(0.8);
+    expect(demo.state.signals.incom1_pf.value).toBeLessThanOrEqual(1);
+    expect(demo.state.signals.incom2_voltage_v).toMatchObject({ value: 0, status: 'DEMO' });
+    expect(demo.state.signals.incom2_current_a).toMatchObject({ value: 0, status: 'DEMO' });
+    expect(demo.state.signals.incom2_pf).toMatchObject({ value: 0, status: 'DEMO' });
+  });
+
   it('keeps demo observations out of the real history', async () => {
     const history = new IntakeHistory();
     const demo = new IntakeStore({ p03_run: 'p03_run' }, 'toward_wtp', true);
