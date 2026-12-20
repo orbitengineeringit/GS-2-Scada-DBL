@@ -11,7 +11,10 @@ import { INTAKE_SIGNAL_IDS, type IntakeSignalId } from '@dbl-scada/contracts';
 import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { IntakeScene } from './IntakeScene.js';
 import { IntakeRecords } from './IntakeRecords.js';
-import { IntakeIncomersPanel } from './IntakeIncomersPanel.js';
+import {
+  IntakeIncomersPanel,
+  PumpElectricalGrid,
+} from './IntakeIncomersPanel.js';
 import {
   formatStationStatusLabel,
   formatStationStatusNote,
@@ -26,6 +29,7 @@ import {
   incomerSlots,
   incomerSummaryText,
   incomerVisualState,
+  isAwaitingPoll,
   pumpSlots,
   pumpState,
   signalLabel,
@@ -285,7 +289,10 @@ export function IntakePage() {
       selected === slot.run ||
       selected === slot.trip ||
       selected === slot.pressure ||
-      selected === slot.flow,
+      selected === slot.flow ||
+      selected === slot.voltage ||
+      selected === slot.current ||
+      selected === slot.pf,
   );
   const detailIncomer = incomerSlots.find(
     (slot) =>
@@ -294,7 +301,15 @@ export function IntakePage() {
       selected === slot.pf,
   );
   const relatedSignals = detailSlot
-    ? [detailSlot.run, detailSlot.trip, detailSlot.pressure, detailSlot.flow]
+    ? [
+        detailSlot.run,
+        detailSlot.trip,
+        detailSlot.pressure,
+        detailSlot.flow,
+        detailSlot.voltage,
+        detailSlot.current,
+        detailSlot.pf,
+      ]
     : detailIncomer
       ? [detailIncomer.voltage, detailIncomer.current, detailIncomer.pf]
       : ([
@@ -307,14 +322,14 @@ export function IntakePage() {
     selected?.endsWith('_v') && available(detail ?? undefined)
       ? formatVoltageKv(detail?.value)
       : null;
-  const detailStatus =
-    selected && notInstalled(selected)
-      ? '—'
-      : detail
-        ? displayStatus(detail.status)
-        : connected
-          ? '—'
-          : 'OFFLINE';
+  const signalDisplayStatus = (id: IntakeSignalId) => {
+    if (notInstalled(id)) return '—';
+    const sig = state?.signals[id];
+    if (!sig) return connected ? '—' : 'OFFLINE';
+    if (isAwaitingPoll(sig)) return 'Awaiting poll';
+    return displayStatus(sig.status);
+  };
+  const detailStatus = selected ? signalDisplayStatus(selected) : '—';
   return (
     <QueryClientProvider client={client}>
       <div
@@ -496,12 +511,14 @@ export function IntakePage() {
               now={now}
               onSelect={select}
             />
+            <PumpElectricalGrid state={sceneState} onSelect={select} />
             <section className="intake-instruments">
               <h2>Instrument readings</h2>
               <div>
                 {INTAKE_SIGNAL_IDS.filter(
                   (id) =>
                     !/^incom[12]_/.test(id) &&
+                    !/^pump[1-4]_/.test(id) &&
                     state?.signals[id]?.status !== 'UNMAPPED',
                 ).map((id) => (
                   <button
@@ -570,13 +587,7 @@ export function IntakePage() {
                         <dt>{signalLabel(id)}</dt>
                         <dd>{detailValue(id)}</dd>
                         <dd className="intake-closeup-source">
-                          {notInstalled(id)
-                            ? '—'
-                            : state?.signals[id]
-                              ? displayStatus(state.signals[id].status)
-                              : connected
-                                ? '—'
-                                : 'OFFLINE'}
+                          {signalDisplayStatus(id)}
                         </dd>
                       </div>
                     ))}

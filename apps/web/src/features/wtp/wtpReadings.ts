@@ -178,14 +178,26 @@ export interface StationStatusSummary {
   unavailableCount: number;
 }
 
+const OPTIONAL_POLL_SIGNAL_RE = /^(incom[12]_|pump[1-4]_pf$)/;
+
+function isOptionalAwaitingPoll(id: string, signal: IntakeSignal) {
+  return (
+    OPTIONAL_POLL_SIGNAL_RE.test(id) &&
+    signal.status === 'UNKNOWN' &&
+    signal.quality === 'missing'
+  );
+}
+
 export function getStationStatusSummary(
   state: {
     signals: Record<string, IntakeSignal>;
   } | null,
 ): StationStatusSummary {
-  const mapped = Object.values(state?.signals ?? {}).filter(
-    (s) => s.status !== 'UNMAPPED',
-  );
+  const mapped = Object.entries(state?.signals ?? {})
+    .filter(
+      ([id, s]) => s.status !== 'UNMAPPED' && !isOptionalAwaitingPoll(id, s),
+    )
+    .map(([, s]) => s);
   let liveCount = 0;
   let staleCount = 0;
   let offlineCount = 0;

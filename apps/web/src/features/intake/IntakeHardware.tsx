@@ -82,6 +82,16 @@ const incomerPalette: Record<
     text: '#e5e7eb',
     dashed: true,
   },
+  AWAITING_POLL: {
+    core: '#8a97a4',
+    glow: 'none',
+    pulse: null,
+    screen: '#49585e',
+    led: '#94a3b8',
+    ledRim: '#526068',
+    text: '#dbe4e8',
+    dashed: true,
+  },
   PENDING: {
     core: '#8a97a4',
     glow: 'none',
@@ -105,7 +115,7 @@ const defaultDeckIncomers: readonly DeckIncomerDatum[] = incomerSlots.map(
     slot,
     visual: {
       mode: 'PENDING',
-      label: 'PENDING',
+      label: 'Pending mapping',
       energized: false,
       loaded: false,
     },
@@ -399,7 +409,11 @@ export function DeckCabinet({
       {incomers.map(({ slot, visual, readout }) => {
         const x = slot.doorX;
         const pal = incomerPalette[visual.mode];
-        const title = `${slot.name} · ${visual.label}${readout && readout !== '—' ? ' · ' + readout : ''}`;
+        const showReadout =
+          readout &&
+          readout !== '—' &&
+          (visual.mode === 'LOAD' || visual.mode === 'NO_LOAD');
+        const title = `${slot.name} · ${visual.label}${showReadout ? ' · ' + readout : ''}`;
         return (
           <g
             key={slot.id}

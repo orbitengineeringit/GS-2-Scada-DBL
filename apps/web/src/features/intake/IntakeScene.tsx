@@ -1567,7 +1567,15 @@ export function IntakeScene({
     ].map((name) => ['--intake-' + name, 'url(#' + prefix + '-' + name + ')']),
   ) as CSSProperties;
   const slot = pumpSlots.find((slot) =>
-    [slot.run, slot.trip, slot.flow, slot.pressure].some((id) => id === focus),
+    [
+      slot.run,
+      slot.trip,
+      slot.flow,
+      slot.pressure,
+      slot.voltage,
+      slot.current,
+      slot.pf,
+    ].some((id) => id === focus),
   );
   let view = '0 0 1600 680';
   if (slot) view = slot.x - 150 + ' 145 260 524';

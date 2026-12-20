@@ -123,5 +123,35 @@ describe('Intake common header', () => {
       <IntakeScene state={state} focus="incom1_voltage_v" />,
     );
     expect(focused).toContain('viewBox="80 280 205 205"');
+
+    // Mapped-but-null incomers render AWAITING_POLL without duplicating title text
+    state.signals.incom1_voltage_v = {
+      value: null,
+      sampledAt: '2026-12-18T00:00:00Z',
+      receivedAt: null,
+      status: 'UNKNOWN',
+      quality: 'missing',
+    };
+    const awaiting = draw();
+    expect(awaiting).toContain(
+      'data-incomer-door="incom1" data-incomer-mode="AWAITING_POLL"',
+    );
+    expect(awaiting).toContain('<title>Incomer 1 · Awaiting poll</title>');
+    expect(awaiting).not.toContain('Awaiting poll · Awaiting poll');
+    expect(awaiting).not.toContain('data-incomer-pulse="incom1"');
+  });
+
+  it('zooms onto the matching pump for pump1..4 electrical focus signals', () => {
+    const { state } = fixture();
+    for (const slot of pumpSlots) {
+      const expected = slot.x - 150 + ' 145 260 524';
+      for (const sig of [slot.voltage, slot.current, slot.pf]) {
+        const html = renderToStaticMarkup(
+          <IntakeScene state={state} focus={sig} />,
+        );
+        expect(html).toContain(`viewBox="${expected}"`);
+        expect(html).not.toContain('viewBox="1228 139 205 100"');
+      }
+    }
   });
 });

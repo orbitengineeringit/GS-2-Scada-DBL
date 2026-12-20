@@ -19,6 +19,8 @@ export const intakeSource: ProcessSource<IntakeSignalId> = {
   group: (id) => {
     if (id.startsWith('incom1_')) return 'Incomer 1';
     if (id.startsWith('incom2_')) return 'Incomer 2';
+    const pumpElec = /^pump([1-4])_/.exec(id);
+    if (pumpElec) return 'Pump 0' + pumpElec[1];
     const pump = /^pt?(\d{2})_/.exec(id);
     return pump ? 'Pump ' + pump[1] : 'Inlet & header';
   },

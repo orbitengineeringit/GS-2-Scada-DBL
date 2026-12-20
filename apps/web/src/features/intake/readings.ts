@@ -14,6 +14,9 @@ export const pumpSlots = [
     run: 'p01_run',
     trip: 'p01_trip',
     pressure: 'pt01_bar',
+    voltage: 'pump1_voltage_v',
+    current: 'pump1_current_a',
+    pf: 'pump1_pf',
   },
   {
     name: 'P-02',
@@ -28,6 +31,9 @@ export const pumpSlots = [
     run: 'p02_run',
     trip: 'p02_trip',
     pressure: 'pt02_bar',
+    voltage: 'pump2_voltage_v',
+    current: 'pump2_current_a',
+    pf: 'pump2_pf',
   },
   {
     name: 'P-03',
@@ -42,6 +48,9 @@ export const pumpSlots = [
     run: 'p03_run',
     trip: 'p03_trip',
     pressure: 'pt03_bar',
+    voltage: 'pump3_voltage_v',
+    current: 'pump3_current_a',
+    pf: 'pump3_pf',
   },
   {
     name: 'P-04',
@@ -56,6 +65,9 @@ export const pumpSlots = [
     run: 'p04_run',
     trip: 'p04_trip',
     pressure: 'pt04_bar',
+    voltage: 'pump4_voltage_v',
+    current: 'pump4_current_a',
+    pf: 'pump4_pf',
   },
 ] as const;
 export type PumpSlot = (typeof pumpSlots)[number];
@@ -91,6 +103,7 @@ export type IncomerVisualMode =
   | 'STALE'
   | 'OFFLINE'
   | 'FAULT'
+  | 'AWAITING_POLL'
   | 'PENDING';
 
 export interface IncomerVisualState {
@@ -108,6 +121,14 @@ export function available(reading: Reading) {
     reading.quality === 'good' &&
     (reading.status === 'LIVE' || reading.status === 'DEMO') &&
     reading.value !== null
+  );
+}
+
+export function isAwaitingPoll(reading: Reading): boolean {
+  return (
+    !!reading &&
+    reading.status === 'UNKNOWN' &&
+    reading.quality === 'missing'
   );
 }
 
@@ -226,6 +247,22 @@ export function incomerVisualState(
   if (voltage?.status === 'STALE') {
     return { mode: 'STALE', label: 'STALE', energized: false, loaded: false };
   }
+  if (isAwaitingPoll(voltage)) {
+    return {
+      mode: 'AWAITING_POLL',
+      label: 'Awaiting poll',
+      energized: false,
+      loaded: false,
+    };
+  }
+  if (!voltage || voltage.status === 'UNMAPPED') {
+    return {
+      mode: 'PENDING',
+      label: 'Pending mapping',
+      energized: false,
+      loaded: false,
+    };
+  }
   return { mode: 'PENDING', label: 'PENDING', energized: false, loaded: false };
 }
 
@@ -240,6 +277,7 @@ export function incomerMetricStatus(reading: Reading): string {
   }
   if (reading.status === 'OFFLINE') return 'OFFLINE';
   if (reading.status === 'STALE') return 'STALE';
+  if (isAwaitingPoll(reading)) return 'Awaiting poll';
   if (reading.status === 'DEMO' && available(reading)) return 'DEMO';
   if (reading.status === 'LIVE' && available(reading)) return 'LIVE';
   return 'PENDING';
@@ -252,6 +290,7 @@ export function incomerSummaryText(
   const visual = incomerVisualState(state, slot);
   if (visual.mode === 'DEENERGIZED') return 'No supply';
   if (visual.mode === 'PENDING') return 'Pending';
+  if (visual.mode === 'AWAITING_POLL') return 'Awaiting poll';
   if (
     visual.mode === 'STALE' ||
     visual.mode === 'OFFLINE' ||
@@ -303,6 +342,9 @@ export function signalLabel(signal: IntakeSignalId) {
     if (slot.run === signal) return pumpLabel;
     if (slot.trip === signal) return pumpLabel + ' Trip';
     if (slot.pressure === signal) return slot.pt + ' Pressure';
+    if (slot.voltage === signal) return pumpLabel + ' Voltage';
+    if (slot.current === signal) return pumpLabel + ' Current';
+    if (slot.pf === signal) return pumpLabel + ' Power Factor';
   }
   return {
     flow_m3h: 'Flow',
