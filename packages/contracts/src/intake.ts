@@ -28,6 +28,18 @@ export const INTAKE_SIGNAL_IDS = [
   'incom2_voltage_v',
   'incom2_current_a',
   'incom2_pf',
+  'pump1_voltage_v',
+  'pump1_current_a',
+  'pump1_pf',
+  'pump2_voltage_v',
+  'pump2_current_a',
+  'pump2_pf',
+  'pump3_voltage_v',
+  'pump3_current_a',
+  'pump3_pf',
+  'pump4_voltage_v',
+  'pump4_current_a',
+  'pump4_pf',
 ] as const;
 export const IntakeSignalIdSchema = z.enum(INTAKE_SIGNAL_IDS);
 export type IntakeSignalId = z.infer<typeof IntakeSignalIdSchema>;
@@ -72,7 +84,10 @@ export const IntakeLiveStateSchema = z.object({
     .transform((s) => ({
       ...Object.fromEntries(
         INTAKE_SIGNAL_IDS.filter(
-          (id) => id.endsWith('_flow_m3h') || /^incom[12]_/.test(id),
+          (id) =>
+            id.endsWith('_flow_m3h') ||
+            /^incom[12]_/.test(id) ||
+            /^pump[1-4]_/.test(id),
         ).map((id) => [
           id,
           {

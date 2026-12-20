@@ -452,6 +452,18 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(formatProcessSignalLabel('intake', 'incom2_voltage_v')).toBe('Incomer 2 Voltage');
     expect(formatProcessSignalLabel('intake', 'incom2_current_a')).toBe('Incomer 2 Current');
     expect(formatProcessSignalLabel('intake', 'incom2_pf')).toBe('Incomer 2 Power Factor');
+    expect(formatProcessSignalLabel('intake', 'pump1_voltage_v')).toBe('Pump 01 Voltage');
+    expect(formatProcessSignalLabel('intake', 'pump1_current_a')).toBe('Pump 01 Current');
+    expect(formatProcessSignalLabel('intake', 'pump1_pf')).toBe('Pump 01 Power Factor');
+    expect(formatProcessSignalLabel('intake', 'pump2_voltage_v')).toBe('Pump 02 Voltage');
+    expect(formatProcessSignalLabel('intake', 'pump2_current_a')).toBe('Pump 02 Current');
+    expect(formatProcessSignalLabel('intake', 'pump2_pf')).toBe('Pump 02 Power Factor');
+    expect(formatProcessSignalLabel('intake', 'pump3_voltage_v')).toBe('Pump 03 Voltage');
+    expect(formatProcessSignalLabel('intake', 'pump3_current_a')).toBe('Pump 03 Current');
+    expect(formatProcessSignalLabel('intake', 'pump3_pf')).toBe('Pump 03 Power Factor');
+    expect(formatProcessSignalLabel('intake', 'pump4_voltage_v')).toBe('Pump 04 Voltage');
+    expect(formatProcessSignalLabel('intake', 'pump4_current_a')).toBe('Pump 04 Current');
+    expect(formatProcessSignalLabel('intake', 'pump4_pf')).toBe('Pump 04 Power Factor');
 
     expect(formatProcessSignalLabel('IPS-04', 'p05_run')).toBe('Pump 05');
     expect(formatProcessSignalLabel('IPS-04', 'p05_trip')).toBe('Pump 05 Trip');
@@ -528,8 +540,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(IntakeValueSchema.safeParse('INVALID').success).toBe(false);
   });
 
-  it('INTAKE-INCOMERS: Defines 26 intake signals, electrical units, and backfills older 20-signal snapshots', () => {
-    expect(INTAKE_SIGNAL_IDS).toHaveLength(26);
+  it('INTAKE-ELECTRICAL: Defines 38 intake signals, electrical units, and backfills older 20- and 26-signal snapshots', () => {
+    expect(INTAKE_SIGNAL_IDS).toHaveLength(38);
     const incomerIds = [
       'incom1_voltage_v',
       'incom1_current_a',
@@ -538,7 +550,21 @@ describe('Contracts & Schema Acceptance Verification', () => {
       'incom2_current_a',
       'incom2_pf',
     ] as const;
-    for (const id of incomerIds) {
+    const pumpElectricalIds = [
+      'pump1_voltage_v',
+      'pump1_current_a',
+      'pump1_pf',
+      'pump2_voltage_v',
+      'pump2_current_a',
+      'pump2_pf',
+      'pump3_voltage_v',
+      'pump3_current_a',
+      'pump3_pf',
+      'pump4_voltage_v',
+      'pump4_current_a',
+      'pump4_pf',
+    ] as const;
+    for (const id of [...incomerIds, ...pumpElectricalIds]) {
       expect(INTAKE_SIGNAL_IDS).toContain(id);
     }
 
@@ -548,26 +574,58 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(processSignalUnit('incom2_current_a')).toBe('A');
     expect(processSignalUnit('incom1_pf')).toBe('');
     expect(processSignalUnit('incom2_pf')).toBe('');
+    for (const i of [1, 2, 3, 4] as const) {
+      expect(processSignalUnit(`pump${i}_voltage_v`)).toBe('V');
+      expect(processSignalUnit(`pump${i}_current_a`)).toBe('A');
+      expect(processSignalUnit(`pump${i}_pf`)).toBe('');
+    }
 
+    const unmapped = {
+      value: null,
+      quality: 'missing',
+      sampledAt: null,
+      receivedAt: null,
+      status: 'UNMAPPED',
+    };
+
+    // 26-signal snapshot (pre-pump electrical) preserves incomers & backfills pump1..4_*
+    const snapshot26 = createEmptyIntakeState();
+    snapshot26.signals.incom1_voltage_v = {
+      value: 6433.6,
+      quality: 'good',
+      sampledAt: '2026-12-20T21:30:33.000Z',
+      receivedAt: '2026-12-20T21:30:34.000Z',
+      status: 'LIVE',
+    };
+    const signals26 = { ...snapshot26.signals } as Record<string, unknown>;
+    for (const id of pumpElectricalIds) {
+      delete signals26[id];
+    }
+    expect(Object.keys(signals26)).toHaveLength(26);
+    const parsed26 = IntakeLiveStateSchema.parse({
+      ...snapshot26,
+      signals: signals26,
+    });
+    expect(parsed26.signals.incom1_voltage_v.value).toBe(6433.6);
+    expect(parsed26.signals.incom1_voltage_v.status).toBe('LIVE');
+    for (const id of pumpElectricalIds) {
+      expect(parsed26.signals[id]).toEqual(unmapped);
+    }
+
+    // 20-signal snapshot (pre-incomers & pre-pump electrical) backfills all 18 electrical signals
     const legacy = createEmptyIntakeState();
     const legacySignals = { ...legacy.signals } as Record<string, unknown>;
-    for (const id of incomerIds) {
+    for (const id of [...incomerIds, ...pumpElectricalIds]) {
       delete legacySignals[id];
     }
     expect(Object.keys(legacySignals)).toHaveLength(20);
 
-    const parsed = IntakeLiveStateSchema.parse({
+    const parsed20 = IntakeLiveStateSchema.parse({
       ...legacy,
       signals: legacySignals,
     });
-    for (const id of incomerIds) {
-      expect(parsed.signals[id]).toEqual({
-        value: null,
-        quality: 'missing',
-        sampledAt: null,
-        receivedAt: null,
-        status: 'UNMAPPED',
-      });
+    for (const id of [...incomerIds, ...pumpElectricalIds]) {
+      expect(parsed20.signals[id]).toEqual(unmapped);
     }
   });
 });

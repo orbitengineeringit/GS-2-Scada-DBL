@@ -12,9 +12,9 @@ function validIntakeValue(
   if (typeof value !== 'number' || !Number.isFinite(value)) return false;
   if (id === 'well_level_pct') return value >= 0 && value <= 100;
   if (id === 'totalizer_m3') return value >= 0;
-  if (/^incom[12]_voltage_v$/.test(id)) return value >= 0 && value <= 50000;
-  if (/^incom[12]_current_a$/.test(id)) return value >= 0;
-  if (/^incom[12]_pf$/.test(id)) return Math.abs(value) <= 1;
+  if (/^(incom[12]|pump[1-4])_voltage_v$/.test(id)) return value >= 0 && value <= 50000;
+  if (/^(incom[12]|pump[1-4])_current_a$/.test(id)) return value >= 0;
+  if (/^(incom[12]|pump[1-4])_pf$/.test(id)) return Math.abs(value) <= 1;
   return true;
 }
 
@@ -38,7 +38,7 @@ export const intakeStore = new IntakeStore(
 
 export function createIntakeDemoPacket(seq: number, now: number) {
   const cycle = Math.floor(seq / 6) % 4;
-  const values: Partial<Record<IntakeSignalId, number | boolean>> = {
+  const values: Partial<Record<IntakeSignalId, number | boolean | null>> = {
     flow_m3h: 180 + 15 * Math.sin(seq / 3),
     totalizer_m3: 12000 + seq / 10,
     header_pressure_bar: 2 + Math.sin(seq / 4) / 5,
@@ -55,6 +55,15 @@ export function createIntakeDemoPacket(seq: number, now: number) {
     values[`p${suffix}_run` as IntakeSignalId] = running;
     values[`pt${suffix}_bar` as IntakeSignalId] = running ? 2.1 : 0;
     values[`p${suffix}_trip` as IntakeSignalId] = false;
+    values[`pump${i}_voltage_v` as IntakeSignalId] = Number(
+      (6400 + 8 * Math.sin((seq + i) / 7)).toFixed(2),
+    );
+    values[`pump${i}_current_a` as IntakeSignalId] = running
+      ? Number((18.4 + 1.2 * Math.sin((seq + i) / 3)).toFixed(2))
+      : 0;
+    values[`pump${i}_pf` as IntakeSignalId] = running
+      ? Number((0.915 + 0.025 * Math.sin((seq + i) / 5)).toFixed(2))
+      : null;
   }
   values.incom1_voltage_v = Number((6433.6 + 12 * Math.sin(seq / 7)).toFixed(2));
   values.incom1_current_a = anyPumpRunning
@@ -74,7 +83,7 @@ export function createIntakeDemoPacket(seq: number, now: number) {
     signals: Object.fromEntries(
       Object.entries(values).map(([id, value]) => [
         id,
-        { value, quality: 'good' },
+        { value, quality: value === null ? 'missing' : 'good' },
       ]),
     ),
   };

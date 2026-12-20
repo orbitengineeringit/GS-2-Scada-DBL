@@ -243,6 +243,16 @@ export function formatProcessSignalLabel(
     if (flow) return `Pump ${flow[1]} Flow`;
     const pt = /^pt(\d{2})_bar$/.exec(signal);
     if (pt) return `PT-${pt[1]} Pressure`;
+    const pumpElec = /^pump([1-4])_(voltage_v|current_a|pf)$/.exec(signal);
+    if (pumpElec) {
+      const kind =
+        pumpElec[2] === 'voltage_v'
+          ? 'Voltage'
+          : pumpElec[2] === 'current_a'
+            ? 'Current'
+            : 'Power Factor';
+      return `Pump 0${pumpElec[1]} ${kind}`;
+    }
     return formatFallbackLabel(signal);
   }
 

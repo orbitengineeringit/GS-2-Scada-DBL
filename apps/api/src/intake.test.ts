@@ -20,6 +20,8 @@ import {
   createEmptyWtpState,
 } from '@dbl-scada/contracts';
 import { env } from './config/env.js';
+import { siteTags } from './config/siteTags.js';
+import { ingestStation } from './ingest/stationPacket.js';
 import { scadaDb } from './storage/db.js';
 
 const start = Date.parse('2026-12-08T18:30:00Z');
@@ -209,7 +211,7 @@ describe('Intake signal isolation and recovery', () => {
     expect(mapped.state.signals.incom2_voltage_v).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
     expect(mapped.state.signals.incom2_pf).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
 
-    // Demo packet populates both incomers cleanly inside DEMO mode
+    // Demo packet populates both incomers and all 4 pumps' electrical telemetry cleanly inside DEMO mode
     const demoMap = Object.fromEntries(INTAKE_SIGNAL_IDS.map((id) => [id, id]));
     const demo = new IntakeStore(demoMap, 'toward_wtp', true);
     demo.ingest(createIntakeDemoPacket(1, start), false, start);
@@ -221,6 +223,231 @@ describe('Intake signal isolation and recovery', () => {
     expect(demo.state.signals.incom2_voltage_v).toMatchObject({ value: 0, status: 'DEMO' });
     expect(demo.state.signals.incom2_current_a).toMatchObject({ value: 0, status: 'DEMO' });
     expect(demo.state.signals.incom2_pf).toMatchObject({ value: 0, status: 'DEMO' });
+    // seq=1 -> cycle=0 -> Pump 1 ON, Pumps 2-4 OFF
+    expect(demo.state.signals.pump1_voltage_v.value).toBeGreaterThan(6300);
+    expect(demo.state.signals.pump1_voltage_v.value).toBeLessThan(6500);
+    expect(demo.state.signals.pump1_voltage_v.status).toBe('DEMO');
+    expect(demo.state.signals.pump1_current_a.value).toBeGreaterThan(0);
+    expect(demo.state.signals.pump1_current_a.status).toBe('DEMO');
+    expect(demo.state.signals.pump1_pf.value).toBeGreaterThanOrEqual(0.89);
+    expect(demo.state.signals.pump1_pf.value).toBeLessThanOrEqual(0.94);
+    expect(demo.state.signals.pump1_pf.status).toBe('DEMO');
+    for (const i of [2, 3, 4] as const) {
+      expect(demo.state.signals[`pump${i}_voltage_v`].value).toBeGreaterThan(6300);
+      expect(demo.state.signals[`pump${i}_voltage_v`].value).toBeLessThan(6500);
+      expect(demo.state.signals[`pump${i}_voltage_v`].status).toBe('DEMO');
+      expect(demo.state.signals[`pump${i}_current_a`]).toMatchObject({
+        value: 0,
+        quality: 'good',
+        status: 'DEMO',
+      });
+      expect(demo.state.signals[`pump${i}_pf`]).toMatchObject({
+        value: null,
+        quality: 'missing',
+        status: 'UNKNOWN',
+      });
+    }
+  });
+
+  it('maps all 29 verbatim live INTAKE-01 tags, handles null <-> number cleanly without warnings, validates pump electrical bounds, and coalesces nulls for 15m', async () => {
+    const intakeTags = siteTags['INTAKE-01'];
+    expect(Object.keys(intakeTags)).toHaveLength(29);
+    expect(intakeTags).toMatchObject({
+      incom1_voltage_v: 'Incomer_1_voltage',
+      incom1_current_a: 'Income_1_Current',
+      incom1_pf: 'Incomer_1_PF',
+      incom2_voltage_v: 'Incomer_2_voltage',
+      incom2_current_a: 'Income_2_Current',
+      incom2_pf: 'Incomer_2_PF',
+      pump1_voltage_v: 'Pump_1_voltage',
+      pump1_current_a: 'Pump_1_Current',
+      pump1_pf: 'Pump_1_PF',
+      pump2_voltage_v: 'Pump_2_voltage',
+      pump2_current_a: 'Pump_2_Current',
+      pump2_pf: 'Pump_2_PF',
+      pump3_voltage_v: 'Pump_3_voltage',
+      pump3_current_a: 'Pump_3_Current',
+      pump3_pf: 'Pump_3_PF',
+      pump4_voltage_v: 'Pump_4_voltage',
+      pump4_current_a: 'Pump_4_Current',
+      pump4_pf: 'Pump_4_PF',
+    });
+
+    const store = new IntakeStore(intakeTags, 'unconfirmed', false, 15, 30);
+    store.setConnected(true);
+    const wireBase = (offsetSec: number, data: Record<string, unknown>) => ({
+      station_id: 'INTAKE-01',
+      station_type: 'intake',
+      source: 'passive_npcap',
+      status: 'live',
+      last_rx_age_sec: 1.2,
+      tags_live: Object.values(data).filter((v) => v !== null).length,
+      tags_total: 29,
+      ts_unix: Math.floor((start + offsetSec * 1000) / 1000),
+      ts_ist: new Date(start + offsetSec * 1000).toISOString(),
+      data,
+    });
+
+    const live29Data: Record<string, unknown> = {
+      INTAKE_PUMP_1_PT: 0,
+      INTAKE_PUMP_2_PT: 0,
+      INTAKE_PUMP_3_PT: null,
+      INTAKE_PUMP_4_PT: 36,
+      INTAKE_HADER_PT: 36,
+      INTAKE_FLOW: 177.589,
+      INTAKE_TOTALIZER: 6406174,
+      INTAKE_P3_RUN_FB: null,
+      INTAKE_P1_RUN_FB: null,
+      INTAKE_P2_RUN_FB: null,
+      INTAKE_P4_RUN_FB: null,
+      Income_2_Current: null,
+      Incomer_2_voltage: null,
+      Incomer_2_PF: null,
+      Income_1_Current: null,
+      Incomer_1_voltage: null,
+      Incomer_1_PF: null,
+      Pump_1_Current: 0,
+      Pump_1_voltage: 6399.7173,
+      Pump_1_PF: null,
+      Pump_2_Current: 0,
+      Pump_2_voltage: 6400.75,
+      Pump_2_PF: null,
+      Pump_3_Current: 0,
+      Pump_3_voltage: 6405.3223,
+      Pump_3_PF: null,
+      Pump_4_Current: 0,
+      Pump_4_voltage: 6400.6016,
+      Pump_4_PF: null,
+    };
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const history = new ProcessHistory('intake', IntakeRecordSchema, 60_000);
+    const origMode = env.STORAGE_MODE;
+    env.STORAGE_MODE = 'postgres';
+    const saved: Array<Array<{ signal: string; value: unknown; quality: string }>> = [];
+    const saveSpy = vi.spyOn(scadaDb, 'saveProcessBatch').mockImplementation(async (_proc, recs) => {
+      saved.push(recs.map((r) => ({ signal: r.signal, value: r.value, quality: r.quality })));
+      return true;
+    });
+    try {
+      // t=0s: live 29-key frame (all Incomers null, Pump 1-4 HT V ~6400, I=0, PF=null)
+      const r0 = ingestStation(store, 'INTAKE-01', wireBase(0, live29Data), false, undefined, start);
+      expect(r0).toHaveLength(29);
+      history.append(r0, false);
+      expect(store.state.signals.incom1_voltage_v).toMatchObject({ value: null, quality: 'missing', status: 'UNKNOWN' });
+      expect(store.state.signals.incom1_current_a).toMatchObject({ value: null, quality: 'missing', status: 'UNKNOWN' });
+      expect(store.state.signals.incom2_current_a).toMatchObject({ value: null, quality: 'missing', status: 'UNKNOWN' });
+      expect(store.state.signals.pump1_voltage_v).toMatchObject({ value: 6399.7173, quality: 'good', status: 'LIVE' });
+      expect(store.state.signals.pump1_current_a).toMatchObject({ value: 0, quality: 'good', status: 'LIVE' });
+      expect(store.state.signals.pump1_pf).toMatchObject({ value: null, quality: 'missing', status: 'UNKNOWN' });
+      expect(store.state.signals.pump4_voltage_v).toMatchObject({ value: 6400.6016, quality: 'good', status: 'LIVE' });
+      expect(store.state.signals.pump4_pf).toMatchObject({ value: null, quality: 'missing', status: 'UNKNOWN' });
+
+      // t=10s: popup opens -> Incomer_1_voltage transitions null -> 6433.6; still null incomers stay missing & coalesced
+      const r1 = ingestStation(
+        store,
+        'INTAKE-01',
+        wireBase(10, { ...live29Data, Incomer_1_voltage: 6433.6, Income_1_Current: 18.2, Incomer_1_PF: 0.92 }),
+        false,
+        undefined,
+        start + 10_000,
+      );
+      history.append(r1, false);
+      expect(store.state.signals.incom1_voltage_v).toMatchObject({ value: 6433.6, quality: 'good', status: 'LIVE' });
+      expect(store.state.signals.incom1_current_a).toMatchObject({ value: 18.2, quality: 'good', status: 'LIVE' });
+      expect(store.state.signals.incom1_pf).toMatchObject({ value: 0.92, quality: 'good', status: 'LIVE' });
+
+      // t=15s: popup closes -> Incomer_1_voltage transitions 6433.6 -> null (UNKNOWN / missing, not FAULT/0)
+      const r2 = ingestStation(
+        store,
+        'INTAKE-01',
+        wireBase(15, live29Data),
+        false,
+        undefined,
+        start + 15_000,
+      );
+      history.append(r2, false);
+      expect(store.state.signals.incom1_voltage_v).toMatchObject({ value: null, quality: 'missing', status: 'UNKNOWN' });
+      expect(store.state.signals.incom1_current_a).toMatchObject({ value: null, quality: 'missing', status: 'UNKNOWN' });
+      expect(store.state.signals.incom1_pf).toMatchObject({ value: null, quality: 'missing', status: 'UNKNOWN' });
+
+      // t=600s: steady null at 10m is coalesced (< 15m heartbeat)
+      const r3 = ingestStation(
+        store,
+        'INTAKE-01',
+        wireBase(600, { Incomer_2_voltage: null, Pump_1_PF: null }),
+        false,
+        undefined,
+        start + 600_000,
+      );
+      history.append(r3, false);
+
+      // t=900s: steady null at 15m persists heartbeat
+      const r4 = ingestStation(
+        store,
+        'INTAKE-01',
+        wireBase(900, { Incomer_2_voltage: null, Pump_1_PF: null }),
+        false,
+        undefined,
+        start + 900_000,
+      );
+      history.append(r4, false);
+      await history.drain();
+
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(saved).toHaveLength(4);
+      expect(saved[1]).toEqual([
+        { signal: 'incom1_voltage_v', value: 6433.6, quality: 'good' },
+        { signal: 'incom1_current_a', value: 18.2, quality: 'good' },
+        { signal: 'incom1_pf', value: 0.92, quality: 'good' },
+      ]);
+      expect(saved[2]).toEqual([
+        { signal: 'incom1_voltage_v', value: null, quality: 'missing' },
+        { signal: 'incom1_current_a', value: null, quality: 'missing' },
+        { signal: 'incom1_pf', value: null, quality: 'missing' },
+      ]);
+      expect(saved[3]).toEqual([
+        { signal: 'incom2_voltage_v', value: null, quality: 'missing' },
+        { signal: 'pump1_pf', value: null, quality: 'missing' },
+      ]);
+
+      // Bounds validation on Pump 1-4 electrical tags (0..50000 V, >= 0 A, |PF| <= 1)
+      ingestStation(
+        store,
+        'INTAKE-01',
+        wireBase(905, {
+          Pump_1_voltage: 50000,
+          Pump_1_Current: 42.5,
+          Pump_1_PF: -0.95,
+          Pump_2_voltage: 0,
+          Pump_2_Current: 0,
+          Pump_2_PF: 1,
+          Pump_3_voltage: 50001,
+          Pump_3_Current: -0.1,
+          Pump_3_PF: 1.2,
+          Pump_4_voltage: -1,
+          Pump_4_PF: -1.1,
+        }),
+        false,
+        undefined,
+        start + 905_000,
+      );
+      expect(store.state.signals.pump1_voltage_v).toMatchObject({ value: 50000, quality: 'good', status: 'LIVE' });
+      expect(store.state.signals.pump1_current_a).toMatchObject({ value: 42.5, quality: 'good', status: 'LIVE' });
+      expect(store.state.signals.pump1_pf).toMatchObject({ value: -0.95, quality: 'good', status: 'LIVE' });
+      expect(store.state.signals.pump2_voltage_v).toMatchObject({ value: 0, quality: 'good', status: 'LIVE' });
+      expect(store.state.signals.pump2_current_a).toMatchObject({ value: 0, quality: 'good', status: 'LIVE' });
+      expect(store.state.signals.pump2_pf).toMatchObject({ value: 1, quality: 'good', status: 'LIVE' });
+      expect(store.state.signals.pump3_voltage_v).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
+      expect(store.state.signals.pump3_current_a).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
+      expect(store.state.signals.pump3_pf).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
+      expect(store.state.signals.pump4_voltage_v).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
+      expect(store.state.signals.pump4_pf).toMatchObject({ value: null, quality: 'bad', status: 'FAULT' });
+    } finally {
+      warnSpy.mockRestore();
+      saveSpy.mockRestore();
+      env.STORAGE_MODE = origMode;
+    }
   });
 
   it('keeps demo observations out of the real history', async () => {
