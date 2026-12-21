@@ -84,6 +84,13 @@
 .plant-overview {
   font-variant-numeric: tabular-nums;
 }
+.dark .plant-overview {
+  --overview-blue: #60a5fa;
+  --overview-green: #34d399;
+  --overview-orange: #fb923c;
+  --overview-purple: #c084fc;
+  --overview-sky: #38bdf8;
+}
 .plant-overview small,
 .plant-chart footer,
 .plant-empty {

@@ -22,6 +22,16 @@ dialog.media-guide {
 .dark dialog.media-guide {
   background: #122338;
   color: #effaff;
+  border-color: var(--line);
+}
+.dark .media-open,
+.dark .media-controls button:not([aria-pressed='true']) {
+  background: #1c3955;
+  color: #b9deff;
+  border-color: var(--line);
+}
+.dark .media-guide .media-controls {
+  color: var(--blue);
 }
 .media-guide::backdrop {
   background: #071e38a8;

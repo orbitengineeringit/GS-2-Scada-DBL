@@ -55,37 +55,62 @@ const finishes = {
 type Finish = keyof typeof finishes;
 type Paint = (name: Finish) => string;
 
-function Finishes({ prefix: p, paint: f }: { prefix: string; paint: Paint }) {
+// The light drawing borrows concrete shading from the photograph underneath.
+// On the dark canvas the same structure is lit with cool steel highlights.
+const nightFinishes = {
+  ...finishes,
+  wall: [
+    '#36516d',
+    '#7896b0',
+    '#9fb8cb',
+    '#738da4',
+    '#66829a',
+    '#466480',
+    '#294560',
+  ],
+  stone: ['#294059', '#a0b5c6', '#728da4', '#526e88', '#223b56'],
+  ring: ['#34526e', '#c4d6e3', '#7695ad', '#4c6b85', '#1b304a'],
+  plinth: ['#3d536d', '#91a8be', '#829ab0', '#516880', '#203850'],
+  cage: ['#446ca2', '#92b9de', '#4577a9', '#234574'],
+} as const;
+
+function Finishes({
+  prefix: p,
+  paint: f,
+  dark,
+}: LayerProps & { dark: boolean }) {
   return (
     <defs>
-      {Object.entries(finishes).map(([name, colors]) => {
-        const vertical = [
-          'enamel',
-          'blueFace',
-          'brushed',
-          'stud',
-          'display',
-          'green',
-          'ring',
-          'cage',
-        ].includes(name);
-        return (
-          <linearGradient
-            key={name}
-            id={p + name}
-            x2={vertical ? 0 : 1}
-            y2={vertical ? 1 : 0}
-          >
-            {colors.map((color, i) => (
-              <stop
-                key={i}
-                offset={i / (colors.length - 1)}
-                stopColor={color}
-              />
-            ))}
-          </linearGradient>
-        );
-      })}
+      {Object.entries<readonly string[]>(dark ? nightFinishes : finishes).map(
+        ([name, colors]) => {
+          const vertical = [
+            'enamel',
+            'blueFace',
+            'brushed',
+            'stud',
+            'display',
+            'green',
+            'ring',
+            'cage',
+          ].includes(name);
+          return (
+            <linearGradient
+              key={name}
+              id={p + name}
+              x2={vertical ? 0 : 1}
+              y2={vertical ? 1 : 0}
+            >
+              {colors.map((color, i) => (
+                <stop
+                  key={i}
+                  offset={i / (colors.length - 1)}
+                  stopColor={color}
+                />
+              ))}
+            </linearGradient>
+          );
+        },
+      )}
       <radialGradient id={p + 'gloss'} cx=".31" cy=".23" r=".8">
         <stop stopColor="#d2ffff" />
         <stop offset=".09" stopColor="#51d5ff" />
@@ -484,11 +509,19 @@ function Pipes({
   );
 }
 
-function Tower({ prefix: p, paint: f }: LayerProps) {
+function Tower({ paint: f, dark }: LayerProps & { dark: boolean }) {
   return (
     <g data-oht-zoom="tower">
-      {/* Preserve the base image's shaded center column and the concrete texture. */}
-      <g strokeWidth=".38" stroke="#897f75">
+      {dark && (
+        <g>
+          <path d="M681 185H762V353H681Z" fill={f('stone')} />
+          <path
+            d="M637 191Q720 169 805 191V209Q720 227 637 209Z"
+            fill="#263c52"
+          />
+        </g>
+      )}
+      <g strokeWidth=".38" stroke={dark ? '#355067' : '#897f75'}>
         {[
           [633, 18],
           [670, 19],
@@ -502,7 +535,7 @@ function Tower({ prefix: p, paint: f }: LayerProps) {
               width={w}
               height="153"
               fill={f('stone')}
-              fillOpacity={i === 0 || i === 3 ? 0.36 : 0.59}
+              fillOpacity={dark ? 1 : i === 0 || i === 3 ? 0.36 : 0.59}
             />
             <path
               d={`M${x + 1.5} 204V346`}
@@ -577,7 +610,11 @@ function Tower({ prefix: p, paint: f }: LayerProps) {
           fill={f('cobalt')}
         />
       </g>
-      <g fill="none" stroke="#152b68" strokeLinejoin="round">
+      <g
+        fill="none"
+        stroke={dark ? '#8cbae9' : '#152b68'}
+        strokeLinejoin="round"
+      >
         {[0, 9, 13.5].map((dy) => (
           <path
             key={dy}
@@ -635,33 +672,61 @@ export const OhtLadderDetail = memo(function OhtLadderDetail() {
 export const OhtZoomDetails = memo(function OhtZoomDetails({
   id,
   hasFlowMeter,
+  dark = false,
 }: {
   id: string;
   hasFlowMeter: boolean;
+  dark?: boolean;
 }) {
   const prefix = 'ohtDetail_' + id + '_';
   const paint: Paint = (name) => 'url(#' + prefix + name + ')';
   return (
     <>
-      <Finishes prefix={prefix} paint={paint} />
-      {/* Cover only the low-resolution edges underneath the zoom layer.
-          The floor gradient blends back into the original ground shadow. */}
-      <path d="M612 0H794V75H836V338H809V94H633V210H612Z" fill="white" />
-      <path d="M24 303H630V339H24Z M835 302H1351V339H835Z" fill="white" />
-      <path
-        d="M212 271Q214 257 221 258H258Q264 260 264 275V337H212Z M487 270Q487 256 494 256H521Q528 256 528 270V337H487Z"
-        fill="white"
-      />
-      <path
-        d="M102 301H142V348H102Z M274 301H310V348H274Z M487 301H527V348H487Z M959 301H996V348H959Z M1262 301H1302V348H1262Z"
-        fill={'url(#' + prefix + 'floor)'}
-      />
-      <Tower prefix={prefix} paint={paint} />
+      <Finishes prefix={prefix} paint={paint} dark={dark} />
+      {dark ? (
+        <g fill="#020c19">
+          <defs>
+            <radialGradient id={prefix + 'shadow'}>
+              <stop stopColor="#020817" stopOpacity=".9" />
+              <stop offset="1" stopColor="#020817" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <ellipse
+            cx="690"
+            cy="353"
+            rx="680"
+            ry="9"
+            fill={'url(#' + prefix + 'shadow)'}
+          />
+          <ellipse
+            cx="721"
+            cy="353"
+            rx="158"
+            ry="15"
+            fill={'url(#' + prefix + 'shadow)'}
+          />
+          {[122, 292, 508, 978, 1282].map((x) => (
+            <ellipse key={x} cx={x} cy="353" rx="26" ry="2.3" opacity=".65" />
+          ))}
+        </g>
+      ) : (
+        <g data-oht-photo-mask="" fill="white">
+          {/* Hide the low-resolution edges of the light photograph at zoom. */}
+          <path d="M612 0H794V75H836V338H809V94H633V210H612Z" />
+          <path d="M24 303H630V339H24Z M835 302H1351V339H835Z" />
+          <path d="M212 271Q214 257 221 258H258Q264 260 264 275V337H212Z M487 270Q487 256 494 256H521Q528 256 528 270V337H487Z" />
+          <path
+            d="M102 301H142V348H102Z M274 301H310V348H274Z M487 301H527V348H487Z M959 301H996V348H959Z M1262 301H1302V348H1262Z"
+            fill={'url(#' + prefix + 'floor)'}
+          />
+        </g>
+      )}
+      <Tower prefix={prefix} paint={paint} dark={dark} />
       <Pipes prefix={prefix} paint={paint} hasFlowMeter={hasFlowMeter} />
       <g data-oht-zoom="cage">
         <path
           d="M807 98H831M807 197H831M807 304H831"
-          stroke="#182d57"
+          stroke={dark ? '#638dbb' : '#182d57'}
           strokeWidth="1.45"
         />
         {[812, 815, 824, 829].map((x) => (
@@ -672,19 +737,23 @@ export const OhtZoomDetails = memo(function OhtZoomDetails({
             width="1.45"
             height="254"
             rx=".45"
-            fill="#142c66"
+            fill={dark ? '#79a7d7' : '#142c66'}
             stroke="#061533"
             strokeWidth=".42"
           />
         ))}
         {Array.from({ length: 14 }, (_, i) => (
           <g key={i} transform={'translate(820 ' + (101 + i * 18.7) + ')'}>
-            <path d="M-6 0H5M-6 9H5" stroke="#15264c" strokeWidth="1.15" />
+            <path
+              d="M-6 0H5M-6 9H5"
+              stroke={dark ? '#8cb3d5' : '#15264c'}
+              strokeWidth="1.15"
+            />
             <ellipse
               cy="5"
               rx="9.8"
               ry="2.65"
-              stroke="#13235e"
+              stroke={dark ? '#5689c3' : '#13235e'}
               strokeWidth="1.07"
               fill="none"
             />

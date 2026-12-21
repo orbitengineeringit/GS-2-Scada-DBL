@@ -14,7 +14,7 @@ export function ReportHeader({
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-200 dark:border-slate-800">
       <div className="flex items-center gap-3 min-w-0">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100/80 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/50 flex items-center justify-center shadow-xs shrink-0">
+        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100/80 dark:from-slate-800 dark:to-blue-950 border border-blue-200/60 dark:border-blue-900/50 flex items-center justify-center shadow-xs shrink-0">
           <TankBadgeIcon className="w-7 h-7" />
         </div>
         <div className="min-w-0">

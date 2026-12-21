@@ -1028,6 +1028,7 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
       <Strip x={160} y={240} w={137} text="AERATION FOUNTAIN" />
       <g data-wtp-quality="raw-water">
         <rect
+          className="wtp-reading-panel"
           x="43"
           y="258"
           width="107"
@@ -1071,6 +1072,7 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
           pointerEvents="none"
         />
         <rect
+          className="wtp-reading-panel"
           x="238"
           y="180"
           width="179"
@@ -2527,6 +2529,7 @@ function Reservoir({ pump }: { pump?: string }) {
       </g>
       {!pump && <Readout x={370} y={774} w={66} id="cwr_level_m" unit="m" />}
       <rect
+        className="wtp-reading-panel"
         x="182"
         y="524"
         width="162"
@@ -2776,6 +2779,7 @@ function Reservoir({ pump }: { pump?: string }) {
         );
       })}
       <rect
+        className="wtp-reading-panel"
         x="521"
         y="589"
         width="154"
@@ -2924,6 +2928,7 @@ function ClarifierInstruments() {
       fill="#123557"
     >
       <rect
+        className="wtp-reading-panel"
         width="330"
         height={32 + rows.length * 24}
         rx="8"

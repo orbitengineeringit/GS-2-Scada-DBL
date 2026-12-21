@@ -76,6 +76,15 @@
   background: white;
   color: #064caa;
 }
+.dark .network-hero {
+  background-color: #90aed7;
+  background-blend-mode: normal, multiply;
+}
+.dark .network-hero a:first-child {
+  background: #0965ce;
+  border-color: #3986dc;
+  color: white;
+}
 .network-hero a:hover {
   box-shadow: 0 0 0 3px #69baff;
 }
@@ -128,6 +137,10 @@
 .network-picture:is([data-plant='/ips'], [data-plant='/oht']) {
   --scene-y: 99.5%;
 }
+.dark .network-picture {
+  background-color: #96b7db;
+  background-blend-mode: multiply;
+}
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .network-card {
     transition:
@@ -174,7 +187,6 @@
 .network-state[data-status='LIVE'] {
   color: #037957;
 }
-.network-state[data-status='PARTIAL'] { color: var(--muted); }
 .network-state[data-status='STALE'] {
   color: #a25604;
 }
@@ -182,7 +194,16 @@
   color: #7345c3;
 }
 .dark .network-state {
-  filter: brightness(1.6);
+  color: #b1c4db;
+}
+.dark .network-state[data-status='LIVE'] {
+  color: #6ee7b7;
+}
+.dark .network-state[data-status='STALE'] {
+  color: #fdba74;
+}
+.dark .network-state[data-status^='DEMO'] {
+  color: #d8b4fe;
 }
 .network-card dl {
   margin: auto 16px 14px;

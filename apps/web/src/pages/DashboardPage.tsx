@@ -297,6 +297,7 @@ function OhtOverview() {
                           width="12"
                           height={h}
                           fill="#2563eb"
+                          className="dark:fill-blue-400"
                           rx="2"
                         />
                       ) : (
@@ -327,7 +328,7 @@ function OhtOverview() {
                 <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   No live flow readings
                 </span>
-                <span className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                <span className="text-[11px] text-slate-400 mt-1">
                   {liveFlowBars.length
                     ? '0/' +
                       liveFlowBars.length +
@@ -384,6 +385,7 @@ function OhtOverview() {
                     r="35"
                     fill="transparent"
                     stroke="#2563eb"
+                    className="dark:stroke-blue-400"
                     strokeWidth="11"
                     strokeDasharray={`${segMidHigh} ${donutCirc}`}
                     strokeDashoffset={-segHigh}
@@ -438,7 +440,7 @@ function OhtOverview() {
               </div>
               <div className="flex items-center justify-between gap-3">
                 <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#2563eb]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#2563eb] dark:bg-blue-400" />
                   60 – 79%
                 </span>
                 <span className="font-bold text-slate-800 dark:text-slate-100 tabular-nums">

@@ -155,6 +155,10 @@
   background: #d6fbea;
   color: #007341;
 }
+.dark .ips-page span[data-live='true'] {
+  background: #064e3b;
+  color: #86efac;
+}
 .ips-update {
   font-size: 12px;
   text-align: right;

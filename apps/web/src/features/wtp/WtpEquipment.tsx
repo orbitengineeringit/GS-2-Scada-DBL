@@ -66,7 +66,11 @@ export function MaterialDefs({ prefix }: { prefix: string }) {
     ],
     red: ['#541720', '#a91f1c', '#ed5a40', '#c52017', '#a61514', '#76171d'],
     'red-plate': ['#aa6568', '#883b40', '#561519', '#3b1015'],
-    'engraved-plate': ['#fbfdff', '#f0f6fd', '#dde7f4'],
+    'engraved-plate': [
+      'var(--wtp-plate-top, #fbfdff)',
+      'var(--wtp-plate-middle, #f0f6fd)',
+      'var(--wtp-plate-bottom, #dde7f4)',
+    ],
     'yellow-plate': ['#fff38b', '#ffdf3d', '#f3c022'],
     'filter-rack': ['#647681', '#dce3e8', '#9dabb2', '#54636e'],
     green: ['#0d452e', '#137d3c', '#67dc6b', '#21a94e', '#087a37', '#144634'],
@@ -82,7 +86,11 @@ export function MaterialDefs({ prefix }: { prefix: string }) {
       '#7c572b',
     ],
     lcd: ['#344459', '#27364b', '#172639', '#0f1c2b'],
-    'filter-reading': ['#f8fdff', '#e9f4fe', '#e1edf8'],
+    'filter-reading': [
+      'var(--wtp-level-top, #f8fdff)',
+      'var(--wtp-level-middle, #e9f4fe)',
+      'var(--wtp-level-bottom, #e1edf8)',
+    ],
     basin: ['#9faeb8', '#e4ecf1', '#d3dee4', '#a9bac2'],
     brick: ['#673f38', '#946961', '#ad7970', '#88554d', '#694843'],
   };
@@ -377,7 +385,7 @@ export function Strip({
         fill={m(finish)}
         stroke={
           kind === 'plain'
-            ? '#b6c9df'
+            ? 'var(--wtp-plate-edge, #b6c9df)'
             : kind === 'yellow'
               ? '#d1a830'
               : '#c5c9cf'
@@ -397,7 +405,13 @@ export function Strip({
       <text
         textAnchor="middle"
         dominantBaseline="central"
-        fill={colored ? 'white' : '#102247'}
+        fill={
+          colored
+            ? 'white'
+            : kind === 'plain'
+              ? 'var(--wtp-plate-ink, #102247)'
+              : '#102247'
+        }
         fontSize={Math.min(
           kind === 'yellow' ? 9.8 : 10.7,
           (w - 6) / (Math.max(1, text.length) * 0.64),
@@ -475,17 +489,21 @@ export function Readout({
               height={faceHeight}
               rx={filterReading ? 2.8 : 4}
               fill={m(filterDepth ? 'filter-reading' : 'lcd')}
-              stroke={filterDepth ? '#9ab9cc' : '#e2ebf0'}
+              stroke={
+                filterDepth ? 'var(--wtp-plate-edge, #9ab9cc)' : '#e2ebf0'
+              }
               strokeWidth={filterDepth ? 0.7 : 1.25}
             />
             <path
               d={`M${3 - w / 2} ${2 - faceHeight / 2}h${w - 6}`}
               stroke="white"
-              strokeOpacity={filterDepth ? 0.9 : 0.36}
+              strokeOpacity={filterDepth ? 'var(--wtp-level-glint, .9)' : 0.36}
             />
             <path
               d={`M${3 - w / 2} ${faceHeight / 2 - 2}h${w - 6}`}
-              stroke={filterDepth ? '#bfd4e1' : '#101b28'}
+              stroke={
+                filterDepth ? 'var(--wtp-plate-edge, #bfd4e1)' : '#101b28'
+              }
             />
           </>
         )}
@@ -512,11 +530,13 @@ export function Readout({
           lengthAdjust="spacingAndGlyphs"
           textLength={digits < 8 && !aged ? w - 5 : undefined}
           fill={
-            dial || filterDepth
-              ? '#0d2037'
-              : number === null
-                ? '#f3dfac'
-                : '#fff'
+            filterDepth
+              ? 'var(--wtp-level-ink, #0d2037)'
+              : dial
+                ? '#0d2037'
+                : number === null
+                  ? '#f3dfac'
+                  : '#fff'
           }
           fontWeight={filterDepth ? 800 : 700}
           style={{ fontVariantNumeric: 'tabular-nums' }}

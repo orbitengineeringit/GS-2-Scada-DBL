@@ -52,7 +52,13 @@ const metrics: Record<Exclude<Plant, '/oht'>, Metric[]> = {
   ],
 };
 const icons = [Droplet, Waves, Gauge, Database, Activity];
-const colors = ['#2563eb', '#059669', '#ea580c', '#9333ea', '#0284c7'];
+const colors = [
+  'var(--overview-blue, #2563eb)',
+  'var(--overview-green, #059669)',
+  'var(--overview-orange, #ea580c)',
+  'var(--overview-purple, #9333ea)',
+  'var(--overview-sky, #0284c7)',
+];
 const fmt = (v: number) =>
   v.toLocaleString('en-IN', { maximumFractionDigits: 3 });
 function numeric(r: Reading) {

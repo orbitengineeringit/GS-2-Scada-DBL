@@ -162,9 +162,8 @@
   font-weight: 600;
   color: var(--muted);
 }
-.cwr-thermal button {
+.cwr-thermal .cwr-value {
   height: auto;
-  font-size: clamp(16px, 2.6dvh, 25px);
 }
 @media (prefers-reduced-motion: no-preference) {
   .cwr-thermal .cwr-value span {
@@ -308,6 +307,16 @@
   --sensor: #ff3434;
   color: #a00d21;
   background: #ffdde2;
+}
+.dark .cwr-value[data-tone='warning'],
+.dark .cwr-face[data-tone='warning'] span {
+  background: #593511;
+  color: #ffdc8d;
+}
+.dark .cwr-value[data-tone='critical'],
+.dark .cwr-face[data-tone='critical'] span {
+  background: #6b1d2d;
+  color: #ffccd3;
 }
 .cwr-motor :is([data-tone='warning'], [data-tone='critical']) ellipse {
   filter: drop-shadow(0 0 6px var(--sensor));

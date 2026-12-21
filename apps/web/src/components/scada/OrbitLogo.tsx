@@ -22,14 +22,14 @@ export const OrbitLogo: React.FC<OrbitLogoProps> = ({ className = 'h-10' }) => {
       {/* Orbit Typography */}
       <div className="flex flex-col text-left justify-center min-w-0">
         <div className="flex items-start leading-none">
-          <span className="text-[14px] sm:text-[20px] font-black text-[#002868] tracking-wider leading-none font-sans whitespace-nowrap">
+          <span className="text-[14px] sm:text-[20px] font-black text-[#002868] dark:text-white tracking-wider leading-none font-sans whitespace-nowrap">
             ORBIT
-            <span className="text-[8px] sm:text-[10px] font-bold text-[#002868] ml-0.5 leading-none">
+            <span className="text-[8px] sm:text-[10px] font-bold ml-0.5 leading-none">
               ®
             </span>
           </span>
         </div>
-        <span className="hidden sm:block text-[7.5px] sm:text-[8.5px] font-black text-[#002868] tracking-[0.16em] uppercase mt-0.5 leading-none font-sans whitespace-nowrap">
+        <span className="hidden sm:block text-[7.5px] sm:text-[8.5px] font-black text-[#002868] dark:text-sky-100 tracking-[0.16em] uppercase mt-0.5 leading-none font-sans whitespace-nowrap">
           ENGINEERING SOLUTIONS
         </span>
       </div>

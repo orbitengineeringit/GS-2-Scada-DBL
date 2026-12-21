@@ -661,7 +661,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
               aria-label="Refresh historical records"
               className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600 dark:text-blue-400' : ''}`} />
             </button>
           </div>
         </div>
@@ -1001,7 +1001,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                   onClick={() => setCurrentPage(num as number)}
                   className={`min-w-[44px] min-h-[44px] rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     isAct
-                      ? 'bg-[#0084ff] text-white font-bold shadow-xs'
+                      ? 'bg-[#0084ff] dark:bg-blue-600 text-white font-bold shadow-xs'
                       : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
                   }`}
                 >
@@ -1071,7 +1071,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
             {/* Sticky Header */}
             <div className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600">
+                <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
                   <Calendar className="w-5 h-5" />
                 </div>
                 <div>
@@ -1170,7 +1170,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
             {/* Sticky Header */}
             <div className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 shrink-0">
+                <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 shrink-0">
                   <FileSpreadsheet className="w-6 h-6" />
                 </div>
                 <div className="min-w-0">

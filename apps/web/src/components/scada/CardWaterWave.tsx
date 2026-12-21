@@ -12,7 +12,7 @@ export const CardWaterWave: React.FC<{ className?: string }> = ({ className = ''
         src="/assets/card-water-splash-masked.png"
         alt=""
         aria-hidden="true"
-        className="w-full max-w-full h-auto object-cover block"
+        className="w-full max-w-full h-auto object-cover block dark:invert dark:hue-rotate-180 dark:mix-blend-screen"
       />
     </div>
   );

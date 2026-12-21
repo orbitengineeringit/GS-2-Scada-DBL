@@ -537,7 +537,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-scada-border-light dark:border-scada-border-dark">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-black text-scada-navy dark:text-white tracking-tight leading-tight flex items-center gap-2">
-            <Bell className="w-6 h-6 text-scada-primary shrink-0" />
+            <Bell className="w-6 h-6 text-scada-primary dark:text-blue-400 shrink-0" />
             <span>
               {process?.name ?? oht ?? 'OHT'} Alarm History &amp; Live System Alerts
             </span>
@@ -576,7 +576,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
             }
             className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
           >
-            <CheckCheck className="w-4 h-4 text-scada-primary" />
+            <CheckCheck className="w-4 h-4 text-scada-primary dark:text-blue-400" />
             <span>{oht ? 'Acknowledge ' + oht : 'Acknowledge All'}</span>
           </button>
 
@@ -609,7 +609,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
         <div className="rounded-2xl border border-scada-border-light dark:border-scada-border-dark bg-white dark:bg-scada-panel-dark p-3 sm:p-5 shadow-sm">
           <div className="flex items-center justify-between text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">
             <span>Today&apos;s Alarms</span>
-            <div className="hidden sm:block p-2 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-scada-primary">
+            <div className="hidden sm:block p-2 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-scada-primary dark:text-blue-400">
               <Bell className="w-4 h-4" />
             </div>
           </div>
@@ -625,7 +625,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
         <div className="rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/20 dark:bg-rose-950/20 p-3 sm:p-5 shadow-sm">
           <div className="flex items-center justify-between text-[11px] sm:text-xs font-semibold text-rose-600 dark:text-rose-400 mb-2">
             <span>Unacknowledged</span>
-            <div className="hidden sm:block p-2 rounded-xl bg-rose-100 dark:bg-rose-900/40 text-rose-600">
+            <div className="hidden sm:block p-2 rounded-xl bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400">
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
@@ -641,7 +641,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
         <div className="rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/20 dark:bg-amber-950/20 p-3 sm:p-5 shadow-sm">
           <div className="flex items-center justify-between text-[11px] sm:text-xs font-semibold text-amber-600 dark:text-amber-400 mb-2">
             <span>High Priority</span>
-            <div className="hidden sm:block p-2 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-600">
+            <div className="hidden sm:block p-2 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400">
               <ShieldAlert className="w-4 h-4" />
             </div>
           </div>
@@ -657,7 +657,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
         <div className="rounded-2xl border border-scada-border-light dark:border-scada-border-dark bg-white dark:bg-scada-panel-dark p-3 sm:p-5 shadow-sm">
           <div className="flex items-center justify-between text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">
             <span>Low Priority</span>
-            <div className="hidden sm:block p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500">
+            <div className="hidden sm:block p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300">
               <Info className="w-4 h-4" />
             </div>
           </div>
@@ -812,7 +812,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
               className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-700 dark:text-slate-300 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
               <RefreshCw
-                className={`w-4 h-4 ${loading ? 'animate-spin text-scada-primary' : ''}`}
+                className={`w-4 h-4 ${loading ? 'animate-spin text-scada-primary dark:text-blue-400' : ''}`}
               />
             </button>
           </div>
@@ -1005,7 +1005,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
                         type="button"
                         aria-description="Sortable"
                         onClick={() => handleToggleSort('time', 'Time')}
-                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary"
+                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary dark:hover:text-blue-400"
                       >
                         <span>Time (IST)</span>
                         <ArrowUpDown
@@ -1034,7 +1034,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
                             process ? 'Equipment' : 'Tag / OHT',
                           )
                         }
-                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary"
+                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary dark:hover:text-blue-400"
                       >
                         <span>{process ? 'Equipment' : 'Tag / OHT'}</span>
                         <ArrowUpDown
@@ -1058,7 +1058,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
                         type="button"
                         aria-description="Sortable"
                         onClick={() => handleToggleSort('severity', 'Priority')}
-                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary"
+                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary dark:hover:text-blue-400"
                       >
                         <span>Priority</span>
                         <ArrowUpDown
@@ -1091,7 +1091,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
                         type="button"
                         aria-description="Sortable"
                         onClick={() => handleToggleSort('state', 'Status')}
-                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary"
+                        className="w-full p-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-scada-primary dark:hover:text-blue-400"
                       >
                         <span>Status</span>
                         <ArrowUpDown
@@ -1236,7 +1236,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
                 id={singleModalTitleId}
                 className="text-base sm:text-lg font-bold text-scada-navy dark:text-white flex items-center gap-2"
               >
-                <Check className="w-5 h-5 text-scada-primary shrink-0" />
+                <Check className="w-5 h-5 text-scada-primary dark:text-blue-400 shrink-0" />
                 <span>Confirm Alarm Acknowledgement</span>
               </h3>
               <button
@@ -1357,7 +1357,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
                 id={bulkModalTitleId}
                 className="text-base sm:text-lg font-bold text-scada-navy dark:text-white flex items-center gap-2"
               >
-                <CheckCheck className="w-5 h-5 text-scada-primary shrink-0" />
+                <CheckCheck className="w-5 h-5 text-scada-primary dark:text-blue-400 shrink-0" />
                 <span>
                   Acknowledge{' '}
                   {process

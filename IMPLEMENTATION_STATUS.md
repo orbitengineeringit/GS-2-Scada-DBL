@@ -3,6 +3,24 @@
 # Implementation Status & Acceptance Matrix
 ## Project: DBL Gandhisagar Package, District Neemuch — 12-OHT Monitoring WebSCADA
 
+### SCADA dark theme review (A05, A10)
+
+The login wordmarks and water ribbon, dashboard photos, OHT gallery, IPS badge, WTP instrument panels, filter readings and mobile close-ups now follow the selected theme. Reports and Alarms have clearer controls, and CWR temperature values have space to display in full. The saved palette applies before React paints. Pump colours, quality rules, telemetry and the separate IST lighting schedule are unchanged.
+
+Local verification passed with `pnpm lint`, `pnpm typecheck`, `pnpm test` (243 tests) and `pnpm build`. On the isolated simulator, `node scripts/verify_scada_theme.cjs` checked 33 dark routes at both 1440 and 360 px, all 10 IPS stations, login, dialogs, menus, expanded views and switching back to light mode. Additional layout checks covered the dashboard, OHT grid, CLF, filter, reports, alarms and IPS at 320, 375, 768, 1024 and 720 × 450 CSS pixels (2× density). Screenshots are in `test-results/scada-theme/`. No production deployment.
+
+### Intake well lighting by plant time (A05, A10)
+
+The Intake well water darkens gradually from 18:00 to 19:00 IST and returns to daylight from 05:30 to 06:30 IST in either UI theme. These fixed visual times use the device clock converted to IST. They do not measure ambient light. The waterline, pump feedback, suction and telemetry quality rules are unchanged.
+
+Local checks passed with `pnpm build`, `pnpm lint`, `pnpm typecheck` and `pnpm test` (10 contracts, 102 API, 131 web). `node scripts/verify_intake_night.cjs` checked a local simulation at 1440 and 360 px with the browser in New York time, including transitions at noon, dusk and night IST without reload, both UI themes and the pump close-up. Screenshots are under `test-results/intake-night/`. No production deployment.
+
+### OHT and Intake mimic themes (A05, A10)
+
+All 12 OHT detail views now use the scalable tank, instrument and pipe drawing on a dark canvas in dark mode, including the Besala variant without a flow meter. Light mode keeps the original base image. Intake uses night shading behind the equipment in the well scene and pump detail. Pump state colours and telemetry are unchanged. WTP and IPS are unchanged.
+
+Local checks passed with `pnpm build`, `pnpm lint`, `pnpm typecheck` and `pnpm test` (10 contracts, 102 API, 121 web). `node scripts/verify_mimic_theme.cjs` passed in local simulation. It checked all 12 OHTs at 1440 px, plus light and dark switching on representative OHT and Intake views at 1440, 768 and 360 px and 720 × 450 at 2× device scale. Dark checks included expanded views and 300% mimic zoom. Screenshots are in `test-results/mimic-theme/`. No deployment or live PLC checks were performed.
+
 ### Signed-in branding and removal of Trends
 
 The signed-in header shows the supplied Orbit logo and “Powered By Orbit Engineering Solutions”. The client requested removal of Trends across all plants. This supersedes earlier trend feature entries. The dashboard and OHT cards retain current readings. Reports, exports, historical records and alarms remain available. The retired page falls back to Home, old detail tab links open the mimic, and the retired API route returns 404. Process report summaries no longer include the sparkline array. No stored readings were removed.

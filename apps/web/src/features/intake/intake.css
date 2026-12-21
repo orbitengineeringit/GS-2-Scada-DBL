@@ -97,6 +97,19 @@
   background: #ffdd93;
   color: #603900;
 }
+.dark .intake-update strong {
+  background: #23384d;
+  color: #cbdcec;
+}
+.dark .intake-update [data-state='LIVE'],
+.dark .intake-title-live {
+  background: #064e3b;
+  color: #86efac;
+}
+.dark .intake-update [data-state='DEMO / SIMULATION'] {
+  background: #593511;
+  color: #ffdc8d;
+}
 .intake-toolbar {
   display: flex;
   gap: 8px;
@@ -332,6 +345,26 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+.intake-night {
+  display: none;
+  pointer-events: none;
+}
+.dark .intake-night {
+  display: inline;
+}
+.dark :is(.intake-viewport, .intake-closeup-scene) {
+  background: #0b1c30;
+}
+.dark .intake-scene-svg [data-well-level-readout] rect {
+  fill: var(--surface);
+  stroke: var(--line);
+}
+.dark .intake-scene-svg [data-well-level-readout] text {
+  fill: var(--ink);
+}
+.dark .intake-scene-svg [data-well-level-readout] text:last-child {
+  fill: var(--muted);
 }
 .intake-anchor,
 .intake-destination {
@@ -1820,6 +1853,10 @@ body:has(.intake-expanded) {
 .intake-tile-status[data-status='DEMO'] {
   background: #ffdd93;
   color: #603900;
+}
+.dark .intake-tile-status[data-status='DEMO'] {
+  background: #593511;
+  color: #ffdc8d;
 }
 .intake-pf-track {
   display: block;

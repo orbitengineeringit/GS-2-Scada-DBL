@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { IntakeScene } from './IntakeScene.js';
 import { pumpSlots } from './readings.js';
+import { wellNightStrength } from './wellVisual.js';
 
 const sample = (value: number | boolean) => ({
   value,
@@ -21,6 +22,35 @@ function fixture(index = 1) {
   const draw = () => renderToStaticMarkup(<IntakeScene state={state} />);
   return { state, draw };
 }
+
+describe('Intake well lighting', () => {
+  it.each([
+    ['00:00', 1],
+    ['05:30', 1],
+    ['06:00', 0.5],
+    ['06:30', 0],
+    ['12:00', 0],
+    ['18:00', 0],
+    ['18:30', 0.5],
+    ['19:00', 1],
+    ['23:59', 1],
+  ] as const)('uses plant time at %s IST', (time, strength) => {
+    const instant = Date.parse(`2026-12-21T${time}:00+05:30`);
+    expect(wellNightStrength(instant)).toBe(strength);
+  });
+
+  it('keeps empty, stale and unavailable levels distinct from shaded water', () => {
+    const { state, draw } = fixture();
+    state.signals.well_level_pct = sample(0);
+    expect(draw()).not.toContain('data-well-night=');
+    state.signals.well_level_pct = sample(60);
+    expect(draw()).toContain('data-well-night=');
+    state.signals.well_level_pct.status = 'STALE';
+    expect(draw()).not.toContain('data-well-night=');
+    state.signals.well_level_pct.value = null;
+    expect(draw()).not.toContain('data-well-night=');
+  });
+});
 
 describe('Intake common header', () => {
   it('colours each motor from its feedback even at zero flow', () => {

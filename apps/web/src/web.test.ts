@@ -1341,7 +1341,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(dashSrc).not.toMatch(/label:\s*'1\.0'|\/\s*1\.0\b|Math\.min\(0,\s*Math\.min\(1\.0|Math\.min\(1\.0,/);
   });
 
-  it('OHT zoom details preserve installed instruments and isolate SVG references', async () => {
+  it.each([false, true])('OHT zoom details preserve installed instruments and isolate SVG references (dark=%s)', async (dark) => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const { OhtZoomDetails } = await import('./components/scada/OhtZoomDetails.js');
@@ -1349,8 +1349,9 @@ describe('SCADA UI Engineering Verification', () => {
     const allIds = new Set<string>();
     for (const meta of CONFIGURED_OHTS) {
       const html = renderToStaticMarkup(
-        React.createElement(OhtZoomDetails, { id: meta.id, hasFlowMeter: isFlowMeterSupported(meta) })
+        React.createElement(OhtZoomDetails, { id: meta.id, hasFlowMeter: isFlowMeterSupported(meta), dark })
       );
+      expect(html.includes('data-oht-photo-mask'), meta.id).toBe(!dark);
       expect(html.includes('data-oht-zoom="ft"'), meta.id).toBe(meta.id !== 'OHT-03');
       expect(html, meta.id).toContain('data-oht-zoom="cl"');
       expect(html, meta.id).not.toMatch(/<text|<image/);

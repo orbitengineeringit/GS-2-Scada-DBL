@@ -1,4 +1,5 @@
 import { OhtZoomDetails, OhtLadderDetail } from './OhtZoomDetails.js';
+import { useTheme } from '../../context/ThemeContext.js';
 import { SurfaceWake } from '../../features/process/FluidDetails.js';
 import { WaterRoute } from '../../features/process/WaterMotion.js';
 import { DiagramFocus, useDiagramFocus } from '../../features/process/DiagramFocus.js';
@@ -170,7 +171,7 @@ const ProbeBullseyeIcon: React.FC<{ className?: string }> = ({ className = 'w-3.
 const FlowDirectionArrow: React.FC = () => (
   <svg
     viewBox="0 0 36 16"
-    className="w-8 h-4 mx-auto mt-1.5 text-[#0b63f6]"
+    className="w-8 h-4 mx-auto mt-1.5 text-[#0b63f6] dark:text-sky-300"
     fill="none"
     aria-hidden="true"
   >
@@ -189,6 +190,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
   metadata,
   pipeFlow: pipeFlowProp,
 }) => {
+  const dark = useTheme().theme === 'dark';
   const uniqueId = useId().replace(/:/g, '');
   const { metrics, status } = state;
   const storePipeFlow = useOhtPipeFlowState(metadata.id as OhtId);
@@ -459,8 +461,9 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
   };
 
   const totalScale = fitScale * zoom;
-  // At fit the original artwork is untouched. Fade in matching vector edges as we zoom.
-  const detailOpacity = Math.min(1, Math.max(0, (zoom - 1) * 2));
+  // The original light artwork has an opaque white canvas. Use the matching
+  // vector drawing at every scale on dark surfaces, including expanded mode.
+  const detailOpacity = dark ? 1 : Math.min(1, Math.max(0, (zoom - 1) * 2));
   const contentWidth = BASE_WIDTH * totalScale;
   const contentHeight = BASE_HEIGHT * totalScale;
   const baseOffsetX = (containerWidth - contentWidth) / 2;
@@ -522,6 +525,14 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
       : status === 'FAULT'
       ? 'FAULT'
       : 'OFFLINE';
+
+  const statusDarkTone = {
+    LIVE: 'dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
+    STALE: 'dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
+    FAULT: 'dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800',
+    DEMO: 'dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800',
+    OFFLINE: 'dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+  }[statusBadgeText];
 
   const displayTitle = getOhtFullTitle(metadata);
   const tankWallLabel = getOhtShortWallLabel(metadata);
@@ -896,6 +907,9 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             // The surrounding flex layout caps this at the space above the controls.
             aspectRatio: `${BASE_WIDTH} / ${BASE_HEIGHT * (diagram.expanded ? MAX_ZOOM : 1)}`,
             touchAction: zoom > 1 ? 'none' : 'pan-y',
+            background: dark
+              ? 'radial-gradient(ellipse at 52% 58%, #17344e, #0e2034 58%, #0b1729)'
+              : undefined,
           }}
         >
           <div
@@ -905,18 +919,20 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               transform: `translate3d(${baseOffsetX + clampedPan.x}px, ${baseOffsetY + clampedPan.y}px, 0) scale(${totalScale})`,
               transformOrigin: 'top left',
             }}
-            className="relative bg-white dark:bg-slate-900 overflow-visible select-none shrink-0"
+            className="relative bg-white dark:bg-transparent overflow-visible select-none shrink-0"
           >
             {/* Background 3D Render with clean empty tank bowl (no baked-in static water) */}
-            <img
-              src={
-                hasFlowMeter
-                  ? '/assets/mimic_base_empty_tank.png?v=20261204c'
-                  : '/assets/mimic_base_no_flow.png?v=20261204d'
-              }
-              alt="DBL Gandhisagar Process Mimic & Instrumentation"
-              className="absolute inset-0 w-[1380px] h-[378px] object-cover pointer-events-none rounded-2xl"
-            />
+            {!dark && (
+              <img
+                src={
+                  hasFlowMeter
+                    ? '/assets/mimic_base_empty_tank.png?v=20261204c'
+                    : '/assets/mimic_base_no_flow.png?v=20261204d'
+                }
+                alt="DBL Gandhisagar Process Mimic & Instrumentation"
+                className="absolute inset-0 w-[1380px] h-[378px] object-cover pointer-events-none rounded-2xl"
+              />
+            )}
 
             {/* ============================================================ */}
             {/* DYNAMIC CENTER TANK WATER COLUMN + ANIMATED WAVE + RAILING   */}
@@ -929,7 +945,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             >
               {detailOpacity > 0 && (
                 <g opacity={detailOpacity}>
-                  <OhtZoomDetails id={uniqueId} hasFlowMeter={hasFlowMeter} />
+                  <OhtZoomDetails id={uniqueId} hasFlowMeter={hasFlowMeter} dark={dark} />
                 </g>
               )}
               <defs>
@@ -1081,13 +1097,15 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             </svg>
 
             {/* Foreground left ladder overlay so water rises behind ladder rails/rungs */}
-            <img
-              src="/assets/mimic_tank_ladder_fg.png?v=20261204"
-              style={{ opacity: 1 - detailOpacity }}
-              alt=""
-              aria-hidden="true"
-              className="absolute inset-0 w-[1380px] h-[378px] object-cover pointer-events-none rounded-2xl z-10"
-            />
+            {!dark && (
+              <img
+                src="/assets/mimic_tank_ladder_fg.png?v=20261204"
+                style={{ opacity: 1 - detailOpacity }}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 w-[1380px] h-[378px] object-cover pointer-events-none rounded-2xl z-10"
+              />
+            )}
 
         {/* ============================================================ */}
         {/* TOP-LEFT TITLE & METADATA                                     */}
@@ -1097,11 +1115,11 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           style={{ left: 26, top: 14 }}
         >
           <div className="flex items-center gap-2">
-            <h1 className="text-[21px] font-bold font-sans text-[#0a192f] tracking-tight whitespace-nowrap">
+            <h1 className="text-[21px] font-bold font-sans text-[#0a192f] dark:text-slate-50 tracking-tight whitespace-nowrap">
               {displayTitle}
             </h1>
             <span
-              className={`shrink-0 px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-md border ${
+              className={`shrink-0 px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-md border ${statusDarkTone} ${
                 status === 'LIVE'
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : status === 'STALE'
@@ -1116,7 +1134,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               {statusBadgeText}
             </span>
           </div>
-          <p className="text-[12px] text-slate-600 font-medium mt-0.5 whitespace-nowrap">
+          <p className="text-[12px] text-slate-600 dark:text-slate-300 font-medium mt-0.5 whitespace-nowrap">
             {metadata.id} · Zone: {metadata.zone} · Usable Capacity: {capacityDisplay}
           </p>
         </div>
@@ -1129,7 +1147,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           style={{ right: 26, top: 20 }}
         >
           <div
-            className={`inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full text-[12px] font-semibold border ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full text-[12px] font-semibold border ${statusDarkTone} ${
               status === 'LIVE'
                 ? 'bg-[#dcfce7] text-[#16a34a] border-[#bbf7d0]'
                 : status === 'STALE'
@@ -1166,11 +1184,11 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           </div>
 
           <div className="text-right">
-            <div className="text-[10px] text-slate-500 font-medium leading-none">
+            <div className="text-[10px] text-slate-500 dark:text-slate-300 font-medium leading-none">
               Last Updated (IST)
             </div>
-            <div className="flex items-center justify-end gap-1 text-[12px] text-[#334155] font-medium leading-tight mt-0.5">
-              <Clock className="w-3.5 h-3.5 text-slate-500 inline" />
+            <div className="flex items-center justify-end gap-1 text-[12px] text-[#334155] dark:text-slate-100 font-medium leading-tight mt-0.5">
+              <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-300 inline" />
               <span>{formattedDate}</span>
             </div>
           </div>
@@ -1222,10 +1240,10 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               className="absolute pointer-events-auto z-20"
               style={{ left: 161, top: 68, width: 170, height: 82 }}
             >
-              <div className="relative w-full h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-2 text-left flex flex-col justify-between">
+              <div className="relative w-full h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-600 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-2 text-left flex flex-col justify-between">
                 <div>
                   <div className="flex items-center gap-1.5 mb-0.5">
-                    <Waves className={`w-[18px] h-[18px] ${isInletFlowing ? 'text-[#0084ff] animate-pulse motion-reduce:animate-none' : 'text-slate-400'} shrink-0`} />
+                    <Waves className={`w-[18px] h-[18px] ${isInletFlowing ? 'text-[#0084ff] dark:text-sky-400 animate-pulse motion-reduce:animate-none' : 'text-slate-400'} shrink-0`} />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">FT-01</span>
@@ -1242,8 +1260,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                       <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Flow Meter</div>
                     </div>
                   </div>
-                  <div className="text-[19px] font-bold font-sans text-[#0084ff] tracking-tight leading-none mt-1 whitespace-nowrap tabular-nums">
-                    {flowVal !== null ? flowVal.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff]">m³/h</span>
+                  <div className="text-[19px] font-bold font-sans text-[#0084ff] dark:text-sky-400 tracking-tight leading-none mt-1 whitespace-nowrap tabular-nums">
+                    {flowVal !== null ? flowVal.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff] dark:text-sky-400">m³/h</span>
                   </div>
                 </div>
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">
@@ -1259,10 +1277,10 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               className="absolute pointer-events-auto z-20"
               style={{ left: 161, top: 156, width: 170, height: 84 }}
             >
-              <div className="relative w-full h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-2 text-left flex flex-col justify-between">
+              <div className="relative w-full h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-600 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-2 text-left flex flex-col justify-between">
                 <div>
                   <div className="flex items-center gap-1.5 mb-0.5">
-                    <Database className={`w-[18px] h-[18px] ${isInletFlowing ? 'text-[#0084ff] animate-pulse motion-reduce:animate-none' : 'text-slate-400'} shrink-0`} />
+                    <Database className={`w-[18px] h-[18px] ${isInletFlowing ? 'text-[#0084ff] dark:text-sky-400 animate-pulse motion-reduce:animate-none' : 'text-slate-400'} shrink-0`} />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">TT-01</span>
@@ -1279,8 +1297,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                       <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Flow Totalizer</div>
                     </div>
                   </div>
-                  <div className="text-[19px] font-bold font-sans text-[#0084ff] tracking-tight leading-none mt-1 whitespace-nowrap tabular-nums">
-                    {formattedTotalizer} <span className="text-[13px] font-bold text-[#0084ff]">m³</span>
+                  <div className="text-[19px] font-bold font-sans text-[#0084ff] dark:text-sky-400 tracking-tight leading-none mt-1 whitespace-nowrap tabular-nums">
+                    {formattedTotalizer} <span className="text-[13px] font-bold text-[#0084ff] dark:text-sky-400">m³</span>
                   </div>
                 </div>
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap leading-none">
@@ -1300,7 +1318,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           className="absolute pointer-events-auto z-20"
           style={{ left: 431, top: 150, width: 172, height: 92 }}
         >
-          <div className="relative w-full h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3 py-2.5 text-left flex flex-col justify-between">
+          <div className="relative w-full h-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-600 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3 py-2.5 text-left flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-1.5 mb-0.5">
                 <ProbeBullseyeIcon className="w-[18px] h-[18px] text-[#16a34a] shrink-0" />
@@ -1316,8 +1334,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Chlorine Analyzer</div>
                 </div>
               </div>
-              <div className="text-[20px] font-bold font-sans text-[#0084ff] tracking-tight leading-none mt-1 whitespace-nowrap">
-                {chlorineVal !== null ? chlorineVal.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff]">mg/L</span>
+              <div className="text-[20px] font-bold font-sans text-[#0084ff] dark:text-sky-400 tracking-tight leading-none mt-1 whitespace-nowrap">
+                {chlorineVal !== null ? chlorineVal.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff] dark:text-sky-400">mg/L</span>
               </div>
             </div>
             <div className="flex items-center justify-between gap-1 text-[10px] font-medium whitespace-nowrap leading-none">
@@ -1342,10 +1360,10 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           <div className="relative">
             {/* Top triangular pointer notch connecting cleanly to dome leader line at x=998 */}
             <div className="absolute -top-1.5 left-[46px] w-0 h-0 border-x-4 border-x-transparent border-b-[6px] border-b-white dark:border-b-slate-900 filter drop-shadow-[0_-1px_1px_rgba(0,0,0,0.06)] z-10" />
-            <div className="relative w-full min-h-[82px] bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-2 text-left flex flex-col justify-between gap-1 overflow-hidden">
+            <div className="relative w-full min-h-[82px] bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-600 shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-2 text-left flex flex-col justify-between gap-1 overflow-hidden">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <Droplets className="w-[18px] h-[18px] text-[#0084ff] shrink-0" />
+                  <Droplets className="w-[18px] h-[18px] text-[#0084ff] dark:text-sky-400 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">LT-01</div>
                     <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none whitespace-nowrap tracking-tight">Level Transmitter</div>
@@ -1362,8 +1380,8 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                <div className="text-[20px] font-bold font-sans text-[#0084ff] tracking-tight leading-none whitespace-nowrap tabular-nums">
-                  {validLevel ? clampedLevel.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff]">%</span>
+                <div className="text-[20px] font-bold font-sans text-[#0084ff] dark:text-sky-400 tracking-tight leading-none whitespace-nowrap tabular-nums">
+                  {validLevel ? clampedLevel.toFixed(2) : '--'} <span className="text-[13px] font-bold text-[#0084ff] dark:text-sky-400">%</span>
                 </div>
                 {ltPill.label !== 'Live' && ltPill.label !== 'Demo' && levelConditionBadge && (
                   <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold leading-none border shrink-0 whitespace-nowrap ${levelConditionBadge.className}`}>
@@ -1386,10 +1404,10 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           style={{ left: 16, top: 236, width: 112 }}
           data-testid="inlet-direction-label"
         >
-          <div className="text-[14px] font-extrabold tracking-wide text-[#0b63f6] leading-tight">
+          <div className="text-[14px] font-extrabold tracking-wide text-[#0b63f6] dark:text-sky-300 leading-tight">
             INLET
           </div>
-          <div className="text-[12.5px] font-bold text-[#0b63f6] leading-tight whitespace-nowrap">
+          <div className="text-[12.5px] font-bold text-[#0b63f6] dark:text-sky-300 leading-tight whitespace-nowrap">
             (From WTP)
           </div>
           <FlowDirectionArrow />
@@ -1403,10 +1421,10 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
           style={{ left: 1212, top: 236, width: 156 }}
           data-testid="outlet-direction-label"
         >
-          <div className="text-[14px] font-extrabold tracking-wide text-[#0b63f6] leading-tight">
+          <div className="text-[14px] font-extrabold tracking-wide text-[#0b63f6] dark:text-sky-300 leading-tight">
             OUTLET
           </div>
-          <div className="text-[12.5px] font-bold text-[#0b63f6] leading-tight whitespace-nowrap">
+          <div className="text-[12.5px] font-bold text-[#0b63f6] dark:text-sky-300 leading-tight whitespace-nowrap">
             (To Distribution)
           </div>
           <FlowDirectionArrow />
@@ -1530,9 +1548,9 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
               <stop offset="100%" stopColor="#38bdf8" />
             </linearGradient>
             <linearGradient id={`glassBackplate_${uniqueId}`} x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#f1f5f9" stopOpacity="0.9" />
-              <stop offset="50%" stopColor="#f8fafc" stopOpacity="0.95" />
-              <stop offset="100%" stopColor="#e2e8f0" stopOpacity="0.9" />
+              <stop offset="0%" stopColor={dark ? '#244462' : '#f1f5f9'} stopOpacity="0.9" />
+              <stop offset="50%" stopColor={dark ? '#10243a' : '#f8fafc'} stopOpacity="0.95" />
+              <stop offset="100%" stopColor={dark ? '#203c58' : '#e2e8f0'} stopOpacity="0.9" />
             </linearGradient>
           </defs>
 
@@ -1629,7 +1647,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
                 x={tubeX + tubeWidth + 8}
                 y={mark.y}
                 dominantBaseline="central"
-                fill="#64748b"
+                fill={dark ? '#d4e5f7' : '#64748b'}
                 fontSize="8.8"
                 fontWeight="500"
                 fontFamily="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"

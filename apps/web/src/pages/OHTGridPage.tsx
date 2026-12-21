@@ -35,6 +35,10 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 
+// The gallery and the banner use the same opaque daytime photograph.
+const tankPhotoTint =
+  'dark:bg-gradient-to-b dark:from-[#52759f] dark:via-[#a0beda] dark:to-[#7196bd]';
+
 /* --- Water Tower SVG Icon for Summary KPI --- */
 const WaterTowerIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
   <svg
@@ -410,15 +414,17 @@ export const OHTGridPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="hidden lg:flex items-center justify-center shrink-0 -my-4 relative h-32 sm:h-36">
+        <div
+          className={`hidden lg:flex items-center justify-center shrink-0 -my-4 relative h-32 sm:h-36 ${tankPhotoTint}`}
+          style={{
+            maskImage: 'linear-gradient(to right, transparent, black 12%, black 88%, transparent)',
+            WebkitMaskImage: 'linear-gradient(to right, transparent, black 12%, black 88%, transparent)',
+          }}
+        >
           <img
             src="/assets/gandhisagar-hero-tank-flawless.png"
             alt="DBL Gandhisagar Overhead Tank"
-            className="h-full object-contain filter drop-shadow-xs select-none"
-            style={{
-              maskImage: 'linear-gradient(to right, transparent, black 12%, black 88%, transparent)',
-              WebkitMaskImage: 'linear-gradient(to right, transparent, black 12%, black 88%, transparent)',
-            }}
+            className="h-full object-contain filter drop-shadow-xs select-none dark:mix-blend-multiply"
           />
         </div>
 
@@ -891,11 +897,11 @@ export const OHTGridPage: React.FC = () => {
               </div>
 
               <div className="flex items-center justify-between gap-2.5 min-w-0">
-                <div className="w-[54px] h-[54px] min-[420px]:w-[62px] min-[420px]:h-[62px] rounded-xl overflow-hidden shrink-0 border border-slate-100 dark:border-slate-800 shadow-2xs bg-sky-50 dark:bg-slate-800">
+                <div className={`w-[54px] h-[54px] min-[420px]:w-[62px] min-[420px]:h-[62px] rounded-xl overflow-hidden shrink-0 border border-slate-100 dark:border-slate-800 shadow-2xs bg-sky-50 dark:bg-slate-800 ${tankPhotoTint}`}>
                   <img
                     src="/assets/gandhisagar-hero-tank-flawless.png"
                     alt={tank.displayName}
-                    className="w-full h-full object-cover object-[72%_35%] scale-110 select-none"
+                    className="w-full h-full object-cover object-[72%_35%] scale-110 select-none dark:mix-blend-multiply"
                     loading="lazy"
                   />
                 </div>
@@ -978,7 +984,7 @@ export const OHTGridPage: React.FC = () => {
 
           <div className="w-full h-36 flex items-center justify-center">
             <svg viewBox="0 0 300 130" className="w-full h-full overflow-visible select-none">
-              <g className="text-slate-400 dark:text-slate-500 text-[10px]">
+              <g className="text-slate-400 dark:text-slate-300 text-[10px]">
                 <line x1="30" y1="15" x2="290" y2="15" stroke="#f1f5f9" strokeDasharray="3 3" className="dark:stroke-slate-800" />
                 <text x="22" y="18" textAnchor="end" fill="currentColor">{levelDistribution.maxBucket}</text>
 
@@ -1190,7 +1196,7 @@ export const OHTGridPage: React.FC = () => {
                 <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   No live flow data
                 </span>
-                <span className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                <span className="text-[11px] text-slate-400 mt-1">
                   Flow bars populate automatically from live RTU readings
                 </span>
               </div>

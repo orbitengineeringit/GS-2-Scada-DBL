@@ -170,6 +170,17 @@
   color: #603c00;
   background: #ffe29e;
 }
+.dark .wtp-summary [data-state='LIVE'] {
+  background: #064e3b;
+  color: #86efac;
+}
+.dark .wtp-summary [data-state='LIVE'] i {
+  background: currentColor;
+}
+.dark .wtp-summary [data-state='DEMO / SIMULATION'] {
+  background: #593511;
+  color: #ffdc8d;
+}
 .wtp-updated span {
   font-size: 0.7rem;
 }
@@ -198,21 +209,17 @@
 .dark .wtp-ground-shadows {
   color: #07131d;
 }
-.dark body:has(.wtp-page) nav[aria-label='Primary navigation'] a {
-  color: #d8e3f0;
-}
-.dark
-  body:has(.wtp-page)
-  nav[aria-label='Primary navigation']
-  a[aria-current='page'] {
-  background: #16466a;
-  color: #c7eeff;
-}
-.dark body:has(.wtp-page) header.sticky button {
-  color: #d8e3f0;
-}
-.dark body:has(.wtp-page) header.sticky button > svg {
-  color: inherit;
+.dark .wtp-scene {
+  --wtp-plate-top: #29465f;
+  --wtp-plate-middle: #1c354d;
+  --wtp-plate-bottom: #142a40;
+  --wtp-plate-edge: #557997;
+  --wtp-plate-ink: #edf6ff;
+  --wtp-level-top: #275474;
+  --wtp-level-middle: #17415f;
+  --wtp-level-bottom: #103652;
+  --wtp-level-ink: #ddf6ff;
+  --wtp-level-glint: .2;
 }
 .wtp-scene {
   display: block;
@@ -227,6 +234,17 @@
   paint-order: stroke;
   stroke: #ebeeea;
   stroke-width: 2px;
+}
+.dark .wtp-reading-panel {
+  fill: var(--surface);
+  stroke: #50708e;
+}
+.dark [data-clf-instruments],
+.dark .wtp-engraved {
+  fill: var(--ink);
+}
+.dark .wtp-engraved {
+  stroke: var(--surface);
 }
 .wtp-hit {
   cursor: pointer;
@@ -978,10 +996,6 @@
   outline: 2px solid var(--blue);
   outline-offset: -3px;
 }
-.wtp-section .wtp-detail-scene {
-  color: #102649;
-  --ink: #102649;
-}
 
 @media (min-width: 1051px) {
   .wtp-zones {
@@ -1128,6 +1142,11 @@ dialog.wtp-wide[open] {
 .wtp-wide .wtp-zone-readings[hidden]{display:none}
 .wtp-wide .wtp-zone-readings:not([hidden]){position:absolute;inset:0;z-index:2;max-height:none;background:var(--surface);overflow:auto;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));align-content:start;padding:8px;gap:8px}
 .wtp-lens-label {background:#e1effe;color:#12538d;font-size:12px;font-weight:650;text-align:center;padding:5px}
+.dark .wtp-tools button:last-child,
+.dark .wtp-lens-label {
+  background: #1c3955;
+  color: #b9deff;
+}
 .wtp-lens {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
 .wtp-lens .wtp-scene {height:100%;width:auto;min-height:300px;min-width:100%;max-width:none;max-height:none}
 @media(max-width:850px) and (orientation:portrait){

@@ -1,6 +1,6 @@
 import { SuctionStrainer } from './IntakeHardware.js';
 import { displayStatus } from '../process/displayStatus.js';
-import { WELL_ART_FILL } from './wellVisual.js';
+import { WELL_ART_FILL, wellNightStrength } from './wellVisual.js';
 import { useEffect, useId, useState, type CSSProperties } from 'react';
 import type { IntakeLiveState } from '@dbl-scada/contracts';
 import { available, pumpSlots, type PumpSlot } from './readings.js';
@@ -108,6 +108,82 @@ type WaterProps = {
   state: IntakeLiveState | null;
   layer: 'surface' | 'submerged' | 'caption';
 };
+
+function WellNightShade({
+  id,
+  position,
+}: {
+  id: string;
+  position: CSSProperties;
+}) {
+  const [strength, setStrength] = useState(() => wellNightStrength(Date.now()));
+  useEffect(() => {
+    const update = () => setStrength(wellNightStrength(Date.now()));
+    const timer = window.setInterval(update, 60_000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+
+  if (!strength) return <g data-well-night="0" />;
+  // Shade the water and pier reflections together. Keep the submerged pump
+  // columns legible and let the side walls fall away into shadow.
+  return (
+    <g data-well-night={strength} opacity={strength} pointerEvents="none">
+      <defs>
+        <linearGradient id={id + 'night-depth'} x2="0" y2="1">
+          <stop stopColor="#041326" stopOpacity=".62" />
+          <stop offset=".1" stopColor="#0a2540" stopOpacity=".42" />
+          <stop offset=".32" stopColor="#051a33" stopOpacity=".51" />
+          <stop offset=".72" stopColor="#020f22" stopOpacity=".64" />
+          <stop offset="1" stopColor="#010d1c" stopOpacity=".78" />
+        </linearGradient>
+        <linearGradient id={id + 'night-edges'}>
+          <stop stopColor="black" />
+          <stop offset=".05" stopColor="white" />
+          <stop offset=".946" stopColor="white" />
+          <stop offset="1" stopColor="black" />
+        </linearGradient>
+        <mask
+          id={id + 'night-bays'}
+          maskUnits="userSpaceOnUse"
+          x="187"
+          y={TOP}
+          width="1227"
+          height={DEPTH}
+        >
+          <rect
+            x="187"
+            y={TOP}
+            width="1227"
+            height={DEPTH}
+            fill={`url(#${id}night-edges)`}
+          />
+          <rect
+            x="187"
+            y={TOP}
+            width="1227"
+            height={DEPTH}
+            clipPath={`url(#${id}pipes)`}
+            fill="#686868"
+          />
+        </mask>
+      </defs>
+      <g mask={`url(#${id}night-bays)`}>
+        <rect
+          className="intake-water-position"
+          style={position}
+          x="187"
+          width="1227"
+          height={DEPTH}
+          fill={`url(#${id}night-depth)`}
+        />
+      </g>
+    </g>
+  );
+}
 
 function LevelCaption({
   value,
@@ -568,6 +644,7 @@ export function IntakeWater({ state, layer }: WaterProps) {
             ))}
           </g>
         </g>
+        {fresh && <WellNightShade id={id} position={position} />}
         {!illustration && fresh && surface < STRAINER_BASE && (
           <g clipPath={`url(#${id}pier-mirror-wet)`}>
             <g

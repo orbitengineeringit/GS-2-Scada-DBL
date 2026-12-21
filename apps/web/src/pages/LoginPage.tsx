@@ -64,7 +64,7 @@ export const LoginPage: React.FC = () => {
       />
 
       {/* Top Masthead Header */}
-      <header className="relative z-20 w-full flex items-center justify-between gap-2 px-3 py-3 sm:px-7 sm:py-5 shrink-0 safe-area-top">
+      <header className="relative z-20 w-full flex items-center justify-between gap-2 px-3 py-3 sm:px-7 sm:py-5 shrink-0 safe-area-top dark:bg-gradient-to-b dark:from-slate-950/80 dark:to-transparent">
         <div className="min-w-0 transition-transform hover:scale-[1.01]">
           <DblLogo variant="full" className="h-[34px] sm:h-[50px]" />
         </div>

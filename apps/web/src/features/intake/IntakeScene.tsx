@@ -400,6 +400,12 @@ function RoofAndLandscape() {
           <stop offset=".56" stopColor="#5f8db4" />
           <stop offset="1" stopColor="#416a91" />
         </linearGradient>
+        <linearGradient id={edgeId + '-night-sky'} x2="0" y2="1">
+          <stop offset=".24" stopColor="#041225" stopOpacity=".97" />
+          <stop offset=".50" stopColor="#092343" stopOpacity=".93" />
+          <stop offset=".78" stopColor="#123659" stopOpacity=".79" />
+          <stop offset="1" stopColor="#071c34" stopOpacity=".69" />
+        </linearGradient>
       </defs>
       <rect width="1600" height="470" fill="var(--intake-sky-tone)" />
       <rect width="1600" height="470" fill={`url(#${edgeId}-daylight)`} />
@@ -418,6 +424,13 @@ function RoofAndLandscape() {
         width="1600"
         height="174.3"
         preserveAspectRatio="none"
+      />
+      {/* Shade the exterior behind the steelwork and roof lights. */}
+      <rect
+        className="intake-night"
+        width="1600"
+        height="472"
+        fill={`url(#${edgeId}-night-sky)`}
       />
       <image
         href="/assets/intake-outer-post-left.webp"
@@ -517,6 +530,13 @@ function RoofAndLandscape() {
         width="1600"
         height="161.5"
         preserveAspectRatio="none"
+      />
+      {/* The small opening in the roof is part of the roof artwork. */}
+      <path
+        className="intake-night"
+        d="M1544 36L1589 0H1600V34L1544 68Z"
+        fill="#112944"
+        opacity=".78"
       />
       <path
         d="M0 106l8 3-1.5 107L3.8 345l-.3 18H0Z"
@@ -627,6 +647,7 @@ function RearDeckWall() {
           />
         </svg>
         <path d={openings} fill={`url(#${deckId}-glass)`} />
+        <path className="intake-night" d={openings} fill="#102742" opacity=".72" />
         {kickWalls.map((d) => (
           <g key={d}>
             <path d={d} fill={concrete} />
@@ -879,6 +900,7 @@ function Foreground({
   incomers: readonly DeckIncomerDatum[];
   onSelect?: (id: IntakeSignalId) => void;
 }) {
+  const shadeId = 'deck-night-' + useId().replace(/:/g, '');
   return (
     <g>
       <path d="M0 470h1414v25H0Z" fill={concrete} />
@@ -1055,6 +1077,22 @@ function Foreground({
         width="136"
         height="268.5"
         preserveAspectRatio="none"
+      />
+      {/* Keep telemetry, moving water in the pipes and pump colours above the shade. */}
+      <defs>
+        <linearGradient id={shadeId} x2="0" y2="1">
+          <stop stopColor="#051528" stopOpacity="0" />
+          <stop offset=".42" stopColor="#06172b" stopOpacity=".68" />
+          <stop offset=".76" stopColor="#071d36" stopOpacity=".54" />
+          <stop offset="1" stopColor="#031422" stopOpacity=".33" />
+        </linearGradient>
+      </defs>
+      <rect
+        className="intake-night"
+        y="310"
+        width="1600"
+        height="370"
+        fill={`url(#${shadeId})`}
       />
       <IncomerFeeders incomers={incomers} />
       <DeckCabinet incomers={incomers} onSelect={onSelect} />
