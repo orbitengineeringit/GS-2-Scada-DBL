@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 ============================================================================
-DBL GANDHISAGAR WebSCADA - 12 OHT MQTT Telemetry Publisher (Python Version)
+DBL GANDHISAGAR WebSCADA - 18 OHT MQTT Telemetry Publisher (Python Version)
 ============================================================================
 
 Ye Python script MQTT broker pe 4 sensors ka telemetry data bhejti hai:
@@ -14,7 +14,7 @@ Requirements:
    pip install paho-mqtt
 
 Usage:
-   python scripts/publish_oht_telemetry.py             (All 12 OHTs continuous)
+   python scripts/publish_oht_telemetry.py             (All 18 OHTs continuous)
    python scripts/publish_oht_telemetry.py --once      (Single-shot test)
    python scripts/publish_oht_telemetry.py --oht OHT-01 (Single OHT)
    python scripts/publish_oht_telemetry.py --interval 2 (Every 2 seconds)
@@ -47,7 +47,7 @@ USE_TLS = os.environ.get("MQTT_TLS", "").lower() in ("1", "true", "yes")
 
 # ============================================================================
 # 2. LIVE TOPIC MAPPING FOR EACH OHT
-# (Aap jab bhi live topic dein, yahan OHT-01 se OHT-12 tak topic replace kar sakte hain)
+# (Aap jab bhi live topic dein, yahan OHT-01 se OHT-18 tak topic replace kar sakte hain)
 # ============================================================================
 OHT_TOPIC_MAP = {
     "OHT-01": "dbl/gandhisagar/oht/v1/OHT-01/telemetry",
@@ -62,13 +62,22 @@ OHT_TOPIC_MAP = {
     "OHT-10": "dbl/gandhisagar/oht/v1/OHT-10/telemetry",
     "OHT-11": "dbl/gandhisagar/oht/v1/OHT-11/telemetry",
     "OHT-12": "dbl/gandhisagar/oht/v1/OHT-12/telemetry",
+    "OHT-13": "dbl/gandhisagar/oht/v1/OHT-13/telemetry",
+    "OHT-14": "dbl/gandhisagar/oht/v1/OHT-14/telemetry",
+    "OHT-15": "dbl/gandhisagar/oht/v1/OHT-15/telemetry",
+    "OHT-16": "dbl/gandhisagar/oht/v1/OHT-16/telemetry",
+    "OHT-17": "dbl/gandhisagar/oht/v1/OHT-17/telemetry",
+    "OHT-18": "dbl/gandhisagar/oht/v1/OHT-18/telemetry",
 }
+
+# OHTs without an installed flow meter / totalizer (OHMBR-01 Besala, OHT N03 Besla)
+NO_FLOW_OHTS = {"OHT-03", "OHT-15"}
 
 # 4 SENSORS BASELINES
 SENSOR_BASELINES = {
     "OHT-01": {"level": 82.0, "chlorine": 0.45, "flow": 25.8, "totalizer": 25400.0},
     "OHT-02": {"level": 75.0, "chlorine": 0.42, "flow": 20.0, "totalizer": 19850.0},
-    "OHT-03": {"level": 68.0, "chlorine": 0.40, "flow": 17.5, "totalizer": 16420.0},
+    "OHT-03": {"level": 68.0, "chlorine": 0.40, "flow": None, "totalizer": None},
     "OHT-04": {"level": 91.0, "chlorine": 0.48, "flow": 24.2, "totalizer": 31200.0},
     "OHT-05": {"level": 57.0, "chlorine": 0.38, "flow": 12.9, "totalizer": 14100.0},
     "OHT-06": {"level": 73.0, "chlorine": 0.44, "flow": 20.8, "totalizer": 22600.0},
@@ -78,6 +87,12 @@ SENSOR_BASELINES = {
     "OHT-10": {"level": 61.0, "chlorine": 0.39, "flow": 15.0, "totalizer": 15700.0},
     "OHT-11": {"level": 84.0, "chlorine": 0.47, "flow": 24.6, "totalizer": 27800.0},
     "OHT-12": {"level": 70.0, "chlorine": 0.42, "flow": 18.3, "totalizer": 21300.0},
+    "OHT-13": {"level": 66.0, "chlorine": 0.41, "flow": 16.4, "totalizer": 17200.0},
+    "OHT-14": {"level": 77.0, "chlorine": 0.43, "flow": 21.2, "totalizer": 23100.0},
+    "OHT-15": {"level": 59.0, "chlorine": 0.39, "flow": None, "totalizer": None},
+    "OHT-16": {"level": 81.0, "chlorine": 0.45, "flow": 23.1, "totalizer": 26450.0},
+    "OHT-17": {"level": 63.0, "chlorine": 0.40, "flow": 14.8, "totalizer": 16900.0},
+    "OHT-18": {"level": 74.0, "chlorine": 0.44, "flow": 19.6, "totalizer": 20750.0},
 }
 
 
@@ -94,7 +109,7 @@ def main():
         sys.exit(1)
 
     if args.oht and args.oht.upper() not in OHT_TOPIC_MAP:
-        print(f"Error: invalid --oht '{args.oht}'. Expected OHT-01 through OHT-12.")
+        print(f"Error: invalid --oht '{args.oht}'. Expected OHT-01 through OHT-18.")
         sys.exit(1)
 
     active_ohts = [args.oht.upper()] if args.oht else list(OHT_TOPIC_MAP.keys())
@@ -147,53 +162,67 @@ def main():
                     continue
 
                 state = live_states[oht_id]
+                has_flow_meter = oht_id not in NO_FLOW_OHTS
                 base = SENSOR_BASELINES.get(oht_id, {"level": 70.0, "flow": 20.0, "chlorine": 0.45})
                 delta_sine = math.sin((seq + idx * 3) * 0.1) * 0.2
 
                 # Micro fluctuations
                 state["level"] = round(max(5.0, min(99.5, base["level"] + delta_sine * 1.5)), 1)
                 state["chlorine"] = round(max(0.1, min(2.0, base["chlorine"] + delta_sine * 0.05)), 3)
-                state["flow"] = round(max(0.0, base["flow"] + delta_sine * 1.2), 1)
-                state["totalizer"] = round(state["totalizer"] + (state["flow"] / 3600.0) * args.interval, 2)
+                if has_flow_meter and base["flow"] is not None:
+                    state["flow"] = round(max(0.0, base["flow"] + delta_sine * 1.2), 1)
+                    state["totalizer"] = round(state["totalizer"] + (state["flow"] / 3600.0) * args.interval, 2)
+                else:
+                    state["flow"] = None
+                    state["totalizer"] = None
 
                 if args.format == "SCADA_STANDARD":
+                    metrics = {
+                        "level_pct": state["level"],
+                        "chlorine_mg_l": state["chlorine"],
+                    }
+                    quality = {
+                        "level_pct": "good",
+                        "chlorine_mg_l": "good",
+                        "flow_m3h": "good" if has_flow_meter else "missing",
+                        "totalizer_m3": "good" if has_flow_meter else "missing",
+                    }
+                    if has_flow_meter:
+                        metrics["flow_m3h"] = state["flow"]
+                        metrics["totalizer_m3"] = state["totalizer"]
                     payload = {
                         "schema_version": 1,
                         "device_id": oht_id,
                         "boot_id": boot_id,
                         "seq": seq,
                         "ts": now_iso,
-                        "metrics": {
-                            "level_pct": state["level"],
-                            "chlorine_mg_l": state["chlorine"],
-                            "flow_m3h": state["flow"],
-                            "totalizer_m3": state["totalizer"],
-                        },
-                        "quality": {
-                            "level_pct": "good",
-                            "chlorine_mg_l": "good",
-                            "flow_m3h": "good",
-                            "totalizer_m3": "good",
-                        },
+                        "metrics": metrics,
+                        "quality": quality,
                     }
                 else:
                     payload = {
                         "device_id": oht_id,
                         "level": state["level"],
                         "chlorine": state["chlorine"],
-                        "flow": state["flow"],
-                        "totalizer": state["totalizer"],
                         "timestamp": now_iso,
                         "seq": seq,
                     }
+                    if has_flow_meter:
+                        payload["flow"] = state["flow"]
+                        payload["totalizer"] = state["totalizer"]
 
                 payload_str = json.dumps(payload)
                 info = client.publish(topic, payload_str, qos=1)
                 info.wait_for_publish(timeout=2.0)
 
+                flow_summary = (
+                    f" | Flow: {state['flow']} m3/h | Total: {state['totalizer']} m3"
+                    if has_flow_meter
+                    else " | Flow/Total: N/A (no meter)"
+                )
                 print(
                     f" ✔️ [{oht_id}] -> Topic: \"{topic}\" | Level: {state['level']}% | "
-                    f"Chlorine: {state['chlorine']} mg/L | Flow: {state['flow']} m3/h | Total: {state['totalizer']} m3"
+                    f"Chlorine: {state['chlorine']} mg/L{flow_summary}"
                 )
 
             seq += 1

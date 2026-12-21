@@ -276,8 +276,8 @@ SQL
     fi
   done
 
-  if is_nonneg_int "${ohts_count}" && [ "${ohts_count}" -lt 12 ]; then
-    fail_reasons+=("ohts_lt_12(${ohts_count})")
+  if is_nonneg_int "${ohts_count}" && [ "${ohts_count}" -lt 18 ]; then
+    fail_reasons+=("ohts_lt_18(${ohts_count})")
   fi
 
   local fresh_empty_db="false"

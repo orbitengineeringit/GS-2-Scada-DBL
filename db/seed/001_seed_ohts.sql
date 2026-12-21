@@ -1,4 +1,4 @@
--- Seed file: exactly 12 OHTs for DBL Gandhisagar Package, Dist. Neemuch
+-- Seed file: exactly 18 OHTs for DBL Gandhisagar Package, Dist. Neemuch
 INSERT INTO ohts (id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order)
 VALUES 
   ('OHT-01', 'OHT N 25 Hanspur', 'Hanspur', 'Hanspur', 230.0, 4.5, TRUE, 1),
@@ -10,9 +10,15 @@ VALUES
   ('OHT-07', 'OHT N18 Amarpura', 'Amarpura', 'Amarpura', NULL, NULL, TRUE, 7),
   ('OHT-08', 'OHT N19 Kadikhurd', 'Kadikhurd', 'Kadikhurd', 140.0, 12.0, TRUE, 8),
   ('OHT-09', 'OHT N28 Ratanpura', 'Ratanpura', 'Ratanpura', 130.0, NULL, TRUE, 9),
-  ('OHT-10', 'OHT-10', 'Sarwania Maharaj Elevated Reservoir', 'Manasa Rural', 650.0, 19.0, TRUE, 10),
-  ('OHT-11', 'OHT-11', 'Jiran Distribution High Tank', 'Neemuch South', 400.0, 16.0, TRUE, 11),
-  ('OHT-12', 'OHT-12', 'Kukreshwar Rural Feeder OHT', 'Manasa East', 550.0, 18.0, TRUE, 12)
+  ('OHT-10', 'OHT N07 Pipad Block', 'Pipad Block', 'Pipad Block', NULL, NULL, TRUE, 10),
+  ('OHT-11', 'OHT N10 Banda', 'Banda', 'Banda', NULL, NULL, TRUE, 11),
+  ('OHT-12', 'OHT N05 Barvadiya', 'Barvadiya', 'Barvadiya', NULL, NULL, TRUE, 12),
+  ('OHT-13', 'OHT N37 Badkua', 'Badkua', 'Badkua', NULL, NULL, TRUE, 13),
+  ('OHT-14', 'OHT N117 Mokhampura', 'Mokhampura', 'Mokhampura', NULL, NULL, TRUE, 14),
+  ('OHT-15', 'OHT N03 Besla', 'Besla', 'Besla', NULL, NULL, TRUE, 15),
+  ('OHT-16', 'OHT N12 Basaniya', 'Basaniya', 'Basaniya', NULL, NULL, TRUE, 16),
+  ('OHT-17', 'OHT N09 Devran', 'Devran', 'Devran', NULL, NULL, TRUE, 17),
+  ('OHT-18', 'OHT N11 Bhagori', 'Bhagori', 'Bhagori', NULL, NULL, TRUE, 18)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   site_label = EXCLUDED.site_label,

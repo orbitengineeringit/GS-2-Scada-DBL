@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * DBL GANDHISAGAR WebSCADA - 12 OHT MQTT Telemetry Publisher
+ * DBL GANDHISAGAR WebSCADA - 18 OHT MQTT Telemetry Publisher
  * ============================================================================
  * 
  * Ye script MQTT broker pe 4 sensors ka telemetry data publish karti hai:
@@ -10,7 +10,7 @@
  *  4. Totalizer (m3)  - totalizer_m3
  * 
  * Usage:
- *   node scripts/publish_oht_telemetry.cjs             (Sabhi 12 OHTs ka data continuously bhejne ke liye)
+ *   node scripts/publish_oht_telemetry.cjs             (Sabhi 18 OHTs ka data continuously bhejne ke liye)
  *   node scripts/publish_oht_telemetry.cjs --once      (Sirf ek baar test data bhejne ke liye)
  *   node scripts/publish_oht_telemetry.cjs --oht OHT-01 (Sirf OHT-01 ke liye bhejne ke liye)
  *   node scripts/publish_oht_telemetry.cjs --interval 2000 (Har 2 second me bhejne ke liye)
@@ -49,7 +49,7 @@ const MQTT_CONFIG = {
 
 // ============================================================================
 // 2. LIVE TOPIC MAPPING FOR EACH OHT
-// (Aap jab bhi live topic dein, yahan OHT-01 se OHT-12 tak topic replace kar sakte hain)
+// (Aap jab bhi live topic dein, yahan OHT-01 se OHT-18 tak topic replace kar sakte hain)
 // ============================================================================
 const OHT_TOPIC_MAP = {
   'OHT-01': 'dbl/gandhisagar/oht/v1/OHT-01/telemetry',
@@ -64,7 +64,16 @@ const OHT_TOPIC_MAP = {
   'OHT-10': 'dbl/gandhisagar/oht/v1/OHT-10/telemetry',
   'OHT-11': 'dbl/gandhisagar/oht/v1/OHT-11/telemetry',
   'OHT-12': 'dbl/gandhisagar/oht/v1/OHT-12/telemetry',
+  'OHT-13': 'dbl/gandhisagar/oht/v1/OHT-13/telemetry',
+  'OHT-14': 'dbl/gandhisagar/oht/v1/OHT-14/telemetry',
+  'OHT-15': 'dbl/gandhisagar/oht/v1/OHT-15/telemetry',
+  'OHT-16': 'dbl/gandhisagar/oht/v1/OHT-16/telemetry',
+  'OHT-17': 'dbl/gandhisagar/oht/v1/OHT-17/telemetry',
+  'OHT-18': 'dbl/gandhisagar/oht/v1/OHT-18/telemetry',
 };
+
+// OHTs without an installed flow meter / totalizer (OHMBR-01 Besala, OHT N03 Besla)
+const NO_FLOW_OHTS = new Set(['OHT-03', 'OHT-15']);
 
 // ============================================================================
 // 3. PUBLISH SETTINGS & SENSOR BASELINES
@@ -87,7 +96,7 @@ const SETTINGS = {
 const SENSOR_BASELINES = {
   'OHT-01': { level: 82.0, chlorine: 0.45, flow: 25.8, totalizer: 25400.0 },
   'OHT-02': { level: 75.0, chlorine: 0.42, flow: 20.0, totalizer: 19850.0 },
-  'OHT-03': { level: 68.0, chlorine: 0.40, flow: 17.5, totalizer: 16420.0 },
+  'OHT-03': { level: 68.0, chlorine: 0.40, flow: null, totalizer: null },
   'OHT-04': { level: 91.0, chlorine: 0.48, flow: 24.2, totalizer: 31200.0 },
   'OHT-05': { level: 57.0, chlorine: 0.38, flow: 12.9, totalizer: 14100.0 },
   'OHT-06': { level: 73.0, chlorine: 0.44, flow: 20.8, totalizer: 22600.0 },
@@ -97,6 +106,12 @@ const SENSOR_BASELINES = {
   'OHT-10': { level: 61.0, chlorine: 0.39, flow: 15.0, totalizer: 15700.0 },
   'OHT-11': { level: 84.0, chlorine: 0.47, flow: 24.6, totalizer: 27800.0 },
   'OHT-12': { level: 70.0, chlorine: 0.42, flow: 18.3, totalizer: 21300.0 },
+  'OHT-13': { level: 66.0, chlorine: 0.41, flow: 16.4, totalizer: 17200.0 },
+  'OHT-14': { level: 77.0, chlorine: 0.43, flow: 21.2, totalizer: 23100.0 },
+  'OHT-15': { level: 59.0, chlorine: 0.39, flow: null, totalizer: null },
+  'OHT-16': { level: 81.0, chlorine: 0.45, flow: 23.1, totalizer: 26450.0 },
+  'OHT-17': { level: 63.0, chlorine: 0.40, flow: 14.8, totalizer: 16900.0 },
+  'OHT-18': { level: 74.0, chlorine: 0.44, flow: 19.6, totalizer: 20750.0 },
 };
 
 // ============================================================================
@@ -116,7 +131,7 @@ if (customInterval && customInterval >= 500) {
   SETTINGS.publishIntervalMs = customInterval;
 }
 if (targetOht && !Object.prototype.hasOwnProperty.call(OHT_TOPIC_MAP, targetOht)) {
-  console.error(`[ERROR] Invalid --oht value "${targetOht}". Expected OHT-01 through OHT-12.`);
+  console.error(`[ERROR] Invalid --oht value "${targetOht}". Expected OHT-01 through OHT-18.`);
   process.exit(1);
 }
 
@@ -201,6 +216,7 @@ function publishAll() {
     }
 
     const state = liveStates[ohtId];
+    const hasFlowMeter = !NO_FLOW_OHTS.has(ohtId);
     state.seq = seq;
 
     // Simulate subtle natural industrial fluctuation
@@ -214,36 +230,45 @@ function publishAll() {
       // Chlorine fluctuation (0.1 - 2.0 mg/L)
       state.chlorine = Math.max(0.1, Math.min(2.0, parseFloat((base.chlorine + deltaSine * 0.05).toFixed(3))));
       
-      // Flow fluctuation (m3/h)
-      state.flow = Math.max(0.0, parseFloat((base.flow + deltaSine * 1.2).toFixed(1)));
-      
-      // Totalizer accumulation: flow (m3/h) / 3600 * seconds
-      const secondsPassed = SETTINGS.publishIntervalMs / 1000;
-      state.totalizer = parseFloat((state.totalizer + (state.flow / 3600) * secondsPassed).toFixed(2));
+      if (hasFlowMeter && base.flow !== null) {
+        // Flow fluctuation (m3/h)
+        state.flow = Math.max(0.0, parseFloat((base.flow + deltaSine * 1.2).toFixed(1)));
+        
+        // Totalizer accumulation: flow (m3/h) / 3600 * seconds
+        const secondsPassed = SETTINGS.publishIntervalMs / 1000;
+        state.totalizer = parseFloat((state.totalizer + (state.flow / 3600) * secondsPassed).toFixed(2));
+      } else {
+        state.flow = null;
+        state.totalizer = null;
+      }
     }
 
     // Prepare Payload
     let payloadStr;
     if (SETTINGS.payloadFormat === 'SCADA_STANDARD') {
       // 100% compliant with DBL Gandhisagar SCADA contracts & backend
+      const metrics = {
+        level_pct: state.level,
+        chlorine_mg_l: state.chlorine,
+      };
+      const quality = {
+        level_pct: 'good',
+        chlorine_mg_l: 'good',
+        flow_m3h: hasFlowMeter ? 'good' : 'missing',
+        totalizer_m3: hasFlowMeter ? 'good' : 'missing',
+      };
+      if (hasFlowMeter) {
+        metrics.flow_m3h = state.flow;
+        metrics.totalizer_m3 = state.totalizer;
+      }
       const payloadObj = {
         schema_version: 1,
         device_id: ohtId,
         boot_id: bootId,
         seq: state.seq,
         ts: tsIso,
-        metrics: {
-          level_pct: state.level,
-          chlorine_mg_l: state.chlorine,
-          flow_m3h: state.flow,
-          totalizer_m3: state.totalizer,
-        },
-        quality: {
-          level_pct: 'good',
-          chlorine_mg_l: 'good',
-          flow_m3h: 'good',
-          totalizer_m3: 'good',
-        },
+        metrics,
+        quality,
       };
       payloadStr = JSON.stringify(payloadObj);
     } else {
@@ -252,11 +277,13 @@ function publishAll() {
         device_id: ohtId,
         level: state.level,
         chlorine: state.chlorine,
-        flow: state.flow,
-        totalizer: state.totalizer,
         timestamp: tsIso,
         seq: state.seq,
       };
+      if (hasFlowMeter) {
+        flatObj.flow = state.flow;
+        flatObj.totalizer = state.totalizer;
+      }
       payloadStr = JSON.stringify(flatObj);
     }
 
@@ -265,8 +292,11 @@ function publishAll() {
       if (err) {
         console.error(` ❌ [${ohtId}] Publish FAILED on "${topic}":`, err.message);
       } else {
+        const flowSummary = hasFlowMeter
+          ? ` | Flow: ${state.flow} m3/h | Total: ${state.totalizer} m3`
+          : ' | Flow/Total: N/A (no meter)';
         console.log(
-          ` ✔️ [${ohtId}] -> Topic: "${topic}" | Level: ${state.level}% | Chlorine: ${state.chlorine} mg/L | Flow: ${state.flow} m3/h | Total: ${state.totalizer} m3`
+          ` ✔️ [${ohtId}] -> Topic: "${topic}" | Level: ${state.level}% | Chlorine: ${state.chlorine} mg/L${flowSummary}`
         );
       }
     });
