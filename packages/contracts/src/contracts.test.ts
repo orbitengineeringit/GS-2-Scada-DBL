@@ -33,12 +33,13 @@ import {
 } from './index.js';
 
 describe('Contracts & Schema Acceptance Verification', () => {
-  it('A06/A04: Exactly 12 configured OHT IDs OHT-01..OHT-12', () => {
-    expect(OHT_IDS).toHaveLength(12);
-    expect(CONFIGURED_OHTS).toHaveLength(12);
+  it('A06/A04: Exactly 18 configured OHT IDs OHT-01..OHT-18', () => {
+    expect(OHT_IDS).toHaveLength(18);
+    expect(CONFIGURED_OHTS).toHaveLength(18);
     expect(OHT_IDS[0]).toBe('OHT-01');
     expect(OHT_IDS[1]).toBe('OHT-02');
     expect(OHT_IDS[11]).toBe('OHT-12');
+    expect(OHT_IDS[17]).toBe('OHT-18');
     expect(CONFIGURED_OHTS[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -133,6 +134,114 @@ describe('Contracts & Schema Acceptance Verification', () => {
       longitude: null,
       hasFlowMeter: true,
     });
+    expect(CONFIGURED_OHTS[9]).toMatchObject({
+      id: 'OHT-10',
+      name: 'OHT N07 Pipad Block',
+      siteLabel: 'Pipad Block',
+      zone: 'Pipad Block',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.4977,
+      longitude: 75.378623,
+      hasFlowMeter: true,
+      displayOrder: 10,
+    });
+    expect(CONFIGURED_OHTS[10]).toMatchObject({
+      id: 'OHT-11',
+      name: 'OHT N10 Banda',
+      siteLabel: 'Banda',
+      zone: 'Banda',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.381757,
+      longitude: 75.394026,
+      hasFlowMeter: true,
+      displayOrder: 11,
+    });
+    expect(CONFIGURED_OHTS[11]).toMatchObject({
+      id: 'OHT-12',
+      name: 'OHT N05 Barvadiya',
+      siteLabel: 'Barvadiya',
+      zone: 'Barvadiya',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.518598,
+      longitude: 75.451432,
+      hasFlowMeter: true,
+      displayOrder: 12,
+    });
+    expect(CONFIGURED_OHTS[12]).toMatchObject({
+      id: 'OHT-13',
+      name: 'OHT N37 Badkua',
+      siteLabel: 'Badkua',
+      zone: 'Badkua',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.375362,
+      longitude: 75.217628,
+      hasFlowMeter: true,
+      displayOrder: 13,
+    });
+    expect(CONFIGURED_OHTS[13]).toMatchObject({
+      id: 'OHT-14',
+      name: 'OHT N117 Mokhampura',
+      siteLabel: 'Mokhampura',
+      zone: 'Mokhampura',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.583075,
+      longitude: 75.409798,
+      hasFlowMeter: true,
+      displayOrder: 14,
+    });
+    expect(CONFIGURED_OHTS[14]).toMatchObject({
+      id: 'OHT-15',
+      name: 'OHT N03 Besla',
+      siteLabel: 'Besla',
+      zone: 'Besla',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.552636,
+      longitude: 75.452498,
+      hasFlowMeter: false,
+      displayOrder: 15,
+    });
+    expect(CONFIGURED_OHTS[15]).toMatchObject({
+      id: 'OHT-16',
+      name: 'OHT N12 Basaniya',
+      siteLabel: 'Basaniya',
+      zone: 'Basaniya',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.437802,
+      longitude: 75.355,
+      hasFlowMeter: true,
+      displayOrder: 16,
+    });
+    expect(CONFIGURED_OHTS[16]).toMatchObject({
+      id: 'OHT-17',
+      name: 'OHT N09 Devran',
+      siteLabel: 'Devran',
+      zone: 'Devran',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.389512,
+      longitude: 75.388214,
+      hasFlowMeter: true,
+      displayOrder: 17,
+    });
+    expect(CONFIGURED_OHTS[17]).toMatchObject({
+      id: 'OHT-18',
+      name: 'OHT N11 Bhagori',
+      siteLabel: 'Bhagori',
+      zone: 'Bhagori',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: null,
+      longitude: null,
+      hasFlowMeter: true,
+      displayOrder: 18,
+    });
 
     // GPS coordinates and canonical Google Maps URL helpers
     expect(getOhtCoordinates('OHT-01')).toEqual({ latitude: 24.447765, longitude: 75.189505 });
@@ -147,6 +256,16 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates(CONFIGURED_OHTS[7])).toEqual({ latitude: 24.485064, longitude: 75.308989 });
     expect(getOhtCoordinates('OHT-09')).toBeNull();
     expect(getOhtCoordinates(CONFIGURED_OHTS[8])).toBeNull();
+    expect(getOhtCoordinates('OHT-10')).toEqual({ latitude: 24.4977, longitude: 75.378623 });
+    expect(getOhtCoordinates('OHT-11')).toEqual({ latitude: 24.381757, longitude: 75.394026 });
+    expect(getOhtCoordinates('OHT-12')).toEqual({ latitude: 24.518598, longitude: 75.451432 });
+    expect(getOhtCoordinates('OHT-13')).toEqual({ latitude: 24.375362, longitude: 75.217628 });
+    expect(getOhtCoordinates('OHT-14')).toEqual({ latitude: 24.583075, longitude: 75.409798 });
+    expect(getOhtCoordinates('OHT-15')).toEqual({ latitude: 24.552636, longitude: 75.452498 });
+    expect(getOhtCoordinates('OHT-16')).toEqual({ latitude: 24.437802, longitude: 75.355 });
+    expect(getOhtCoordinates('OHT-17')).toEqual({ latitude: 24.389512, longitude: 75.388214 });
+    expect(getOhtCoordinates('OHT-18')).toBeNull();
+    expect(getOhtCoordinates(CONFIGURED_OHTS[17])).toBeNull();
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -163,6 +282,14 @@ describe('Contracts & Schema Acceptance Verification', () => {
     );
     expect(getOhtGoogleMapsUrl('OHT-09')).toBeNull();
     expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[8])).toBeNull();
+    expect(getOhtGoogleMapsUrl('OHT-10')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.4977,75.378623'
+    );
+    expect(getOhtGoogleMapsUrl('OHT-16')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.437802,75.355'
+    );
+    expect(getOhtGoogleMapsUrl('OHT-18')).toBeNull();
+    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[17])).toBeNull();
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -186,9 +313,11 @@ describe('Contracts & Schema Acceptance Verification', () => {
       }).success
     ).toBe(false);
 
-    // OHT-03 has no flow meter; all other OHTs have hasFlowMeter: true
+    // OHT-03 and OHT-15 have no flow meter; all other OHTs have hasFlowMeter: true
     expect(ohtHasFlowMeter('OHT-03')).toBe(false);
     expect(ohtHasFlowMeter(CONFIGURED_OHTS[2])).toBe(false);
+    expect(ohtHasFlowMeter('OHT-15')).toBe(false);
+    expect(ohtHasFlowMeter(CONFIGURED_OHTS[14])).toBe(false);
     expect(ohtHasFlowMeter('OHT-01')).toBe(true);
     expect(ohtHasFlowMeter('OHT-02')).toBe(true);
     expect(ohtHasFlowMeter('OHT-04')).toBe(true);
@@ -197,23 +326,32 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(ohtHasFlowMeter('OHT-07')).toBe(true);
     expect(ohtHasFlowMeter('OHT-08')).toBe(true);
     for (const oht of CONFIGURED_OHTS) {
-      expect(oht.hasFlowMeter).toBe(oht.id !== 'OHT-03');
-      expect(ohtHasFlowMeter(oht)).toBe(oht.id !== 'OHT-03');
+      const expectedFlow = oht.id !== 'OHT-03' && oht.id !== 'OHT-15';
+      expect(oht.hasFlowMeter).toBe(expectedFlow);
+      expect(ohtHasFlowMeter(oht)).toBe(expectedFlow);
     }
 
-    // OhtMetadataSchema defaults hasFlowMeter to true when omitted
+    // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder 18
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-10',
-      name: 'OHT-10',
-      siteLabel: 'Sarwania Maharaj Elevated Reservoir',
-      displayOrder: 10,
+      id: 'OHT-18',
+      name: 'OHT N11 Bhagori',
+      siteLabel: 'Bhagori',
+      displayOrder: 18,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
+    expect(
+      OhtMetadataSchema.safeParse({
+        id: 'OHT-18',
+        name: 'OHT N11 Bhagori',
+        siteLabel: 'Bhagori',
+        displayOrder: 19,
+      }).success
+    ).toBe(false);
 
     // Confirm OhtIdSchema accepts valid IDs and rejects invalid
     expect(OhtIdSchema.safeParse('OHT-01').success).toBe(true);
-    expect(OhtIdSchema.safeParse('OHT-12').success).toBe(true);
-    expect(OhtIdSchema.safeParse('OHT-13').success).toBe(false);
+    expect(OhtIdSchema.safeParse('OHT-18').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-19').success).toBe(false);
     expect(OhtIdSchema.safeParse('INTAKE-01').success).toBe(false);
   });
 
@@ -281,7 +419,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
   it('A03: Fleet summary rejects invalid denominators', () => {
     const summary = {
-      totalOhts: 12 as const,
+      totalOhts: 18 as const,
       onlineCount: 8,
       validLevelCount: 8,
       fleetAverageLevelPct: 54.2,
