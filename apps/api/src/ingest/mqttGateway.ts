@@ -52,7 +52,7 @@ const MAX_MQTT_PAYLOAD_BYTES = 16 * 1024;
 const MAX_WTP_PAYLOAD_BYTES = 192 * 1024;
 const MAX_RDATA_ITEMS = 64;
 const MINUTE_BATCH_TTL_MS = 15 * 60 * 1000;
-const MAX_MINUTE_BATCHES = 240;
+const MAX_MINUTE_BATCHES = 360;
 
 function updateAccumulator(acc: MetricAccumulator | null, value: number): MetricAccumulator {
   if (!acc) {
@@ -262,6 +262,15 @@ const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = [
   'OHT-07',
   'OHT-08',
   'OHT-09',
+  'OHT-10',
+  'OHT-11',
+  'OHT-12',
+  'OHT-13',
+  'OHT-14',
+  'OHT-15',
+  'OHT-16',
+  'OHT-17',
+  'OHT-18',
 ];
 
 /**
@@ -360,15 +369,95 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT09_TOTALIZER_MULTIPLIER,
       };
-    default:
+    case 'OHT-10':
       return {
         ohtId,
-        topic: null,
-        defaultBootId: `rtu-${ohtId.toLowerCase()}`,
-        ltMode: 'direct_pct',
+        topic: env.MQTT_OHT10_TOPIC,
+        defaultBootId: 'rtu-pipad-block',
+        ltMode: env.OHT10_LT_MODE,
         ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
         ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
-        totalizerMultiplier: 1,
+        totalizerMultiplier: env.OHT10_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-11':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT11_TOPIC,
+        defaultBootId: 'rtu-banda',
+        ltMode: env.OHT11_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT11_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-12':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT12_TOPIC,
+        defaultBootId: 'rtu-barvadiya',
+        ltMode: env.OHT12_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT12_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-13':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT13_TOPIC,
+        defaultBootId: 'rtu-badkua',
+        ltMode: env.OHT13_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT13_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-14':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT14_TOPIC,
+        defaultBootId: 'rtu-mokhampura',
+        ltMode: env.OHT14_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT14_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-15':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT15_TOPIC,
+        defaultBootId: 'rtu-besla',
+        ltMode: env.OHT15_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT15_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-16':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT16_TOPIC,
+        defaultBootId: 'rtu-basaniya',
+        ltMode: env.OHT16_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT16_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-17':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT17_TOPIC,
+        defaultBootId: 'rtu-devran',
+        ltMode: env.OHT17_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT17_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-18':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT18_TOPIC,
+        defaultBootId: 'rtu-bhagori',
+        ltMode: env.OHT18_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT18_TOTALIZER_MULTIPLIER,
       };
   }
 }

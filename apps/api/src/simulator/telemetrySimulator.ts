@@ -12,6 +12,27 @@ interface SimulatedTankState {
   bootId: string;
 }
 
+const TARGET_BASELINES: Record<OhtId, { level: number; flowM3h: number }> = {
+  'OHT-01': { level: 82.0, flowM3h: 25.83 }, // 620 KLD
+  'OHT-02': { level: 75.0, flowM3h: 20.00 }, // 480 KLD
+  'OHT-03': { level: 68.0, flowM3h: 17.50 }, // 420 KLD
+  'OHT-04': { level: 91.0, flowM3h: 24.17 }, // 580 KLD
+  'OHT-05': { level: 57.0, flowM3h: 12.92 }, // 310 KLD
+  'OHT-06': { level: 73.0, flowM3h: 20.83 }, // 500 KLD
+  'OHT-07': { level: 64.0, flowM3h: 15.83 }, // 380 KLD
+  'OHT-08': { level: 88.0, flowM3h: 25.42 }, // 610 KLD
+  'OHT-09': { level: 79.0, flowM3h: 22.50 }, // 540 KLD
+  'OHT-10': { level: 61.0, flowM3h: 15.00 }, // 360 KLD
+  'OHT-11': { level: 84.0, flowM3h: 24.58 }, // 590 KLD
+  'OHT-12': { level: 70.0, flowM3h: 18.33 }, // 440 KLD
+  'OHT-13': { level: 76.0, flowM3h: 19.50 },
+  'OHT-14': { level: 66.0, flowM3h: 16.25 },
+  'OHT-15': { level: 72.0, flowM3h: 0.00 }, // LT + CL2 only (no flow meter)
+  'OHT-16': { level: 80.0, flowM3h: 21.00 },
+  'OHT-17': { level: 63.0, flowM3h: 14.75 },
+  'OHT-18': { level: 77.0, flowM3h: 20.25 },
+};
+
 export class TelemetrySimulator {
   private client: MqttClient | null = null;
   private timer: NodeJS.Timeout | null = null;
@@ -25,30 +46,15 @@ export class TelemetrySimulator {
   private initTankStates(): void {
     const bootId = `sim-boot-${Date.now().toString(36)}`;
 
-    // Target network baselines matching target_oht_overview.png (74% network avg, 510 KLD avg flow)
-    const targetBaselines = [
-      { id: 'OHT-01' as const, level: 82.0, flowM3h: 25.83 }, // 620 KLD
-      { id: 'OHT-02' as const, level: 75.0, flowM3h: 20.00 }, // 480 KLD
-      { id: 'OHT-03' as const, level: 68.0, flowM3h: 17.50 }, // 420 KLD
-      { id: 'OHT-04' as const, level: 91.0, flowM3h: 24.17 }, // 580 KLD
-      { id: 'OHT-05' as const, level: 57.0, flowM3h: 12.92 }, // 310 KLD
-      { id: 'OHT-06' as const, level: 73.0, flowM3h: 20.83 }, // 500 KLD
-      { id: 'OHT-07' as const, level: 64.0, flowM3h: 15.83 }, // 380 KLD
-      { id: 'OHT-08' as const, level: 88.0, flowM3h: 25.42 }, // 610 KLD
-      { id: 'OHT-09' as const, level: 79.0, flowM3h: 22.50 }, // 540 KLD
-      { id: 'OHT-10' as const, level: 61.0, flowM3h: 15.00 }, // 360 KLD
-      { id: 'OHT-11' as const, level: 84.0, flowM3h: 24.58 }, // 590 KLD
-      { id: 'OHT-12' as const, level: 70.0, flowM3h: 18.33 }, // 440 KLD
-    ];
-
+    // Target network baselines covering all configured OHTs
     OHT_IDS.forEach((id, idx) => {
-      const b = targetBaselines[idx];
+      const b = TARGET_BASELINES[id];
       this.states.set(id, {
         level: b.level,
         isFilling: true,
         chlorine: 0.45,
-        flow: b.flowM3h,
-        totalizer: 25000 + idx * 1250.5,
+        flow: ohtHasFlowMeter(id) ? b.flowM3h : 0,
+        totalizer: ohtHasFlowMeter(id) ? 25000 + idx * 1250.5 : 0,
         seq: 1000,
         bootId,
       });
@@ -108,27 +114,12 @@ export class TelemetrySimulator {
     }
     const nowIso = new Date().toISOString();
 
-    const targetBaselines: Record<string, { level: number; flowM3h: number }> = {
-      'OHT-01': { level: 82.0, flowM3h: 25.83 },
-      'OHT-02': { level: 75.0, flowM3h: 20.00 },
-      'OHT-03': { level: 68.0, flowM3h: 17.50 },
-      'OHT-04': { level: 91.0, flowM3h: 24.17 },
-      'OHT-05': { level: 57.0, flowM3h: 12.92 },
-      'OHT-06': { level: 73.0, flowM3h: 20.83 },
-      'OHT-07': { level: 64.0, flowM3h: 15.83 },
-      'OHT-08': { level: 88.0, flowM3h: 25.42 },
-      'OHT-09': { level: 79.0, flowM3h: 22.50 },
-      'OHT-10': { level: 61.0, flowM3h: 15.00 },
-      'OHT-11': { level: 84.0, flowM3h: 24.58 },
-      'OHT-12': { level: 70.0, flowM3h: 18.33 },
-    };
-
     OHT_IDS.forEach((id, idx) => {
       const state = this.states.get(id);
       if (!state) return;
 
       state.seq += 1;
-      const b = targetBaselines[id] || { level: 74.0, flowM3h: 21.25 };
+      const b = TARGET_BASELINES[id];
 
       // Micro-fluctuation around target baseline
       const fluctuation = Math.sin((state.seq + idx * 5) * 0.05) * 0.15;

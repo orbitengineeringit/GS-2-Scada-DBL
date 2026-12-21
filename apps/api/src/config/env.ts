@@ -130,6 +130,15 @@ const RawEnvSchema = z.object({
   MQTT_OHT07_TOPIC: z.string().min(1).default('dbl/oht/n18/amarpura'),
   MQTT_OHT08_TOPIC: z.string().min(1).default('dbl/oht/n19/kadikhurd'),
   MQTT_OHT09_TOPIC: z.string().min(1).default('dbl/oht/n28/ratanpura'),
+  MQTT_OHT10_TOPIC: z.string().min(1).default('dbl/oht/N07-1/Pipaldablock'),
+  MQTT_OHT11_TOPIC: z.string().min(1).default('dbl/oht/N10/Banda'),
+  MQTT_OHT12_TOPIC: z.string().min(1).default('dbl/oht/N05/Barvadiya'),
+  MQTT_OHT13_TOPIC: z.string().min(1).default('dbl/oht/n37-2/Badkua'),
+  MQTT_OHT14_TOPIC: z.string().min(1).default('dbl/oht/n117/mokhampura'),
+  MQTT_OHT15_TOPIC: z.string().min(1).default('dbl/oht/N03-2/Besla'),
+  MQTT_OHT16_TOPIC: z.string().min(1).default('dbl/oht/n12/Basaniya'),
+  MQTT_OHT17_TOPIC: z.string().min(1).default('dbl/oht/N09/Devran'),
+  MQTT_OHT18_TOPIC: z.string().min(1).default('dbl/oht/n11/Bhagori'),
   MQTT_USERNAME: z.string().optional(),
   MQTT_PASSWORD: z.string().optional(),
   MQTT_CA_FILE: z.string().optional(),
@@ -189,6 +198,42 @@ const RawEnvSchema = z.object({
   // Ratanpura physical SBEM 151 MFM display equals MQTT totalizer directly (multiplier = 1)
   OHT09_LT_MODE: LtModeSchema.default('inverted_pct'),
   OHT09_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-10 (OHT N07 Pipad Block) Level Transmitter (LT_level) & Totalizer Calibration
+  OHT10_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT10_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-11 (OHT N10 Banda) Level Transmitter (LT_level) & Totalizer Calibration
+  OHT11_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT11_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-12 (OHT N05 Barvadiya) Level Transmitter (LT_level) & Totalizer Calibration
+  OHT12_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT12_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-13 (OHT N37 Badkua) Level Transmitter (LT_level) & Totalizer Calibration
+  OHT13_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT13_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-14 (OHT N117 Mokhampura) Level Transmitter (LT_level) & Totalizer Calibration
+  OHT14_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT14_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-15 (OHT N03 Besla) Level Transmitter (LT_level) & Totalizer Calibration (LT + CL2 only, no flow meter)
+  OHT15_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT15_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-16 (OHT N12 Basaniya) Level Transmitter (LT_level) & Totalizer Calibration
+  OHT16_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT16_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-17 (OHT N09 Devran) Level Transmitter (LT_level) & Totalizer Calibration
+  OHT17_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT17_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-18 (OHT N11 Bhagori) Level Transmitter (LT_level) & Totalizer Calibration
+  OHT18_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT18_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
 
   // Operational Chlorine Analyzer Range (ppm / mg/L)
   CHLORINE_RANGE_MIN_PPM: z.coerce.number().finite().min(0).max(20).default(0),
@@ -266,6 +311,15 @@ export interface Env {
   MQTT_OHT07_TOPIC: string;
   MQTT_OHT08_TOPIC: string;
   MQTT_OHT09_TOPIC: string;
+  MQTT_OHT10_TOPIC: string;
+  MQTT_OHT11_TOPIC: string;
+  MQTT_OHT12_TOPIC: string;
+  MQTT_OHT13_TOPIC: string;
+  MQTT_OHT14_TOPIC: string;
+  MQTT_OHT15_TOPIC: string;
+  MQTT_OHT16_TOPIC: string;
+  MQTT_OHT17_TOPIC: string;
+  MQTT_OHT18_TOPIC: string;
   MQTT_USERNAME?: string;
   MQTT_PASSWORD?: string;
   MQTT_CA_FILE?: string;
@@ -290,6 +344,24 @@ export interface Env {
   OHT08_TOTALIZER_MULTIPLIER: number;
   OHT09_LT_MODE: LtMode;
   OHT09_TOTALIZER_MULTIPLIER: number;
+  OHT10_LT_MODE: LtMode;
+  OHT10_TOTALIZER_MULTIPLIER: number;
+  OHT11_LT_MODE: LtMode;
+  OHT11_TOTALIZER_MULTIPLIER: number;
+  OHT12_LT_MODE: LtMode;
+  OHT12_TOTALIZER_MULTIPLIER: number;
+  OHT13_LT_MODE: LtMode;
+  OHT13_TOTALIZER_MULTIPLIER: number;
+  OHT14_LT_MODE: LtMode;
+  OHT14_TOTALIZER_MULTIPLIER: number;
+  OHT15_LT_MODE: LtMode;
+  OHT15_TOTALIZER_MULTIPLIER: number;
+  OHT16_LT_MODE: LtMode;
+  OHT16_TOTALIZER_MULTIPLIER: number;
+  OHT17_LT_MODE: LtMode;
+  OHT17_TOTALIZER_MULTIPLIER: number;
+  OHT18_LT_MODE: LtMode;
+  OHT18_TOTALIZER_MULTIPLIER: number;
   CHLORINE_RANGE_MIN_PPM: number;
   CHLORINE_RANGE_MAX_PPM: number;
   FRESHNESS_STALE_SECONDS: number;
