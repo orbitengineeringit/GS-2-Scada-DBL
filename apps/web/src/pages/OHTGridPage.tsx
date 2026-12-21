@@ -368,7 +368,7 @@ export const OHTGridPage: React.FC = () => {
       stale,
       low,
       offline,
-      total: tanks.length || 12,
+      total: tanks.length || 18,
     };
   }, [tanks]);
 
@@ -394,7 +394,7 @@ export const OHTGridPage: React.FC = () => {
     };
   }, [statusCounts]);
 
-  const sortLabel = GRID_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? 'Default (OHT-01..12)';
+  const sortLabel = GRID_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? 'Default (OHT-01..18)';
 
   return (
     <div className="space-y-4 pb-6 min-w-0">
@@ -834,7 +834,7 @@ export const OHTGridPage: React.FC = () => {
       )}
 
       {/* ======================================================== */}
-      {/* 3. 12 OHT CARDS GRID (1 / 2 / 3 / 4 Columns Fluid)        */}
+      {/* 3. 18 OHT CARDS GRID (1 / 2 / 3 / 4 Columns Fluid)        */}
       {/* ======================================================== */}
       {filteredTanks.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center">
@@ -1150,7 +1150,7 @@ export const OHTGridPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Analytics Card 3: Live Flow Summary (OHT-01..12) */}
+        {/* Analytics Card 3: Live Flow Summary (OHT-01..18) */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center min-w-0">
@@ -1168,7 +1168,9 @@ export const OHTGridPage: React.FC = () => {
                 {(() => {
                   const flowTanks = tanks.filter((t) => t.hasFlowMeter);
                   const maxKld = Math.max(100, ...flowTanks.map((t) => t.flowKld ?? 0));
-                  const step = flowTanks.length > 1 ? 236 / (flowTanks.length - 1) : 0;
+                  const step = flowTanks.length > 1 ? 244 / (flowTanks.length - 1) : 0;
+                  const barWidth =
+                    flowTanks.length > 1 ? Math.min(12, Math.max(8, step * 0.62)) : 12;
                   return flowTanks.map((t, i) => {
                     const x = 34 + i * step;
                     const h = t.flowKld !== null ? Math.max(2, (t.flowKld / maxKld) * 85) : 0;
@@ -1178,12 +1180,12 @@ export const OHTGridPage: React.FC = () => {
                         <rect
                           x={x}
                           y={105 - h}
-                          width="12"
+                          width={barWidth}
                           height={h}
                           rx="2"
                           fill={t.flowKld !== null ? '#0284c7' : '#cbd5e1'}
                         />
-                        <text x={x + 6} y="120" textAnchor="middle" className="text-[8px] fill-slate-400">
+                        <text x={x + barWidth / 2} y="120" textAnchor="middle" className="text-[8px] fill-slate-400">
                           {t.displayOrder}
                         </text>
                       </g>

@@ -78,9 +78,9 @@ describe('SCADA UI Engineering Verification', () => {
     expect(tokensStr).not.toContain('mandla');
   });
 
-  it('A04: Exactly 12 OHTs configured for UI grid', () => {
-    expect(CONFIGURED_OHTS).toHaveLength(12);
-    expect(OHT_IDS).toHaveLength(12);
+  it('A04: Exactly 18 OHTs configured for UI grid', () => {
+    expect(CONFIGURED_OHTS).toHaveLength(18);
+    expect(OHT_IDS).toHaveLength(18);
     expect(CONFIGURED_OHTS.map((o) => o.id)).toEqual([
       'OHT-01',
       'OHT-02',
@@ -94,6 +94,12 @@ describe('SCADA UI Engineering Verification', () => {
       'OHT-10',
       'OHT-11',
       'OHT-12',
+      'OHT-13',
+      'OHT-14',
+      'OHT-15',
+      'OHT-16',
+      'OHT-17',
+      'OHT-18',
     ]);
   });
 
@@ -1352,7 +1358,9 @@ describe('SCADA UI Engineering Verification', () => {
         React.createElement(OhtZoomDetails, { id: meta.id, hasFlowMeter: isFlowMeterSupported(meta), dark })
       );
       expect(html.includes('data-oht-photo-mask'), meta.id).toBe(!dark);
-      expect(html.includes('data-oht-zoom="ft"'), meta.id).toBe(meta.id !== 'OHT-03');
+      expect(html.includes('data-oht-zoom="ft"'), meta.id).toBe(
+        meta.id !== 'OHT-03' && meta.id !== 'OHT-15'
+      );
       expect(html, meta.id).toContain('data-oht-zoom="cl"');
       expect(html, meta.id).not.toMatch(/<text|<image/);
       const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
@@ -1378,13 +1386,15 @@ describe('SCADA UI Engineering Verification', () => {
     const { OHTDetailProcess } = await import('./components/scada/OHTDetailProcess.js');
     const { OHTProcessLiveKpis } = await import('./components/scada/OHTProcessLiveKpis.js');
 
-    // 1. Capability helper checks explicit hasFlowMeter and OHT-03 fallback
+    // 1. Capability helper checks explicit hasFlowMeter and contracts fallback (OHT-03 & OHT-15)
     expect(isFlowMeterSupported('OHT-03')).toBe(false);
+    expect(isFlowMeterSupported('OHT-15')).toBe(false);
     expect(isFlowMeterSupported('OHT-01')).toBe(true);
     expect(isFlowMeterSupported('OHT-04')).toBe(true);
     expect(isFlowMeterSupported('OHT-05')).toBe(true);
     expect(isFlowMeterSupported('OHT-06')).toBe(true);
     expect(isFlowMeterSupported({ id: 'OHT-03' })).toBe(false);
+    expect(isFlowMeterSupported({ id: 'OHT-15' })).toBe(false);
     expect(isFlowMeterSupported({ id: 'OHT-03', hasFlowMeter: false })).toBe(false);
     expect(isFlowMeterSupported({ id: 'OHT-03', hasFlowMeter: true })).toBe(true);
     expect(
@@ -1418,7 +1428,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(isFlowMeterSupported({ id: 'OHT-05', hasFlowMeter: false })).toBe(false);
     expect(isFlowMeterSupported({ id: 'OHT-06', hasFlowMeter: false })).toBe(false);
     for (const meta of CONFIGURED_OHTS) {
-      expect(isFlowMeterSupported(meta)).toBe(meta.id !== 'OHT-03');
+      expect(isFlowMeterSupported(meta)).toBe(meta.id !== 'OHT-03' && meta.id !== 'OHT-15');
     }
 
     // 2. Clean no-flow mimic asset exists on disk
@@ -1701,6 +1711,85 @@ describe('SCADA UI Engineering Verification', () => {
     expect(selectorSrc).toContain('excludeNonFlowOhts');
   });
 
+  it('OHT-15 (N03 Besla) No-Flow Capability: omits FT-01, TT-01, Flow, and Totalizer across mimic, KPIs, and grid', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { isFlowMeterSupported } = await import('./features/ohts/ohtMetadata.js');
+    const { buildOhtGridItem } = await import('./features/ohts/ohtGridUtils.js');
+    const { OHTDetailProcess } = await import('./components/scada/OHTDetailProcess.js');
+    const { OHTProcessLiveKpis } = await import('./components/scada/OHTProcessLiveKpis.js');
+
+    const oht15Meta = CONFIGURED_OHTS.find((o) => o.id === 'OHT-15')!;
+    expect(oht15Meta.name).toBe('OHT N03 Besla');
+    expect(oht15Meta.hasFlowMeter).toBe(false);
+    expect(isFlowMeterSupported(oht15Meta)).toBe(false);
+    expect(isFlowMeterSupported('OHT-15')).toBe(false);
+    expect(isFlowMeterSupported({ id: 'OHT-15' })).toBe(false);
+
+    const liveBeslaN03 = {
+      ohtId: 'OHT-15' as const,
+      status: 'LIVE' as const,
+      metrics: {
+        level_pct: 52.4,
+        chlorine_mg_l: 0.41,
+        flow_m3h: 18.2,
+        totalizer_m3: 1890.5,
+        temperature_c: 24.1,
+      },
+      quality: {
+        level_pct: 'good' as const,
+        chlorine_mg_l: 'good' as const,
+        flow_m3h: 'good' as const,
+        totalizer_m3: 'good' as const,
+        temperature_c: 'good' as const,
+      },
+      sampledAt: '2026-12-21T09:00:00.000Z',
+      receivedAt: '2026-12-21T09:00:01.000Z',
+      ageSeconds: 2,
+      seq: 1,
+      bootId: 'boot-besla-n03',
+      isDemo: false,
+      activeAlarmsCount: 0,
+    };
+
+    const gridItem15 = buildOhtGridItem(oht15Meta, liveBeslaN03);
+    expect(gridItem15.hasFlowMeter).toBe(false);
+    expect(gridItem15.flowM3h).toBeNull();
+    expect(gridItem15.flowKld).toBeNull();
+    expect(gridItem15.totalizerM3).toBeNull();
+
+    const beslaN03Html = renderToStaticMarkup(
+      React.createElement(OHTDetailProcess, {
+        state: liveBeslaN03,
+        metadata: oht15Meta,
+      })
+    );
+    expect(beslaN03Html).toContain('/assets/mimic_base_no_flow.png?v=20261204d');
+    expect(beslaN03Html).not.toContain('mimic_base_empty_tank.png');
+    expect(beslaN03Html).toContain('LT-01');
+    expect(beslaN03Html).toContain('CL-01');
+    expect(beslaN03Html).not.toContain('FT-01');
+    expect(beslaN03Html).not.toContain('TT-01');
+    expect(beslaN03Html).not.toContain('Flow Meter');
+    expect(beslaN03Html).not.toContain('Flow Totalizer');
+    expect(beslaN03Html).not.toContain('INLET FLOW RATE');
+    expect(beslaN03Html).not.toContain('m³/h');
+    expect(beslaN03Html).not.toContain('inlet-pipe-flow-active');
+    expect(beslaN03Html).not.toContain('outlet-pipe-flow-active');
+
+    const kpiHtml15 = renderToStaticMarkup(
+      React.createElement(OHTProcessLiveKpis, {
+        state: liveBeslaN03,
+        metadata: oht15Meta,
+      })
+    );
+    expect(kpiHtml15).toContain('md:grid-cols-2');
+    expect(kpiHtml15).not.toContain('xl:grid-cols-3');
+    expect(kpiHtml15).not.toContain('INLET FLOW RATE');
+    expect(kpiHtml15).not.toContain('Inlet Flow Trend');
+    expect(kpiHtml15).not.toContain('m³/h');
+  });
+
   it('FT-01 / TT-01 Pills: OHT-01 LIVE 0.00 m³/h shows No Flow & Good (never Stopped); OHT-04 integer totalizer stays Flowing', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
@@ -1793,7 +1882,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(oht04Html).not.toContain('Stopped');
   });
 
-  it('Google Maps Location Links: exact OHT-01..OHT-08 URLs, null for OHT-09..OHT-12, and multicolor pin SVG SSR', async () => {
+  it('Google Maps Location Links: exact OHT-01..OHT-08 and OHT-10..OHT-17 URLs, null for OHT-09 and OHT-18, and multicolor pin SVG SSR', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const fs = await import('node:fs');
@@ -1814,6 +1903,14 @@ describe('SCADA UI Engineering Verification', () => {
       { id: 'OHT-06', name: 'OHT N14-1 Kundaliya', lat: 24.470427, lng: 75.334413 },
       { id: 'OHT-07', name: 'OHT N18 Amarpura', lat: 24.485062, lng: 75.308991 },
       { id: 'OHT-08', name: 'OHT N19 Kadikhurd', lat: 24.485064, lng: 75.308989 },
+      { id: 'OHT-10', name: 'OHT N07 Pipad Block', lat: 24.4977, lng: 75.378623 },
+      { id: 'OHT-11', name: 'OHT N10 Banda', lat: 24.381757, lng: 75.394026 },
+      { id: 'OHT-12', name: 'OHT N05 Barvadiya', lat: 24.518598, lng: 75.451432 },
+      { id: 'OHT-13', name: 'OHT N37 Badkua', lat: 24.375362, lng: 75.217628 },
+      { id: 'OHT-14', name: 'OHT N117 Mokhampura', lat: 24.583075, lng: 75.409798 },
+      { id: 'OHT-15', name: 'OHT N03 Besla', lat: 24.552636, lng: 75.452498 },
+      { id: 'OHT-16', name: 'OHT N12 Basaniya', lat: 24.437802, lng: 75.355 },
+      { id: 'OHT-17', name: 'OHT N09 Devran', lat: 24.389512, lng: 75.388214 },
     ] as const;
 
     for (const item of expectedCoords) {
@@ -1864,7 +1961,7 @@ describe('SCADA UI Engineering Verification', () => {
       expect(compactHtml).toContain('#EA4335');
     }
 
-    for (const missingId of ['OHT-09', 'OHT-10', 'OHT-11', 'OHT-12'] as const) {
+    for (const missingId of ['OHT-09', 'OHT-18'] as const) {
       expect(getOhtLocationInfo(missingId)).toBeNull();
       const meta = CONFIGURED_OHTS.find((o) => o.id === missingId)!;
       const html = renderToStaticMarkup(

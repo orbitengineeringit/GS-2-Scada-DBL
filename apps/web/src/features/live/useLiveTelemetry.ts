@@ -239,7 +239,7 @@ interface LiveTelemetryStore {
   setHeartbeat: (brokerConnected: boolean, storageHealthy: boolean) => void;
 }
 
-// Initial fallback states for 12 tanks
+// Initial fallback states for 18 tanks
 function createDefaultOhtState(id: OhtId): OhtLiveState {
   return {
     ohtId: id,
@@ -277,7 +277,7 @@ const initialPipeFlow = Object.fromEntries(
 ) as Record<OhtId, OhtPipeFlowState>;
 
 const initialSummary: FleetSummary = {
-  totalOhts: 12,
+  totalOhts: 18,
   onlineCount: 0,
   validLevelCount: 0,
   fleetAverageLevelPct: null,

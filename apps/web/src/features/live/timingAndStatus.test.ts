@@ -81,11 +81,11 @@ function makeOht(id: OhtId, status: OhtLiveState['status'] = 'LIVE'): OhtLiveSta
 
 function makeSummary(): FleetSummary {
   return {
-    totalOhts: 12,
-    onlineCount: 12,
-    validLevelCount: 12,
+    totalOhts: 18,
+    onlineCount: 18,
+    validLevelCount: 18,
     fleetAverageLevelPct: 55,
-    validChlorineCount: 12,
+    validChlorineCount: 18,
     fleetAverageChlorine: 0.4,
     totalInstantaneousFlow: 144,
     totalAlarmsCount: 0,

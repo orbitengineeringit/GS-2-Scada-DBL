@@ -76,7 +76,7 @@ export function OHTDetailPage() {
 
   return (
     <div className="oht-process-page font-sans w-full max-w-[1380px] mx-auto min-w-0 overflow-x-hidden">
-      {/* 1. ROW 1: Breadcrumbs (Overview > 12 OHTs > OHT-01) */}
+      {/* 1. ROW 1: Breadcrumbs (Overview > 18 OHTs > OHT-01) */}
       <nav
         aria-label="Breadcrumb"
         className="flex flex-wrap items-center gap-y-1 text-xs sm:text-[13.5px] font-medium text-slate-600 dark:text-slate-400 mb-2 leading-tight"
@@ -97,7 +97,7 @@ export function OHTDetailPage() {
           to="/oht"
           className="min-h-[44px] inline-flex items-center px-1.5 -mx-1.5 rounded-lg hover:text-blue-600 dark:hover:text-blue-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          12 OHTs
+          18 OHTs
         </Link>
         <span
           className="mx-2 text-slate-300 dark:text-slate-600 font-light"
@@ -118,7 +118,7 @@ export function OHTDetailPage() {
         />
       </nav>
 
-      {/* 2. ROW 2: 12 OHT Switcher Controls + Pills (OHT-01 .. OHT-12) */}
+      {/* 2. ROW 2: 18 OHT Switcher Controls + Pills (OHT-01 .. OHT-18) */}
       <div className="space-y-2 mb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div

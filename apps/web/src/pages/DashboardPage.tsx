@@ -223,7 +223,7 @@ function OhtOverview() {
       {/* ======================================================== */}
       <section className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         {/* ---------------------------------------------------- */}
-        {/* Chart 2: Live Flow Across 12 OHTs (m³/h)             */}
+        {/* Chart 2: Live Flow Across 18 OHTs (m³/h)             */}
         {/* ---------------------------------------------------- */}
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -282,6 +282,10 @@ function OhtOverview() {
                     liveFlowBars.length > 1
                       ? 264 / (liveFlowBars.length - 1)
                       : 0;
+                  const barWidth =
+                    liveFlowBars.length > 1
+                      ? Math.min(12, Math.max(8, step * 0.62))
+                      : 12;
                   const x = 34 + idx * step;
                   const h =
                     bar.flow !== null
@@ -294,7 +298,7 @@ function OhtOverview() {
                         <rect
                           x={x}
                           y={95 - h}
-                          width="12"
+                          width={barWidth}
                           height={h}
                           fill="#2563eb"
                           className="dark:fill-blue-400"
@@ -304,7 +308,7 @@ function OhtOverview() {
                         <rect
                           x={x}
                           y={91}
-                          width="12"
+                          width={barWidth}
                           height={4}
                           fill="#cbd5e1"
                           className="dark:fill-slate-700"
@@ -312,7 +316,7 @@ function OhtOverview() {
                         />
                       )}
                       <text
-                        x={x + 6}
+                        x={x + barWidth / 2}
                         y="108"
                         textAnchor="middle"
                         className="text-[8.5px] fill-slate-400 font-sans"
@@ -341,7 +345,7 @@ function OhtOverview() {
         </div>
 
         {/* ---------------------------------------------------- */}
-        {/* Chart 3: Tank Level Distribution (12 OHTs)           */}
+        {/* Chart 3: Tank Level Distribution (18 OHTs)           */}
         {/* ---------------------------------------------------- */}
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-2 mb-2">
