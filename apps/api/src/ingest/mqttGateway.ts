@@ -271,6 +271,7 @@ const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = [
   'OHT-16',
   'OHT-17',
   'OHT-18',
+  'OHT-19',
 ];
 
 /**
@@ -458,6 +459,16 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
         ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT18_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-19':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT19_TOPIC,
+        defaultBootId: 'rtu-vishanya',
+        ltMode: env.OHT19_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT19_TOTALIZER_MULTIPLIER,
       };
   }
 }

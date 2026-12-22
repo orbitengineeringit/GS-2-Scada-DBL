@@ -115,13 +115,13 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(body.projectTitle).toBe('Gandhisagar Package');
     expect(body.district).toBe('District Neemuch, Madhya Pradesh');
     expect(body.systemName).toBe('DBL Gandhisagar SCADA');
-    expect(body.totalOhts).toBe(18);
+    expect(body.totalOhts).toBe(19);
 
     // Strict invariant: NO AMRUT anywhere in payload
     expect(response.payload.toLowerCase()).not.toContain('amrut');
   });
 
-  it('A04: Returns exactly 18 configured OHTs with authenticated session', async () => {
+  it('A04: Returns exactly 19 configured OHTs with authenticated session', async () => {
     const response = await server.inject({
       method: 'GET',
       url: '/api/v1/ohts',
@@ -132,7 +132,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     expect(response.statusCode).toBe(200);
     const ohts = JSON.parse(response.payload);
-    expect(ohts).toHaveLength(18);
+    expect(ohts).toHaveLength(19);
     expect(ohts[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -225,8 +225,8 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       zone: 'Ratanpura',
       capacityKl: 130,
       stagedHeightMeters: null,
-      latitude: null,
-      longitude: null,
+      latitude: 24.38261,
+      longitude: 75.24094,
       hasFlowMeter: true,
     });
     expect(ohts[9]).toMatchObject({
@@ -324,11 +324,22 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       zone: 'Bhagori',
       capacityKl: null,
       stagedHeightMeters: null,
-      latitude: null,
-      longitude: null,
+      latitude: 24.45327,
+      longitude: 75.35654,
       hasFlowMeter: true,
     });
-    expect(ohts[17].id).toBe('OHT-18');
+    expect(ohts[18]).toMatchObject({
+      id: 'OHT-19',
+      name: 'OHT S24 Vishanya',
+      siteLabel: 'Vishanya',
+      zone: 'Vishanya',
+      capacityKl: 240,
+      stagedHeightMeters: null,
+      latitude: 24.347082,
+      longitude: 75.05651,
+      hasFlowMeter: true,
+    });
+    expect(ohts[18].id).toBe('OHT-19');
 
     const snapshotRes = await server.inject({
       method: 'GET',
@@ -360,13 +371,13 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     const invalidOhtRes = await server.inject({
       method: 'GET',
-      url: '/api/v1/ohts/OHT-19/snapshot',
+      url: '/api/v1/ohts/OHT-20/snapshot',
       headers: {
         cookie: authCookie,
       },
     });
     expect(invalidOhtRes.statusCode).toBe(400);
-    expect(JSON.parse(invalidOhtRes.payload).message).toContain('OHT-01 through OHT-18');
+    expect(JSON.parse(invalidOhtRes.payload).message).toContain('OHT-01 through OHT-19');
   });
 
   it('A07: Ingests live telemetry and updates in-memory live store without DB blocking', async () => {
@@ -400,7 +411,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     // Fleet summary update
     const summary = liveTelemetryStore.getFleetSummary();
-    expect(summary.totalOhts).toBe(18);
+    expect(summary.totalOhts).toBe(19);
     expect(summary.validLevelCount).toBeGreaterThanOrEqual(1);
     expect(summary.fleetAverageLevelPct).toBeDefined();
   });
@@ -854,6 +865,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       { topic: env.MQTT_OHT16_TOPIC, ohtId: 'OHT-16' },
       { topic: env.MQTT_OHT17_TOPIC, ohtId: 'OHT-17' },
       { topic: env.MQTT_OHT18_TOPIC, ohtId: 'OHT-18' },
+      { topic: env.MQTT_OHT19_TOPIC, ohtId: 'OHT-19' },
     ]);
 
     const khimlaFieldPayload = JSON.stringify({
@@ -1533,7 +1545,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       topic: 'dbl/oht/n28/ratanpura',
       ohtId: 'OHT-09',
     });
-    expect(configuredRtuTopics).toHaveLength(18);
+    expect(configuredRtuTopics).toHaveLength(19);
     expect(configuredRtuTopics).toContainEqual({
       topic: 'dbl/oht/N07-1/Pipaldablock',
       ohtId: 'OHT-10',
@@ -1602,7 +1614,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(ratanpuraOutOfRange.quality.level_pct).toBe('uncertain');
   });
 
-  it('RTU-OHT10-18: Verbatim mixed-case topics, OHT-15 flow stripping, negative LT_level range handling, and 18-OHT simulator', () => {
+  it('RTU-OHT10-19: Verbatim topics, OHT-15 flow stripping, negative LT_level range handling, OHT-19 Vishanya wire payload, and 19-OHT simulator', () => {
     const expectedNewTopics = [
       { ohtId: 'OHT-10', topic: 'dbl/oht/N07-1/Pipaldablock', ltMode: env.OHT10_LT_MODE, mult: env.OHT10_TOTALIZER_MULTIPLIER },
       { ohtId: 'OHT-11', topic: 'dbl/oht/N10/Banda', ltMode: env.OHT11_LT_MODE, mult: env.OHT11_TOTALIZER_MULTIPLIER },
@@ -1613,6 +1625,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       { ohtId: 'OHT-16', topic: 'dbl/oht/n12/Basaniya', ltMode: env.OHT16_LT_MODE, mult: env.OHT16_TOTALIZER_MULTIPLIER },
       { ohtId: 'OHT-17', topic: 'dbl/oht/N09/Devran', ltMode: env.OHT17_LT_MODE, mult: env.OHT17_TOTALIZER_MULTIPLIER },
       { ohtId: 'OHT-18', topic: 'dbl/oht/n11/Bhagori', ltMode: env.OHT18_LT_MODE, mult: env.OHT18_TOTALIZER_MULTIPLIER },
+      { ohtId: 'OHT-19', topic: 'dbl/oht/s24/vishanya', ltMode: env.OHT19_LT_MODE, mult: env.OHT19_TOTALIZER_MULTIPLIER },
     ] as const;
 
     const configured = getConfiguredRtuTopics();
@@ -1748,7 +1761,30 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(basaniyaState?.metrics.flow_m3h).not.toBeNull();
     expect(basaniyaState?.metrics.totalizer_m3).toBe(2882.94);
 
-    // TelemetrySimulator constructs and ticks all 18 OHTs without crashing
+    // OHT-19 (S24 Vishanya): verified live wire frame from dbl/oht/s24/vishanya
+    const vishanyaNormalized = mqttGateway.normalizeTopicPayload(env.MQTT_OHT19_TOPIC, {
+      params: {
+        dir: 'up',
+        id: '00601924123100031206',
+        r_data: [
+          { name: 'LT_level', value: '87', err: '0' },
+          { name: 'flow_rate', value: '205.284', err: '0' },
+          { name: 'totalizer', value: '2.41', err: '0' },
+          { name: 'chlorine', value: '0.01', err: '0' },
+          { name: 'temperature', value: '21.7838', err: '0' },
+        ],
+      },
+    });
+    expect(vishanyaNormalized.device_id).toBe('OHT-19');
+    expect(vishanyaNormalized.boot_id).toBe('00601924123100031206');
+    expect(vishanyaNormalized.metrics.level_pct).toBe(13);
+    expect(vishanyaNormalized.quality.level_pct).toBe('good');
+    expect(vishanyaNormalized.metrics.flow_m3h).toBe(205.284);
+    expect(vishanyaNormalized.metrics.totalizer_m3).toBe(2.41);
+    expect(vishanyaNormalized.metrics.chlorine_mg_l).toBe(0.01);
+    expect(vishanyaNormalized.metrics.temperature_c).toBe(21.7838);
+
+    // TelemetrySimulator constructs and ticks all 19 OHTs without crashing
     const simulator = new TelemetrySimulator();
     expect(() => simulator.tick()).not.toThrow();
   });

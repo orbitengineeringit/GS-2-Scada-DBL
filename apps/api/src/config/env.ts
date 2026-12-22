@@ -139,6 +139,7 @@ const RawEnvSchema = z.object({
   MQTT_OHT16_TOPIC: z.string().min(1).default('dbl/oht/n12/Basaniya'),
   MQTT_OHT17_TOPIC: z.string().min(1).default('dbl/oht/N09/Devran'),
   MQTT_OHT18_TOPIC: z.string().min(1).default('dbl/oht/n11/Bhagori'),
+  MQTT_OHT19_TOPIC: z.string().min(1).default('dbl/oht/s24/vishanya'),
   MQTT_USERNAME: z.string().optional(),
   MQTT_PASSWORD: z.string().optional(),
   MQTT_CA_FILE: z.string().optional(),
@@ -235,6 +236,11 @@ const RawEnvSchema = z.object({
   OHT18_LT_MODE: LtModeSchema.default('inverted_pct'),
   OHT18_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
 
+  // OHT-19 (OHT S24 Vishanya) Level Transmitter (LT_level) & Totalizer Calibration
+  // Live topic dbl/oht/s24/vishanya verified; multiplier=1 pending site totalizer verification
+  OHT19_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT19_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
   // Operational Chlorine Analyzer Range (ppm / mg/L)
   CHLORINE_RANGE_MIN_PPM: z.coerce.number().finite().min(0).max(20).default(0),
   CHLORINE_RANGE_MAX_PPM: z.coerce.number().finite().positive().max(20).default(5),
@@ -320,6 +326,7 @@ export interface Env {
   MQTT_OHT16_TOPIC: string;
   MQTT_OHT17_TOPIC: string;
   MQTT_OHT18_TOPIC: string;
+  MQTT_OHT19_TOPIC: string;
   MQTT_USERNAME?: string;
   MQTT_PASSWORD?: string;
   MQTT_CA_FILE?: string;
@@ -362,6 +369,8 @@ export interface Env {
   OHT17_TOTALIZER_MULTIPLIER: number;
   OHT18_LT_MODE: LtMode;
   OHT18_TOTALIZER_MULTIPLIER: number;
+  OHT19_LT_MODE: LtMode;
+  OHT19_TOTALIZER_MULTIPLIER: number;
   CHLORINE_RANGE_MIN_PPM: number;
   CHLORINE_RANGE_MAX_PPM: number;
   FRESHNESS_STALE_SECONDS: number;

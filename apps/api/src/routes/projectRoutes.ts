@@ -12,7 +12,7 @@ export const projectRoutes: FastifyPluginAsync = async (fastify) => {
       projectTitle: 'Gandhisagar Package',
       district: 'District Neemuch, Madhya Pradesh',
       systemName: 'DBL Gandhisagar SCADA',
-      totalOhts: 18,
+      totalOhts: 19,
       environment: env.NODE_ENV === 'production' ? 'production' : 'development',
       isDemo: env.ENABLE_DEMO_SIMULATOR,
       brokerType: isTlsBroker ? 'private-tls' : 'public-prototype',

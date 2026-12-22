@@ -301,7 +301,7 @@ class LiveTelemetryStore {
     const alarmSummary = alarmEngine.getSummary();
 
     return {
-      totalOhts: 18,
+      totalOhts: 19,
       onlineCount,
       validLevelCount,
       fleetAverageLevelPct,
