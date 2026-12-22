@@ -63,8 +63,8 @@ export function useOhtMetadata(ohtId: OhtId): OhtMetadata {
 
 /**
  * Primary display name for an OHT:
- * Returns configured project name when distinct from ID (e.g. "OHT N 25 Hanspur", "OHT N03-01 Khimla", "OHT N07 Khetpaliya", "OHT N08-02 Jodmi", "OHT N14-1 Kundaliya", "OHT N18 Amarpura", "OHT N19 Kadikhurd", "OHT N28 Ratanpura", "OHT N03 Besla", "OHT N11 Bhagori"),
- * otherwise returns the canonical OHT ID ("OHT-01" .. "OHT-18").
+ * Returns configured project name when distinct from ID (e.g. "OHT N 25 Hanspur", "OHT N03-01 Khimla", "OHT N07 Khetpaliya", "OHT N08-02 Jodmi", "OHT N14-1 Kundaliya", "OHT N18 Amarpura", "OHT N19 Kadikhurd", "OHT N28 Ratanpura", "OHT N03 Besla", "OHT N11 Bhagori", "OHT S24 Vishanya"),
+ * otherwise returns the canonical OHT ID ("OHT-01" .. "OHT-19").
  */
 export function getOhtPrimaryName(meta: Pick<OhtMetadata, 'id' | 'name'>): string {
   const trimmedName = meta.name?.trim();
@@ -223,7 +223,7 @@ export type OhtLocationInput =
   | undefined;
 
 /**
- * Known field GPS coordinates for commissioned stations (OHT-01..OHT-08, OHT-10..OHT-17).
+ * Known field GPS coordinates for commissioned stations (OHT-01..OHT-19).
  * Acts as fallback until contracts/API populate `latitude` and `longitude` directly.
  */
 const FALLBACK_OHT_COORDINATES: Readonly<Partial<Record<OhtId, OhtCoordinates>>> = {
@@ -235,6 +235,7 @@ const FALLBACK_OHT_COORDINATES: Readonly<Partial<Record<OhtId, OhtCoordinates>>>
   'OHT-06': { latitude: 24.470427, longitude: 75.334413 },
   'OHT-07': { latitude: 24.485062, longitude: 75.308991 },
   'OHT-08': { latitude: 24.485064, longitude: 75.308989 },
+  'OHT-09': { latitude: 24.38261, longitude: 75.24094 },
   'OHT-10': { latitude: 24.4977, longitude: 75.378623 },
   'OHT-11': { latitude: 24.381757, longitude: 75.394026 },
   'OHT-12': { latitude: 24.518598, longitude: 75.451432 },
@@ -243,6 +244,8 @@ const FALLBACK_OHT_COORDINATES: Readonly<Partial<Record<OhtId, OhtCoordinates>>>
   'OHT-15': { latitude: 24.552636, longitude: 75.452498 },
   'OHT-16': { latitude: 24.437802, longitude: 75.355 },
   'OHT-17': { latitude: 24.389512, longitude: 75.388214 },
+  'OHT-18': { latitude: 24.45327, longitude: 75.35654 },
+  'OHT-19': { latitude: 24.347082, longitude: 75.05651 },
 };
 
 function isValidCoordinatePair(
@@ -270,7 +273,7 @@ export function buildGoogleMapsLocationUrl(latitude: number, longitude: number):
 
 /**
  * Resolves GPS coordinates and Google Maps URL for an OHT metadata object or ID.
- * Returns `null` when coordinates are missing (e.g. OHT-09, OHT-18).
+ * Returns `null` when coordinates are missing or explicitly suppressed.
  */
 export function getOhtLocationInfo(metaOrId: OhtLocationInput): OhtLocationInfo | null {
   if (!metaOrId) return null;

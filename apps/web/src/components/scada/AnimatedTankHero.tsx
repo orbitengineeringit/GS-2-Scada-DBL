@@ -66,7 +66,7 @@ export const AnimatedTankHero: React.FC<AnimatedTankHeroProps> = ({
               Dilip Buildcon Limited
             </h1>
             <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 mt-1">
-              Gandhisagar Package — 18 Overhead Water Tanks (OHTs) Real-Time Monitoring
+              Gandhisagar Package — 19 Overhead Water Tanks (OHTs) Real-Time Monitoring
             </p>
           </div>
 
@@ -125,7 +125,7 @@ export const AnimatedTankHero: React.FC<AnimatedTankHeroProps> = ({
               to="/oht"
               className="min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-scada-primary hover:bg-scada-primaryHover text-white font-semibold shadow-md shadow-scada-primary/25 transition-all duration-200 hover:gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
-              <span>Explore 18 OHTs Grid</span>
+              <span>Explore 19 OHTs Grid</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>

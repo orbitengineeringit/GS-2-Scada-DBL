@@ -643,7 +643,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
             >
               <option value="time:desc">Sort: Time (Newest)</option>
               <option value="time:asc">Sort: Time (Oldest)</option>
-              <option value="ohtId:asc">Sort: Asset (OHT-01..18)</option>
+              <option value="ohtId:asc">Sort: Asset (OHT-01..19)</option>
               <option value="level_pct:desc">Sort: Level (High-Low)</option>
               <option value="level_pct:asc">Sort: Level (Low-High)</option>
               {showFlowColumns && (
@@ -1205,7 +1205,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                   Active Query Scope (Matches Table):
                 </div>
                 <div className="text-slate-500 dark:text-slate-400 font-mono">
-                  Assets: {selectedOht === 'ALL' ? 'All 18 OHTs' : (ohtMetadataMap[selectedOht as OhtId] ? getOhtSelectorLabel(ohtMetadataMap[selectedOht as OhtId]) : selectedOht)} · Preset: {preset.toUpperCase()} · Interval: {interval}
+                  Assets: {selectedOht === 'ALL' ? 'All 19 OHTs' : (ohtMetadataMap[selectedOht as OhtId] ? getOhtSelectorLabel(ohtMetadataMap[selectedOht as OhtId]) : selectedOht)} · Preset: {preset.toUpperCase()} · Interval: {interval}
                 </div>
                 {(timeOfDayStart || timeOfDayEnd) && (
                   <div className="text-slate-500 dark:text-slate-400 font-mono">

@@ -368,7 +368,7 @@ export const OHTGridPage: React.FC = () => {
       stale,
       low,
       offline,
-      total: tanks.length || 18,
+      total: tanks.length || 19,
     };
   }, [tanks]);
 
@@ -394,7 +394,7 @@ export const OHTGridPage: React.FC = () => {
     };
   }, [statusCounts]);
 
-  const sortLabel = GRID_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? 'Default (OHT-01..18)';
+  const sortLabel = GRID_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? 'Default (OHT-01..19)';
 
   return (
     <div className="space-y-4 pb-6 min-w-0">
@@ -834,7 +834,7 @@ export const OHTGridPage: React.FC = () => {
       )}
 
       {/* ======================================================== */}
-      {/* 3. 18 OHT CARDS GRID (1 / 2 / 3 / 4 Columns Fluid)        */}
+      {/* 3. 19 OHT CARDS GRID (1 / 2 / 3 / 4 Columns Fluid)        */}
       {/* ======================================================== */}
       {filteredTanks.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center">
@@ -1150,7 +1150,7 @@ export const OHTGridPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Analytics Card 3: Live Flow Summary (OHT-01..18) */}
+        {/* Analytics Card 3: Live Flow Summary (OHT-01..19) */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center min-w-0">

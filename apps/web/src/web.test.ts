@@ -78,9 +78,9 @@ describe('SCADA UI Engineering Verification', () => {
     expect(tokensStr).not.toContain('mandla');
   });
 
-  it('A04: Exactly 18 OHTs configured for UI grid', () => {
-    expect(CONFIGURED_OHTS).toHaveLength(18);
-    expect(OHT_IDS).toHaveLength(18);
+  it('A04: Exactly 19 OHTs configured for UI grid', () => {
+    expect(CONFIGURED_OHTS).toHaveLength(19);
+    expect(OHT_IDS).toHaveLength(19);
     expect(CONFIGURED_OHTS.map((o) => o.id)).toEqual([
       'OHT-01',
       'OHT-02',
@@ -100,6 +100,7 @@ describe('SCADA UI Engineering Verification', () => {
       'OHT-16',
       'OHT-17',
       'OHT-18',
+      'OHT-19',
     ]);
   });
 
@@ -1882,7 +1883,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(oht04Html).not.toContain('Stopped');
   });
 
-  it('Google Maps Location Links: exact OHT-01..OHT-08 and OHT-10..OHT-17 URLs, null for OHT-09 and OHT-18, and multicolor pin SVG SSR', async () => {
+  it('Google Maps Location Links: exact OHT-01..OHT-19 URLs and multicolor pin SVG SSR', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const fs = await import('node:fs');
@@ -1903,6 +1904,7 @@ describe('SCADA UI Engineering Verification', () => {
       { id: 'OHT-06', name: 'OHT N14-1 Kundaliya', lat: 24.470427, lng: 75.334413 },
       { id: 'OHT-07', name: 'OHT N18 Amarpura', lat: 24.485062, lng: 75.308991 },
       { id: 'OHT-08', name: 'OHT N19 Kadikhurd', lat: 24.485064, lng: 75.308989 },
+      { id: 'OHT-09', name: 'OHT N28 Ratanpura', lat: 24.38261, lng: 75.24094 },
       { id: 'OHT-10', name: 'OHT N07 Pipad Block', lat: 24.4977, lng: 75.378623 },
       { id: 'OHT-11', name: 'OHT N10 Banda', lat: 24.381757, lng: 75.394026 },
       { id: 'OHT-12', name: 'OHT N05 Barvadiya', lat: 24.518598, lng: 75.451432 },
@@ -1911,7 +1913,11 @@ describe('SCADA UI Engineering Verification', () => {
       { id: 'OHT-15', name: 'OHT N03 Besla', lat: 24.552636, lng: 75.452498 },
       { id: 'OHT-16', name: 'OHT N12 Basaniya', lat: 24.437802, lng: 75.355 },
       { id: 'OHT-17', name: 'OHT N09 Devran', lat: 24.389512, lng: 75.388214 },
+      { id: 'OHT-18', name: 'OHT N11 Bhagori', lat: 24.45327, lng: 75.35654 },
+      { id: 'OHT-19', name: 'OHT S24 Vishanya', lat: 24.347082, lng: 75.05651 },
     ] as const;
+
+    expect(expectedCoords).toHaveLength(19);
 
     for (const item of expectedCoords) {
       const expectedUrl = `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`;
@@ -1961,15 +1967,6 @@ describe('SCADA UI Engineering Verification', () => {
       expect(compactHtml).toContain('#EA4335');
     }
 
-    for (const missingId of ['OHT-09', 'OHT-18'] as const) {
-      expect(getOhtLocationInfo(missingId)).toBeNull();
-      const meta = CONFIGURED_OHTS.find((o) => o.id === missingId)!;
-      const html = renderToStaticMarkup(
-        React.createElement(GoogleMapsLocationButton, { oht: meta, variant: 'pill' })
-      );
-      expect(html).toBe('');
-    }
-
     // Explicit coordinates override & explicit null suppression
     const customInfo = getOhtLocationInfo({
       id: 'OHT-10',
@@ -1981,13 +1978,17 @@ describe('SCADA UI Engineering Verification', () => {
       longitude: 75.654321,
       mapsUrl: 'https://www.google.com/maps/search/?api=1&query=24.123456,75.654321',
     });
+    const suppressedMeta = {
+      id: 'OHT-01' as const,
+      latitude: null,
+      longitude: null,
+    };
+    expect(getOhtLocationInfo(suppressedMeta)).toBeNull();
     expect(
-      getOhtLocationInfo({
-        id: 'OHT-01',
-        latitude: null,
-        longitude: null,
-      })
-    ).toBeNull();
+      renderToStaticMarkup(
+        React.createElement(GoogleMapsLocationButton, { oht: suppressedMeta, variant: 'pill' })
+      )
+    ).toBe('');
 
     const srcRoot = path.resolve(__dirname);
     const detailSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTDetailPage.tsx'), 'utf8');
@@ -2228,7 +2229,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(kpiText).toContain('0.01');
   });
 
-  it('OHT-09 (OHT N28 Ratanpura): 130 KL capacity, no GPS button without coordinates, and live telemetry SSR render exact values', async () => {
+  it('OHT-09 (OHT N28 Ratanpura): 130 KL capacity, Google Maps URL, and live telemetry SSR render exact values', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const {
@@ -2255,8 +2256,8 @@ describe('SCADA UI Engineering Verification', () => {
       zone: 'Ratanpura',
       capacityKl: 130,
       stagedHeightMeters: 12,
-      latitude: null,
-      longitude: null,
+      latitude: 24.38261,
+      longitude: 75.24094,
       hasFlowMeter: true,
       active: true,
       displayOrder: 9,
@@ -2267,13 +2268,23 @@ describe('SCADA UI Engineering Verification', () => {
     expect(getOhtSelectorLabel(ratanpuraMeta)).toBe('OHT-09 · OHT N28 Ratanpura');
     expect(isFlowMeterSupported(ratanpuraMeta)).toBe(true);
     expect(formatOhtCapacityKl(ratanpuraMeta.capacityKl)).toBe('130 KL');
-    expect(getOhtLocationInfo('OHT-09')).toBeNull();
-    expect(getOhtLocationInfo(ratanpuraMeta)).toBeNull();
+    expect(getOhtLocationInfo('OHT-09')).toEqual({
+      latitude: 24.38261,
+      longitude: 75.24094,
+      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=24.38261,75.24094',
+    });
+    expect(getOhtLocationInfo(ratanpuraMeta)).toEqual({
+      latitude: 24.38261,
+      longitude: 75.24094,
+      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=24.38261,75.24094',
+    });
 
     const locationHtml = renderToStaticMarkup(
       React.createElement(GoogleMapsLocationButton, { oht: ratanpuraMeta, variant: 'pill' })
     );
-    expect(locationHtml).toBe('');
+    expect(locationHtml).toContain(
+      'href="https://www.google.com/maps/search/?api=1&amp;query=24.38261,75.24094"'
+    );
 
     const ratanpuraLive = {
       ohtId: 'OHT-09' as const,
