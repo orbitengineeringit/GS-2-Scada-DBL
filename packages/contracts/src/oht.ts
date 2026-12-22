@@ -19,6 +19,7 @@ export const OHT_IDS = [
   'OHT-16',
   'OHT-17',
   'OHT-18',
+  'OHT-19',
 ] as const;
 
 export type OhtId = (typeof OHT_IDS)[number];
@@ -36,7 +37,7 @@ export const OhtMetadataSchema = z.object({
   longitude: z.number().finite().min(-180).max(180).nullable().optional(),
   hasFlowMeter: z.boolean().default(true),
   active: z.boolean().default(true),
-  displayOrder: z.number().int().min(1).max(18),
+  displayOrder: z.number().int().min(1).max(19),
 });
 
 export type OhtMetadata = z.infer<typeof OhtMetadataSchema>;
@@ -153,8 +154,8 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Ratanpura',
     capacityKl: 130,
     stagedHeightMeters: null,
-    latitude: null,
-    longitude: null,
+    latitude: 24.38261,
+    longitude: 75.24094,
     hasFlowMeter: true,
     active: true,
     displayOrder: 9,
@@ -270,11 +271,24 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     zone: 'Bhagori',
     capacityKl: null,
     stagedHeightMeters: null,
-    latitude: null,
-    longitude: null,
+    latitude: 24.45327,
+    longitude: 75.35654,
     hasFlowMeter: true,
     active: true,
     displayOrder: 18,
+  },
+  {
+    id: 'OHT-19',
+    name: 'OHT S24 Vishanya',
+    siteLabel: 'Vishanya',
+    zone: 'Vishanya',
+    capacityKl: 240,
+    stagedHeightMeters: null,
+    latitude: 24.347082,
+    longitude: 75.05651,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 19,
   },
 ] as const;
 

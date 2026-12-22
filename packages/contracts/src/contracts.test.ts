@@ -33,13 +33,14 @@ import {
 } from './index.js';
 
 describe('Contracts & Schema Acceptance Verification', () => {
-  it('A06/A04: Exactly 18 configured OHT IDs OHT-01..OHT-18', () => {
-    expect(OHT_IDS).toHaveLength(18);
-    expect(CONFIGURED_OHTS).toHaveLength(18);
+  it('A06/A04: Exactly 19 configured OHT IDs OHT-01..OHT-19', () => {
+    expect(OHT_IDS).toHaveLength(19);
+    expect(CONFIGURED_OHTS).toHaveLength(19);
     expect(OHT_IDS[0]).toBe('OHT-01');
     expect(OHT_IDS[1]).toBe('OHT-02');
     expect(OHT_IDS[11]).toBe('OHT-12');
     expect(OHT_IDS[17]).toBe('OHT-18');
+    expect(OHT_IDS[18]).toBe('OHT-19');
     expect(CONFIGURED_OHTS[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -130,8 +131,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       zone: 'Ratanpura',
       capacityKl: 130,
       stagedHeightMeters: null,
-      latitude: null,
-      longitude: null,
+      latitude: 24.38261,
+      longitude: 75.24094,
       hasFlowMeter: true,
     });
     expect(CONFIGURED_OHTS[9]).toMatchObject({
@@ -237,10 +238,22 @@ describe('Contracts & Schema Acceptance Verification', () => {
       zone: 'Bhagori',
       capacityKl: null,
       stagedHeightMeters: null,
-      latitude: null,
-      longitude: null,
+      latitude: 24.45327,
+      longitude: 75.35654,
       hasFlowMeter: true,
       displayOrder: 18,
+    });
+    expect(CONFIGURED_OHTS[18]).toMatchObject({
+      id: 'OHT-19',
+      name: 'OHT S24 Vishanya',
+      siteLabel: 'Vishanya',
+      zone: 'Vishanya',
+      capacityKl: 240,
+      stagedHeightMeters: null,
+      latitude: 24.347082,
+      longitude: 75.05651,
+      hasFlowMeter: true,
+      displayOrder: 19,
     });
 
     // GPS coordinates and canonical Google Maps URL helpers
@@ -254,8 +267,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates(CONFIGURED_OHTS[6])).toEqual({ latitude: 24.485062, longitude: 75.308991 });
     expect(getOhtCoordinates('OHT-08')).toEqual({ latitude: 24.485064, longitude: 75.308989 });
     expect(getOhtCoordinates(CONFIGURED_OHTS[7])).toEqual({ latitude: 24.485064, longitude: 75.308989 });
-    expect(getOhtCoordinates('OHT-09')).toBeNull();
-    expect(getOhtCoordinates(CONFIGURED_OHTS[8])).toBeNull();
+    expect(getOhtCoordinates('OHT-09')).toEqual({ latitude: 24.38261, longitude: 75.24094 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[8])).toEqual({ latitude: 24.38261, longitude: 75.24094 });
     expect(getOhtCoordinates('OHT-10')).toEqual({ latitude: 24.4977, longitude: 75.378623 });
     expect(getOhtCoordinates('OHT-11')).toEqual({ latitude: 24.381757, longitude: 75.394026 });
     expect(getOhtCoordinates('OHT-12')).toEqual({ latitude: 24.518598, longitude: 75.451432 });
@@ -264,8 +277,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates('OHT-15')).toEqual({ latitude: 24.552636, longitude: 75.452498 });
     expect(getOhtCoordinates('OHT-16')).toEqual({ latitude: 24.437802, longitude: 75.355 });
     expect(getOhtCoordinates('OHT-17')).toEqual({ latitude: 24.389512, longitude: 75.388214 });
-    expect(getOhtCoordinates('OHT-18')).toBeNull();
-    expect(getOhtCoordinates(CONFIGURED_OHTS[17])).toBeNull();
+    expect(getOhtCoordinates('OHT-18')).toEqual({ latitude: 24.45327, longitude: 75.35654 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[17])).toEqual({ latitude: 24.45327, longitude: 75.35654 });
+    expect(getOhtCoordinates('OHT-19')).toEqual({ latitude: 24.347082, longitude: 75.05651 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[18])).toEqual({ latitude: 24.347082, longitude: 75.05651 });
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -280,16 +295,30 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtGoogleMapsUrl('OHT-08')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.485064,75.308989'
     );
-    expect(getOhtGoogleMapsUrl('OHT-09')).toBeNull();
-    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[8])).toBeNull();
+    expect(getOhtGoogleMapsUrl('OHT-09')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.38261,75.24094'
+    );
+    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[8])).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.38261,75.24094'
+    );
     expect(getOhtGoogleMapsUrl('OHT-10')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.4977,75.378623'
     );
     expect(getOhtGoogleMapsUrl('OHT-16')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.437802,75.355'
     );
-    expect(getOhtGoogleMapsUrl('OHT-18')).toBeNull();
-    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[17])).toBeNull();
+    expect(getOhtGoogleMapsUrl('OHT-18')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.45327,75.35654'
+    );
+    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[17])).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.45327,75.35654'
+    );
+    expect(getOhtGoogleMapsUrl('OHT-19')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.347082,75.05651'
+    );
+    expect(getOhtGoogleMapsUrl(CONFIGURED_OHTS[18])).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.347082,75.05651'
+    );
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -331,27 +360,28 @@ describe('Contracts & Schema Acceptance Verification', () => {
       expect(ohtHasFlowMeter(oht)).toBe(expectedFlow);
     }
 
-    // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder 18
+    // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder 19
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-18',
-      name: 'OHT N11 Bhagori',
-      siteLabel: 'Bhagori',
-      displayOrder: 18,
+      id: 'OHT-19',
+      name: 'OHT S24 Vishanya',
+      siteLabel: 'Vishanya',
+      displayOrder: 19,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
     expect(
       OhtMetadataSchema.safeParse({
-        id: 'OHT-18',
-        name: 'OHT N11 Bhagori',
-        siteLabel: 'Bhagori',
-        displayOrder: 19,
+        id: 'OHT-19',
+        name: 'OHT S24 Vishanya',
+        siteLabel: 'Vishanya',
+        displayOrder: 20,
       }).success
     ).toBe(false);
 
     // Confirm OhtIdSchema accepts valid IDs and rejects invalid
     expect(OhtIdSchema.safeParse('OHT-01').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-18').success).toBe(true);
-    expect(OhtIdSchema.safeParse('OHT-19').success).toBe(false);
+    expect(OhtIdSchema.safeParse('OHT-19').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-20').success).toBe(false);
     expect(OhtIdSchema.safeParse('INTAKE-01').success).toBe(false);
   });
 
@@ -419,7 +449,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
   it('A03: Fleet summary rejects invalid denominators', () => {
     const summary = {
-      totalOhts: 18 as const,
+      totalOhts: 19 as const,
       onlineCount: 8,
       validLevelCount: 8,
       fleetAverageLevelPct: 54.2,
