@@ -1,5 +1,5 @@
 [Unit]
-Description=DBL Gandhisagar 18-OHT WebSCADA API Gateway
+Description=DBL Gandhisagar 19-OHT WebSCADA API Gateway
 After=network-online.target docker.service mosquitto.service
 Wants=network-online.target
 

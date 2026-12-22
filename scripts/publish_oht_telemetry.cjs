@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * DBL GANDHISAGAR WebSCADA - 18 OHT MQTT Telemetry Publisher
+ * DBL GANDHISAGAR WebSCADA - 19 OHT MQTT Telemetry Publisher
  * ============================================================================
  * 
  * Ye script MQTT broker pe 4 sensors ka telemetry data publish karti hai:
@@ -10,7 +10,7 @@
  *  4. Totalizer (m3)  - totalizer_m3
  * 
  * Usage:
- *   node scripts/publish_oht_telemetry.cjs             (Sabhi 18 OHTs ka data continuously bhejne ke liye)
+ *   node scripts/publish_oht_telemetry.cjs             (Sabhi 19 OHTs ka data continuously bhejne ke liye)
  *   node scripts/publish_oht_telemetry.cjs --once      (Sirf ek baar test data bhejne ke liye)
  *   node scripts/publish_oht_telemetry.cjs --oht OHT-01 (Sirf OHT-01 ke liye bhejne ke liye)
  *   node scripts/publish_oht_telemetry.cjs --interval 2000 (Har 2 second me bhejne ke liye)
@@ -49,7 +49,7 @@ const MQTT_CONFIG = {
 
 // ============================================================================
 // 2. LIVE TOPIC MAPPING FOR EACH OHT
-// (Aap jab bhi live topic dein, yahan OHT-01 se OHT-18 tak topic replace kar sakte hain)
+// (Aap jab bhi live topic dein, yahan OHT-01 se OHT-19 tak topic replace kar sakte hain)
 // ============================================================================
 const OHT_TOPIC_MAP = {
   'OHT-01': 'dbl/gandhisagar/oht/v1/OHT-01/telemetry',
@@ -70,6 +70,7 @@ const OHT_TOPIC_MAP = {
   'OHT-16': 'dbl/gandhisagar/oht/v1/OHT-16/telemetry',
   'OHT-17': 'dbl/gandhisagar/oht/v1/OHT-17/telemetry',
   'OHT-18': 'dbl/gandhisagar/oht/v1/OHT-18/telemetry',
+  'OHT-19': 'dbl/gandhisagar/oht/v1/OHT-19/telemetry',
 };
 
 // OHTs without an installed flow meter / totalizer (OHMBR-01 Besala, OHT N03 Besla)
@@ -112,6 +113,7 @@ const SENSOR_BASELINES = {
   'OHT-16': { level: 81.0, chlorine: 0.45, flow: 23.1, totalizer: 26450.0 },
   'OHT-17': { level: 63.0, chlorine: 0.40, flow: 14.8, totalizer: 16900.0 },
   'OHT-18': { level: 74.0, chlorine: 0.44, flow: 19.6, totalizer: 20750.0 },
+  'OHT-19': { level: 78.0, chlorine: 0.43, flow: 21.5, totalizer: 22400.0 },
 };
 
 // ============================================================================
@@ -131,7 +133,7 @@ if (customInterval && customInterval >= 500) {
   SETTINGS.publishIntervalMs = customInterval;
 }
 if (targetOht && !Object.prototype.hasOwnProperty.call(OHT_TOPIC_MAP, targetOht)) {
-  console.error(`[ERROR] Invalid --oht value "${targetOht}". Expected OHT-01 through OHT-18.`);
+  console.error(`[ERROR] Invalid --oht value "${targetOht}". Expected OHT-01 through OHT-19.`);
   process.exit(1);
 }
 

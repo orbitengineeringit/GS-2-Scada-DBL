@@ -1,4 +1,4 @@
--- Seed file: exactly 18 OHTs for DBL Gandhisagar Package, Dist. Neemuch
+-- Seed file: exactly 19 OHTs for DBL Gandhisagar Package, Dist. Neemuch
 INSERT INTO ohts (id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order)
 VALUES 
   ('OHT-01', 'OHT N 25 Hanspur', 'Hanspur', 'Hanspur', 230.0, 4.5, TRUE, 1),
@@ -18,7 +18,8 @@ VALUES
   ('OHT-15', 'OHT N03 Besla', 'Besla', 'Besla', 130.0, NULL, TRUE, 15),
   ('OHT-16', 'OHT N12 Basaniya', 'Basaniya', 'Basaniya', 330.0, NULL, TRUE, 16),
   ('OHT-17', 'OHT N09 Devran', 'Devran', 'Devran', 140.0, NULL, TRUE, 17),
-  ('OHT-18', 'OHT N11 Bhagori', 'Bhagori', 'Bhagori', NULL, NULL, TRUE, 18)
+  ('OHT-18', 'OHT N11 Bhagori', 'Bhagori', 'Bhagori', NULL, NULL, TRUE, 18),
+  ('OHT-19', 'OHT S24 Vishanya', 'Vishanya', 'Vishanya', 240.0, NULL, TRUE, 19)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   site_label = EXCLUDED.site_label,
