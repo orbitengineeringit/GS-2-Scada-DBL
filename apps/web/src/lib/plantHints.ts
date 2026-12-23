@@ -23,6 +23,7 @@ function hintImage(url: string) {
   hinted.add(url);
   const image = new Image();
   image.fetchPriority = 'low';
+  image.decoding = 'async';
   image.onerror = () => hinted.delete(url);
   image.src = url;
 }
@@ -88,17 +89,17 @@ export function warmPlants() {
     if (stopped || !allowHints()) return;
     const page = queue.shift();
     if (page) {
-      void page.warm().then(async (ok) => {
+      void page.warm().then((ok) => {
+        if (stopped || !allowHints()) return;
         if (ok && page === IntakePage && preparingIntake()) {
           const active = () => !stopped && preparingIntake();
-          // Reuse the same WTP import as the queue while the rest of the
-          // large Intake images finish. Don't race the first Intake texture.
-          await prepareIntakeArt(active, () => void WtpPage.warm());
-          // Loading the main surfaces already yielded to the network. Another idle
-          // wait can starve the WTP import while Intake animates continuously.
-          if (active()) return next();
+          // Start speculative Intake surface preloads at low priority without
+          // starving WtpPage.warm() behind Promise.race(surfaces) downloads.
+          void prepareIntakeArt(active);
+          if (queue.length) schedule(250);
+          return;
         }
-        if (!ok || stopped || !allowHints()) return;
+        if (!ok) return;
         // Avoid another long idle wait between the smaller modules while
         // a busy mimic is animating. The current plant still has priority.
         if (
@@ -115,7 +116,7 @@ export function warmPlants() {
           !location.pathname.startsWith('/oht/')
         )
           hintTankFromGrid(OHT_IDS[0]);
-        if (queue.length) schedule(page === IntakePage ? 1600 : 120);
+        if (queue.length) schedule(page === IntakePage ? 250 : 120);
       });
     }
   }

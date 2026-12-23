@@ -108,9 +108,7 @@ export function allowHints() {
 }
 
 export function canPrepareArt() {
-  const connection = (navigator as Navigator & { connection?: Connection })
-    .connection;
-  return allowHints() && connection?.effectiveType === '4g';
+  return allowHints();
 }
 export function preparingIntake() {
   return (

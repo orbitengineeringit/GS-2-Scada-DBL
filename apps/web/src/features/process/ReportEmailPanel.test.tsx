@@ -20,6 +20,7 @@ import {
   formatBytes,
   formatCadenceLabel,
   formatCountdown,
+  formatMutationError,
   formatWindowLabel,
   getPeakHourDurationHours,
   hasActiveDeliveries,
@@ -381,5 +382,34 @@ describe('ReportEmailPanelView SSR', () => {
     expect(panelSrc).toContain("'x-csrf-token'");
     expect(panelSrc).not.toMatch(/\bquality\b/i);
     expect(panelSrc).not.toMatch(/\bfeedback\b/i);
+
+    const handlerNames = [
+      'handleLockNow',
+      'handleToggleGlobalAuto',
+      'handleSendManualNow',
+      'handleSendTestEmail',
+      'handleSaveRule',
+      'handleToggleRuleEnabled',
+      'handleSendRuleNow',
+      'handleConfirmDeleteRule',
+    ];
+    for (const name of handlerNames) {
+      const start = panelSrc.indexOf(`const ${name} =`);
+      expect(start).toBeGreaterThan(-1);
+      const nextHandler = panelSrc.indexOf('const handle', start + 1);
+      const slice = panelSrc.slice(start, nextHandler > -1 ? nextHandler : panelSrc.length);
+      expect(slice).toContain('} catch (err: unknown) {');
+      expect(slice).toContain('formatMutationError(');
+    }
+
+    expect(formatMutationError(new TypeError('Failed to fetch'), 'Unable to reach server.')).toBe(
+      'Unable to reach server.',
+    );
+    expect(formatMutationError(new Error('Request aborted'), 'Unable to reach server.')).toBe(
+      'Unable to reach server. (Request aborted)',
+    );
+    expect(formatMutationError('unknown', 'Unable to reach server.')).toBe(
+      'Unable to reach server.',
+    );
   });
 });

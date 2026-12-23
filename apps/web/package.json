@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && node scripts/precompress-assets.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit --allowUnreachableCode false --allowUnusedLabels false --noFallthroughCasesInSwitch --noImplicitOverride",
     "preview": "vite preview",
