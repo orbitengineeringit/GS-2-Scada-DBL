@@ -149,11 +149,13 @@ describe('ProcessReport unmapped level % filtering', () => {
 
   it('hides unmapped Intake well_level_pct and WTP *_level_pct sections while preserving level_m', () => {
     const intakeState = createEmptyIntakeState();
+    intakeState.signals.flow_m3h = liveSignal(120);
     intakeState.signals.well_level_pct = unmappedSignal();
     const intakeFlow = filterReportSections(
       reportSections(intakeSource),
       intakeState,
     ).find((s) => s.id === 'flow')!;
+    expect(intakeFlow.columns.map((c) => c.id)).toContain('flow_m3h');
     expect(intakeFlow.columns.map((c) => c.id)).not.toContain('well_level_pct');
 
     const wtpState = createEmptyWtpState();
@@ -172,5 +174,37 @@ describe('ProcessReport unmapped level % filtering', () => {
     expect(wtpIds).toContain('filter01_inlet_level_m');
     expect(wtpSections.map((s) => s.id)).not.toContain('filter-level-pct');
     expect(wtpSections.map((s) => s.id)).not.toContain('filter-outlet-pct');
+  });
+
+  it('hides unmapped pump/trip/wash/clf columns and dead or miswired WTP MFM kVA/kVAr/incom2 phase-neutral V while keeping live PF and voltages', () => {
+    const ipsState = makeEmptyIpsState('IPS-01');
+    ipsState.signals.level_m = liveSignal(0.5);
+    ipsState.signals.level_pct = unmappedSignal();
+    ipsState.signals.p01_run = liveSignal(1);
+    ipsState.signals.p01_trip = unmappedSignal();
+    ipsState.signals.p01_flow_m3h = unmappedSignal();
+    const ipsPump1 = filterReportSections(
+      reportSections(ipsSource('IPS-01')),
+      ipsState,
+    )
+      .find((s) => s.id === 'pump1')!
+      .columns.map((c) => c.id);
+    expect(ipsPump1).toContain('p01_run');
+    expect(ipsPump1).not.toContain('p01_trip');
+    expect(ipsPump1).not.toContain('p01_flow_m3h');
+
+    const wtpSections = filterReportSections(reportSections(wtpSource), null);
+    const wtpIds = wtpSections.flatMap((s) => s.columns.map((c) => c.id));
+    expect(wtpIds).not.toContain('cwr_mfm_incom1_apparent_kva');
+    expect(wtpIds).not.toContain('cwr_mfm_incom1_reactive_kvar');
+    expect(wtpIds).not.toContain('cwr_mfm_pump3_reactive_kvar');
+    expect(wtpIds).not.toContain('cwr_mfm_pump4_reactive_kvar');
+    expect(wtpIds).not.toContain('cwr_mfm_incom2_voltage_rn_v');
+    expect(wtpIds).not.toContain('cwr_mfm_incom2_voltage_yn_v');
+    expect(wtpIds).not.toContain('cwr_mfm_incom2_voltage_bn_v');
+    expect(wtpIds).toContain('cwr_mfm_incom1_pf');
+    expect(wtpIds).toContain('cwr_mfm_incom1_voltage_rn_v');
+    expect(wtpIds).toContain('cwr_mfm_incom2_voltage_avg_v');
+    expect(wtpIds).toContain('cwr_mfm_pump1_pf');
   });
 });

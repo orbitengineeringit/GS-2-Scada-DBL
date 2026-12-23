@@ -52,18 +52,30 @@ export function isLevelPctSignal(id: string): boolean {
   );
 }
 
+const HIDDEN_WTP_MFM_RE =
+  /^cwr_mfm_(?:incom[12]|pump[1-4])_(?:apparent_kva|reactive_kvar)$|^cwr_mfm_incom2_voltage_(?:rn|yn|bn)_v$/;
+
+export function isHiddenWtpMfmSignal(id: string): boolean {
+  return HIDDEN_WTP_MFM_RE.test(id);
+}
+
+export function isHiddenReportSignal<Id extends string>(
+  id: Id,
+  state: { signals: Partial<Record<Id, Pick<IntakeSignal, 'status'>>> } | null,
+): boolean {
+  if (isHiddenWtpMfmSignal(id)) return true;
+  if (!state) return false;
+  return state.signals[id]?.status === 'UNMAPPED';
+}
+
 export function filterReportSections<Id extends string>(
   sections: readonly ReportSection<Id>[],
   state: { signals: Partial<Record<Id, Pick<IntakeSignal, 'status'>>> } | null,
 ): ReportSection<Id>[] {
-  if (!state) return [...sections];
   return sections
     .map((section) => ({
       ...section,
-      columns: section.columns.filter(
-        ({ id }) =>
-          !(isLevelPctSignal(id) && state.signals[id]?.status === 'UNMAPPED'),
-      ),
+      columns: section.columns.filter(({ id }) => !isHiddenReportSignal(id, state)),
     }))
     .filter((section) => section.columns.length > 0);
 }
@@ -115,11 +127,7 @@ export function ProcessReport<Id extends string>({
   const [filterOpen, setFilterOpen] = useState(false);
   const [signal, setSignal] = useState('');
   const activeSignal =
-    signal &&
-    !(
-      isLevelPctSignal(signal) &&
-      state?.signals[signal as Id]?.status === 'UNMAPPED'
-    )
+    signal && !isHiddenReportSignal(signal as Id, state)
       ? signal
       : '';
   const [live, setLive] = useState(false);

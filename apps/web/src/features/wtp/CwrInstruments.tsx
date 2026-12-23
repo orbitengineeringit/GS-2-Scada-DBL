@@ -231,7 +231,9 @@ export function CwrInstruments({ view, state }: Props) {
           </tr>
         </thead>
         <tbody>
-          {CWR_METER_FIELDS.map((k) => {
+          {CWR_METER_FIELDS.filter(
+            (k) => k !== 'apparent_kva' && k !== 'reactive_kvar',
+          ).map((k) => {
             const unit = signalUnit(`cwr_mfm_incom1_${k}`);
             return (
               <tr key={k}>
