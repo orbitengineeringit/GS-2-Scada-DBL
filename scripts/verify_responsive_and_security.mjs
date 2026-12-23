@@ -819,7 +819,7 @@ async function main() {
       }
     }
 
-    // B7: Interactive checks — OHT Grid 19 cards & mobile drawer
+    // B7: Interactive checks — OHT Grid 23 cards & mobile drawer
     await page.setViewportSize({ width: 360, height: 800 });
     await setTheme(page, 'light');
     await page.goto(`${webUrl}/oht`, { waitUntil: 'networkidle' });
@@ -827,7 +827,7 @@ async function main() {
     const ohtCountCheck = await page.evaluate(() => {
       const txt = document.body.innerText;
       const found = [];
-      for (let i = 1; i <= 19; i += 1) {
+      for (let i = 1; i <= 23; i += 1) {
         const id = `OHT-${String(i).padStart(2, '0')}`;
         const shortId = `OHT-${i}`;
         if (txt.includes(id) || txt.includes(shortId) || (i === 1 && txt.includes('Hanspur'))) {
@@ -837,12 +837,12 @@ async function main() {
       return { count: found.length, found };
     });
     report.browserChecks.push({
-      name: 'OHT grid shows all 19 OHTs',
-      passed: ohtCountCheck.count === 19,
+      name: 'OHT grid shows all 23 OHTs',
+      passed: ohtCountCheck.count === 23,
       details: JSON.stringify(ohtCountCheck),
     });
-    if (ohtCountCheck.count !== 19) {
-      report.failures.push(`Expected 19 OHTs on /oht, found ${ohtCountCheck.count}`);
+    if (ohtCountCheck.count !== 23) {
+      report.failures.push(`Expected 23 OHTs on /oht, found ${ohtCountCheck.count}`);
     }
 
     // B8: Interactive checks — OHT-01 Process zoom/pan & compact toggle at 360x800
