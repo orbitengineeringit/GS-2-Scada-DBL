@@ -24,6 +24,7 @@ import {
   type PresetType,
   type ResolutionType,
 } from './ReportControls.js';
+import { ReportEmailPanel } from './ReportEmailPanel.js';
 
 const day = 86400000;
 const istDate = (ms: number) =>
@@ -155,6 +156,7 @@ export function ProcessReport<Id extends string>({
   const [format, setFormat] = useState('xlsx');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
   const custom = useRef<HTMLDialogElement>(null);
   const exporter = useRef<HTMLDialogElement>(null);
   const controller = useRef<AbortController | null>(null);
@@ -332,6 +334,7 @@ export function ProcessReport<Id extends string>({
           setError('');
           exporter.current?.showModal();
         }}
+        onOpenEmailReports={() => setEmailModalOpen(true)}
       />
       {query.data?.isDemo && !state?.isDemo && (
         <strong>DEMO / SIMULATION</strong>
@@ -741,6 +744,7 @@ export function ProcessReport<Id extends string>({
           {busy ? 'Preparing export…' : 'Generate & Download'}
         </button>
       </dialog>
+      <ReportEmailPanel open={emailModalOpen} onClose={() => setEmailModalOpen(false)} />
     </section>
   );
 }

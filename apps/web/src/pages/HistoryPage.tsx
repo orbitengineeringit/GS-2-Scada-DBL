@@ -6,6 +6,7 @@ import { type HistoryRecord, type ExportFormat, type OhtId } from '@dbl-scada/co
 import { useAuth } from '../context/AuthContext.js';
 import { apiFetch } from '../lib/apiFetch.js';
 import {ReportHeader,ReportControls,type PresetType,type ResolutionType} from '../features/process/ReportControls.js';
+import { ReportEmailPanel } from '../features/process/ReportEmailPanel.js';
 import { OhtAssetSelector } from '../components/scada/OhtAssetSelector.js';
 import {
   getOhtSecondaryLabel,
@@ -98,6 +99,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
   const [exportJobProgress, setExportJobProgress] = useState<number | null>(null);
   const [exportStatusText, setExportStatusText] = useState<string>('Preparing export...');
   const [exportError, setExportError] = useState<string | null>(null);
+  const [emailModalOpen, setEmailModalOpen] = useState<boolean>(false);
 
   const queryAbortRef = useRef<AbortController | null>(null);
   const exportPollRef = useRef<number | null>(null);
@@ -500,7 +502,11 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
 
   return (
     <div className="space-y-5 font-sans min-w-0">
-      <ReportHeader label={selectedOht==='ALL'?undefined:ohtMetadataMap[selectedOht as OhtId]?getOhtSelectorLabel(ohtMetadataMap[selectedOht as OhtId]):selectedOht} onExport={()=>{setExportError(null);setExportModalOpen(true)}} />
+      <ReportHeader
+        label={selectedOht==='ALL'?undefined:ohtMetadataMap[selectedOht as OhtId]?getOhtSelectorLabel(ohtMetadataMap[selectedOht as OhtId]):selectedOht}
+        onExport={()=>{setExportError(null);setExportModalOpen(true)}}
+        onOpenEmailReports={() => setEmailModalOpen(true)}
+      />
       {/* Main Filter Panel */}
       <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3.5">
         <ReportControls {...{preset,setPreset,customFrom,customTo,handleOpenCustomModal,timeOfDayStart,setTimeOfDayStart,timeOfDayEnd,setTimeOfDayEnd,interval,setInterval,handleFetchData,handleResetFilters,loading}} />
@@ -1310,6 +1316,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
           </div>
         </div>
       )}
+      <ReportEmailPanel open={emailModalOpen} onClose={() => setEmailModalOpen(false)} />
     </div>
   );
 };

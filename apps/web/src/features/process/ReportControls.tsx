@@ -1,15 +1,17 @@
 import { ScadaSelect } from '../../components/ScadaSelect.js';
 import { TankBadgeIcon } from '../../components/scada/TankBadgeIcon.js';
-import { Calendar, Download, Filter } from 'lucide-react';
+import { Calendar, Download, Filter, Mail } from 'lucide-react';
 export type PresetType = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
 export type ResolutionType = 'raw' | '1m' | '5m' | '15m' | '1h' | '1d';
 
 export function ReportHeader({
   label,
   onExport,
+  onOpenEmailReports,
 }: {
   label?: string;
   onExport: () => void;
+  onOpenEmailReports?: () => void;
 }) {
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-200 dark:border-slate-800">
@@ -33,15 +35,28 @@ export function ReportHeader({
         </div>
       </div>
 
-      {/* Export Excel Button */}
-      <button
-        type="button"
-        onClick={onExport}
-        className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm shadow-blue-500/20 transition-all cursor-pointer shrink-0"
-      >
-        <Download className="w-4 h-4" />
-        <span>Full Historical Query &amp; Export</span>
-      </button>
+      <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 shrink-0 w-full sm:w-auto">
+        {onOpenEmailReports && (
+          <button
+            type="button"
+            onClick={onOpenEmailReports}
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-blue-200 dark:border-blue-800/80 bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-blue-700 dark:text-sky-300 text-xs font-semibold shadow-xs transition-all cursor-pointer shrink-0"
+          >
+            <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Email Reports</span>
+          </button>
+        )}
+
+        {/* Export Excel Button */}
+        <button
+          type="button"
+          onClick={onExport}
+          className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm shadow-blue-500/20 transition-all cursor-pointer shrink-0"
+        >
+          <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Full Historical Query &amp; Export</span>
+        </button>
+      </div>
     </div>
   );
 }
