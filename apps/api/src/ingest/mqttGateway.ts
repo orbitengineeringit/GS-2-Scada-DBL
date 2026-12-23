@@ -52,7 +52,7 @@ const MAX_MQTT_PAYLOAD_BYTES = 16 * 1024;
 const MAX_WTP_PAYLOAD_BYTES = 192 * 1024;
 const MAX_RDATA_ITEMS = 64;
 const MINUTE_BATCH_TTL_MS = 15 * 60 * 1000;
-const MAX_MINUTE_BATCHES = 360;
+const MAX_MINUTE_BATCHES = 460;
 
 function updateAccumulator(acc: MetricAccumulator | null, value: number): MetricAccumulator {
   if (!acc) {
@@ -272,6 +272,10 @@ const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = [
   'OHT-17',
   'OHT-18',
   'OHT-19',
+  'OHT-20',
+  'OHT-21',
+  'OHT-22',
+  'OHT-23',
 ];
 
 /**
@@ -469,6 +473,46 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
         ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT19_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-20':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT20_TOPIC,
+        defaultBootId: 'rtu-rewali',
+        ltMode: env.OHT20_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT20_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-21':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT21_TOPIC,
+        defaultBootId: 'rtu-piplon',
+        ltMode: env.OHT21_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT21_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-22':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT22_TOPIC,
+        defaultBootId: 'rtu-girdoda',
+        ltMode: env.OHT22_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT22_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-23':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT23_TOPIC,
+        defaultBootId: 'rtu-boradiyakala',
+        ltMode: env.OHT23_LT_MODE,
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT23_TOTALIZER_MULTIPLIER,
       };
   }
 }

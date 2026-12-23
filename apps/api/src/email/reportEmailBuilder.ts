@@ -17,6 +17,7 @@ import {
   type ReportEmailFormat,
   type ReportEmailCadence,
 } from '@dbl-scada/contracts';
+import { env } from '../config/env.js';
 import { historyService } from '../history/historyService.js';
 import { intakeHistory, wtpHistory, ipsHistory } from '../history/intakeHistory.js';
 import { intakeStore } from '../telemetry/intakeStore.js';
@@ -593,6 +594,7 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
       spec.ipsIds && spec.ipsIds.length > 0 ? spec.ipsIds : [...IPS_STATION_IDS];
 
     const isDemo =
+      (modules.includes('oht') && env.ENABLE_DEMO_SIMULATOR) ||
       (modules.includes('intake') && intakeStore.state.isDemo) ||
       (modules.includes('wtp') && wtpStore.state.isDemo) ||
       (modules.includes('ips') &&

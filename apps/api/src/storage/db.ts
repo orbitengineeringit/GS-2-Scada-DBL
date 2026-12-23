@@ -280,7 +280,7 @@ function aggregateMinuteRecordsByStep(records: MinuteRecord[], stepSeconds: numb
   return aggregated;
 }
 
-const MAX_PG_MINUTE_CACHE_RECORDS = 190;
+const MAX_PG_MINUTE_CACHE_RECORDS = 230;
 
 function isNonTransientSpoolError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
@@ -291,7 +291,7 @@ function isNonTransientSpoolError(err: unknown): boolean {
 
 /**
  * Resilient SCADA Storage Engine
- * Manages minute and hour rollups, 19 OHT metadata, alarm history, and audit logs.
+ * Manages minute and hour rollups, 23 OHT metadata, alarm history, and audit logs.
  */
 class ScadaDatabase {
   public ohts: Map<string, OhtMetadata> = new Map();

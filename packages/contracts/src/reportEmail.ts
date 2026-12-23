@@ -93,7 +93,7 @@ export const ReportEmailModulesSchema = z
 
 export const ReportEmailOhtIdsSchema = z
   .array(OhtIdSchema)
-  .min(1, 'Select at least one OHT or use null for all 19 OHTs')
+  .min(1, 'Select at least one OHT or use null for all 23 OHTs')
   .max(OHT_IDS.length)
   .transform((ids) => Array.from(new Set(ids)))
   .nullable();
