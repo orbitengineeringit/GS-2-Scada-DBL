@@ -1,3 +1,4 @@
+import { CONFIGURED_OHTS } from '@dbl-scada/contracts';
 import { buildServer } from './server.js';
 import { env } from './config/env.js';
 import { mqttGateway } from './ingest/mqttGateway.js';
@@ -5,6 +6,7 @@ import { freshnessWatchdog } from './telemetry/freshnessWatchdog.js';
 import { telemetrySimulator } from './simulator/telemetrySimulator.js';
 import { alarmEngine } from './alarms/alarmEngine.js';
 import { scadaDb } from './storage/db.js';
+import { liveTelemetryStore } from './telemetry/liveStore.js';
 import { intakeStore, createIntakeDemoPacket } from './telemetry/intakeStore.js';
 import { ipsStations, createIpsDemoPacket } from './telemetry/ipsStore.js';
 import { intakeHistory, wtpHistory, ipsHistory } from './history/intakeHistory.js';
@@ -124,6 +126,15 @@ async function main(): Promise<void> {
   await scadaDb.replaySpoolNow();
   await alarmEngine.hydrateFromDb();
   await mqttGateway.hydrateActiveBuckets();
+  try {
+    const lastTimes = await scadaDb.getLatestOhtBucketTimes(CONFIGURED_OHTS.map((o) => o.id));
+    liveTelemetryStore.hydrateLastDataTimes(lastTimes);
+    if (lastTimes.size > 0) {
+      console.log(`[API] Hydrated lastDataAt for ${lastTimes.size}/${CONFIGURED_OHTS.length} OHTs`);
+    }
+  } catch (err) {
+    console.warn('[API] Failed to hydrate OHT lastDataAt on boot:', (err as Error).message);
+  }
   scadaDb.startSpoolReplayLoop();
 
   server = await buildServer();

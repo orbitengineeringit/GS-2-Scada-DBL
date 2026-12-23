@@ -971,6 +971,58 @@ class ScadaDatabase {
       .map((r) => ({ ...sanitizeMinuteRecordForOht(r) }));
   }
 
+  /**
+   * Read-only indexed lookup of the latest recorded telemetry_minute bucket timestamp per OHT.
+   * Uses idx_telemetry_minute_oht_bucket (oht_id, bucket_at DESC) via LATERAL LIMIT 1 so cost stays O(N).
+   * Returns an empty map in memory mode, during maintenance pause, or when no rows exist.
+   */
+  async getLatestOhtBucketTimes(ohtIds: readonly string[]): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    const validIds = Array.from(
+      new Set(
+        ohtIds
+          .map((id) => OhtIdSchema.safeParse(id))
+          .filter((parsed): parsed is { success: true; data: OhtId } => parsed.success)
+          .map((parsed) => parsed.data)
+      )
+    );
+    if (validIds.length === 0) return result;
+
+    const queryPool = this.readPool ?? this.pool;
+    if (!queryPool || this.isMaintenancePaused()) {
+      return result;
+    }
+
+    try {
+      const res = await queryPool.query(
+        `SELECT t.id AS oht_id, m.bucket_at
+         FROM unnest($1::text[]) AS t(id)
+         LEFT JOIN LATERAL (
+           SELECT bucket_at
+           FROM telemetry_minute
+           WHERE oht_id = t.id
+           ORDER BY bucket_at DESC
+           LIMIT 1
+         ) m ON TRUE
+         WHERE m.bucket_at IS NOT NULL`,
+        [validIds]
+      );
+      for (const row of res.rows) {
+        if (!row?.oht_id || !row?.bucket_at) continue;
+        const parsedId = OhtIdSchema.safeParse(String(row.oht_id));
+        if (!parsedId.success) continue;
+        const ms = new Date(row.bucket_at).getTime();
+        if (!Number.isFinite(ms)) continue;
+        result.set(parsedId.data, new Date(ms).toISOString());
+      }
+      return result;
+    } catch (err) {
+      this.isHealthy = false;
+      console.warn('[Supabase/Postgres] getLatestOhtBucketTimes warning:', (err as Error).message);
+      return result;
+    }
+  }
+
   async replaySpoolBatch(batchSize = 100, handlerBatchSize = batchSize): Promise<SpoolReplayResult> {
     if (!this.spool || !this.pool || this.isMaintenancePaused()) {
       return { replayed: 0, quarantined: 0, remaining: this.getSpoolPendingCount() };

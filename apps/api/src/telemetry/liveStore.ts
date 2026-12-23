@@ -1,5 +1,6 @@
 import {
   OHT_IDS,
+  OhtIdSchema,
   ohtHasFlowMeter,
   type OhtId,
   type OhtLiveState,
@@ -10,7 +11,22 @@ import {
 import { env } from '../config/env.js';
 import { alarmEngine } from '../alarms/alarmEngine.js';
 
-class LiveTelemetryStore {
+function pickNewerIso(
+  current: string | null | undefined,
+  candidate: string | null | undefined
+): string | null {
+  const candidateMs = typeof candidate === 'string' ? Date.parse(candidate) : Number.NaN;
+  const currentMs = typeof current === 'string' ? Date.parse(current) : Number.NaN;
+  if (!Number.isFinite(candidateMs)) {
+    return Number.isFinite(currentMs) && typeof current === 'string' ? current : null;
+  }
+  if (!Number.isFinite(currentMs) || candidateMs > currentMs) {
+    return new Date(candidateMs).toISOString();
+  }
+  return typeof current === 'string' ? current : null;
+}
+
+export class LiveTelemetryStore {
   private states = new Map<OhtId, OhtLiveState>();
   private activeAlarms = new Set<string>();
 
@@ -38,6 +54,7 @@ class LiveTelemetryStore {
           temperature_c: 'missing',
         },
         sampledAt: null,
+        lastDataAt: null,
         receivedAt: null,
         ageSeconds: null,
         seq: null,
@@ -84,6 +101,25 @@ class LiveTelemetryStore {
       quality: { ...s.quality },
       activeAlarmsCount: activeCount,
     };
+  }
+
+  /**
+   * Hydrate only the last known historical bucket timestamp per OHT on server boot.
+   * Never populates live metrics, sampledAt, receivedAt, ageSeconds, or status.
+   */
+  hydrateLastDataTimes(times: Map<string, string> | Record<string, string>): void {
+    const entries: Iterable<[string, string]> =
+      times instanceof Map ? times.entries() : Object.entries(times);
+    for (const [rawId, rawTs] of entries) {
+      const parsedId = OhtIdSchema.safeParse(rawId);
+      if (!parsedId.success) continue;
+      const state = this.states.get(parsedId.data);
+      if (!state) continue;
+      const next = pickNewerIso(state.lastDataAt, rawTs);
+      if (next !== state.lastDataAt) {
+        state.lastDataAt = next;
+      }
+    }
   }
 
   /**
@@ -191,6 +227,9 @@ class LiveTelemetryStore {
         temperature_c: tempResolved.quality,
       },
       sampledAt,
+      lastDataAt: validSampledMs
+        ? pickNewerIso(existing?.lastDataAt, sampledAt)
+        : (existing?.lastDataAt ?? null),
       receivedAt,
       ageSeconds,
       seq,

@@ -137,6 +137,7 @@ export const OhtLiveStateSchema = z.object({
     temperature_c: SensorQualitySchema.optional(),
   }),
   sampledAt: z.string().max(64).nullable(),
+  lastDataAt: z.string().max(64).nullable().optional(),
   receivedAt: z.string().max(64).nullable(),
   ageSeconds: z.number().finite().nonnegative().nullable(),
   seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullable(),
