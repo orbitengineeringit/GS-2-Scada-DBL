@@ -289,7 +289,7 @@ export default function Detail({
                     {[
                       ['Signal', signalLabel(signal)],
                       ['Status', displayStatus(sample?.status)],
-                      ['Sample (IST)', formatIst(sample?.sampledAt)],
+                      ['Updated (IST)', formatIst(sample?.sampledAt)],
                       ['Received (IST)', formatIst(sample?.receivedAt)],
                       ['Age', <SampleAge sampledAt={sample?.sampledAt} />],
                     ].map(([label, value]) => (

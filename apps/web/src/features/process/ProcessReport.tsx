@@ -1,13 +1,12 @@
 import { reportSections } from './reportSections.js';
 import { ReportSections } from './ReportSheet.js';
-import { ProcessTable, formatReading as fmt } from './ProcessTable.js';
+import { ProcessTable } from './ProcessTable.js';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Download,
   FileSpreadsheet,
   FileText,
-  ChevronDown,
   Search,
   X,
 } from 'lucide-react';
@@ -45,73 +44,6 @@ const input =
   'min-h-[44px] rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 bg-white dark:bg-slate-800 text-xs font-semibold max-w-full min-w-0';
 const primary =
   'min-h-[44px] rounded-xl px-4 py-2 bg-blue-600 text-white font-semibold text-xs hover:bg-blue-700 disabled:opacity-50';
-function metrics<Id extends string>(
-  source: ProcessSource<Id>,
-  ids: readonly Id[],
-  summary: ProcessSummary[] | undefined,
-) {
-  const stats = (id: Id) => summary?.find((r) => r.signal === id);
-  if (ids.length === 1) {
-    const id = ids[0],
-      s = stats(id);
-    const numeric =
-      !/_(trip|run|open|closed|opening|closing|backwash_path)$/.test(id);
-    return (
-      numeric
-        ? ['Average', 'Minimum', 'Maximum', 'Latest']
-        : ['Records', 'Valid readings', 'Unavailable', 'Latest']
-    ).map((label, i) => ({
-      label,
-      id,
-      value:
-        !numeric && i < 3
-          ? s
-            ? [s.count, s.valid, s.count - s.valid][i].toLocaleString('en-IN')
-            : '—'
-          : fmt(
-              [s?.average, s?.minimum, s?.maximum, s?.latest][i],
-              source.unit(id),
-              id,
-            ),
-    }));
-  }
-  const preferred =
-    source.api === 'wtp'
-      ? [
-          'inlet_flow_m3h',
-          'cwr_chlorine_mgl',
-          'cwr_flow_m3h',
-          'cwr_totalizer_m3',
-        ]
-      : [
-          'well_level_pct',
-          'level_m',
-          'header_pressure_bar',
-          'flow_m3h',
-          'totalizer_m3',
-        ];
-  const choices =
-    ids.length === source.signals.length
-      ? preferred
-          .map((key) => ids.find((id) => id === key))
-          .filter((id): id is Id => !!id)
-      : [...ids].sort(
-          (a, b) => Number(!!stats(b)?.valid) - Number(!!stats(a)?.valid),
-        );
-  return choices.slice(0, 4).map((id) => {
-    const s = stats(id);
-    const last =
-      typeof s?.latest === 'boolean' ||
-      /(_trip|_run|_open|_closed|_opening|_closing|_backwash_path|totalizer_m3)$/.test(
-        id,
-      );
-    return {
-      id,
-      label: (last ? 'Latest ' : 'Avg. ') + source.label(id),
-      value: fmt(last ? s?.latest : s?.average, source.unit(id), id),
-    };
-  });
-}
 export function ProcessReport<Id extends string>({
   source,
   state,
@@ -149,7 +81,6 @@ export function ProcessReport<Id extends string>({
   const [asset, setAsset] = useState(sections[0]?.id ?? '');
   const runtime = asset === 'pump-hours';
   const [filterOpen, setFilterOpen] = useState(false);
-  const [showSummary, setShowSummary] = useState(false);
   const [signal, setSignal] = useState('');
   const [live, setLive] = useState(false);
   const [search, setSearch] = useState('');
@@ -277,7 +208,6 @@ export function ProcessReport<Id extends string>({
     (cursor && initial.key === key ? initial.summary : undefined);
   const hasRows = !!report?.records.length;
   const total = summary?.reduce((n, s) => n + s.count, 0);
-  const cards = !runtime && showSummary ? metrics(source, ids, summary) : [];
   function refresh() {
     setStamp(Date.now());
     setPosition({ key: '', trail: [] });
@@ -393,7 +323,7 @@ export function ProcessReport<Id extends string>({
       )}
       {!runtime && to - from > 31 * day && (
         <p role="status">
-          Ranges over 31 days use the last sample per signal each IST day.
+          Ranges over 31 days use the last reading per signal each IST day.
         </p>
       )}
       {filterOpen && (
@@ -584,33 +514,13 @@ export function ProcessReport<Id extends string>({
             </ScadaSelect>
           )}
           {!runtime && (
-            <>
-              <span className="report-rule">
-                {interval === 'raw'
-                  ? 'Exact sample times'
-                  : 'Last reading per interval'}
-              </span>
-              <button
-                type="button"
-                className="report-summary-toggle"
-                aria-expanded={showSummary}
-                onClick={() => setShowSummary((v) => !v)}
-              >
-                Summary <ChevronDown size={15} />
-              </button>
-            </>
+            <span className="report-rule">
+              {interval === 'raw'
+                ? 'Exact reading times'
+                : 'Last reading per interval'}
+            </span>
           )}
         </div>
-        {!runtime && showSummary && (
-          <dl className="report-summary">
-            {cards.map(({ id, label, value }) => (
-              <div key={id + label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
         {query.isLoading ? (
           <p className="report-message" role="status">
             Loading records…

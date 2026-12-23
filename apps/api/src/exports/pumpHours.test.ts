@@ -58,7 +58,7 @@ it('writes Excel elapsed-time cells, zero starts, missing readings and filtered 
     await arrayBuffer(pumpHoursExport('xlsx', meta, rows())),
   );
   expect(book.worksheets.map((s) => s.name)).toEqual([
-    'Summary',
+    'Overview',
     'Data',
     'Definitions',
   ]);

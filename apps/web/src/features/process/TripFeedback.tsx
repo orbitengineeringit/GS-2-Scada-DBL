@@ -256,11 +256,11 @@ export function TripFeedback<Id extends string>({
           onToggle={(e) => setSamples(e.currentTarget.open)}
         >
           <summary className="text-sm font-semibold cursor-pointer">
-            Trip samples & CSV ·{' '}
+            Trip records & CSV ·{' '}
             {filter ? source.label(filter) : area || source.name}
           </summary>
           <p className="text-xs my-2">
-            Each row is an asserted trip sample. Repeated samples can belong to
+            Each row is an active trip record. Repeated rows can belong to
             one event.
           </p>
           {samples && children(ids)}

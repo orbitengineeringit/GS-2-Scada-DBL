@@ -699,15 +699,15 @@ describe('Report Email Backend — Window Math, SMTP Client, Builder, Lock/RBAC 
         await wb.xlsx.readFile(xlsxAtt.filePath);
 
         expect(wb.worksheets.map((ws) => ws.name)).toEqual([
-          'Summary',
+          'Overview',
           'Intake',
           'WTP',
           'IPS',
           'OHT',
         ]);
 
-        // CWE-1236 formula neutralized in Summary
-        const summaryReportRow = wb.getWorksheet('Summary')!.getRow(4);
+        // CWE-1236 formula neutralized in Overview
+        const summaryReportRow = wb.getWorksheet('Overview')!.getRow(4);
         expect(String(summaryReportRow.getCell(2).value)).toMatch(/^'=CMD/);
 
         // No Quality column in ANY worksheet
@@ -793,7 +793,7 @@ describe('Report Email Backend — Window Math, SMTP Client, Builder, Lock/RBAC 
         expect(oht15Only.attachments).toHaveLength(2);
         const csvAtt = oht15Only.attachments.find((a) => a.filename.endsWith('.csv'))!;
         const csvHeader = (await fs.promises.readFile(csvAtt.filePath, 'utf8')).split('\r\n')[0];
-        expect(csvHeader).toBe('DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Samples');
+        expect(csvHeader).toBe('DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L');
       } finally {
         await oht15Only.cleanup();
       }

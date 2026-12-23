@@ -587,7 +587,7 @@ export function IntakePage() {
                 {Object.entries({
                   Signal: selected,
                   Status: detailStatus,
-                  'Sample (IST)': formatIst(detail?.sampledAt),
+                  'Updated (IST)': formatIst(detail?.sampledAt),
                   'Received (IST)': formatIst(detail?.receivedAt),
                   Age: <SampleAge sampledAt={detail?.sampledAt} />,
                 }).map(([k, v]) => (

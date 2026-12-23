@@ -28,7 +28,6 @@
 .report-actions button,
 .report-toolbar,
 .report-pager,
-.report-summary-toggle,
 .report-sections,
 .report-sections > div {
   display: flex;
@@ -152,22 +151,6 @@
 }
 .report-sheet .report-toolbar button[aria-expanded='true'] svg {
   transform: rotate(180deg);
-}
-.report-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--rule);
-}
-.report-summary dt {
-  font-size: 12px;
-  color: var(--hint);
-}
-.report-summary dd {
-  font-weight: 700;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
 }
 .report-grid,
 .report-message {
@@ -541,8 +524,7 @@
     :is(
       .report-pager,
       .report-sections,
-      .report-toolbar:has(select),
-      .report-summary
+      .report-toolbar:has(select)
     ) {
     display: none !important;
   }

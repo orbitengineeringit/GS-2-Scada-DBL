@@ -47,7 +47,7 @@ export function processWorkbook(
       row.commit();
       return ws;
     }
-    const summary = sheet('Summary', ['Filter', 'Selection'], [22, 75]);
+    const summary = sheet('Overview', ['Filter', 'Selection'], [22, 75]);
     if (wideSignals) {
       summary.addRow(['Project', 'DBL Gandhisagar WebSCADA']).commit();
       summary
@@ -69,7 +69,7 @@ export function processWorkbook(
         'Aggregation',
         filters.resolution === 'raw'
           ? 'Raw readings'
-          : 'Last sample per signal per bucket',
+          : 'Last reading per signal per bucket',
       ])
       .commit();
     summary.commit();

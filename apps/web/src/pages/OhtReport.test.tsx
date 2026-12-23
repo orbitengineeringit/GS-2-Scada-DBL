@@ -10,7 +10,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   appendHistoryBatch,
   historyRequestParams,
-  latestLoadedTotalizer,
   OhtHistory,
   pinHistoryRange,
 } from './HistoryPage.js';
@@ -172,10 +171,12 @@ describe('OHT report requests and display order', () => {
     }
   });
 
-  it('finds the latest valid loaded totalizer by timestamp regardless of sort, including zero', () => {
-    const rows = [reading(10, 555), reading(20, 0), reading(30, null)];
-    expect(latestLoadedTotalizer(rows)).toBe(0);
-    expect(latestLoadedTotalizer([...rows].reverse())).toBe(0);
-    expect(latestLoadedTotalizer([rows[2]])).toBeNull();
+  it('omits report summary strip and Samples column from OHT history markup', () => {
+    const html = renderReport('/history');
+    expect(html).not.toContain('Summary of');
+    expect(html).not.toContain('loaded readings');
+    expect(html).not.toContain('Summary, Data');
+    const head = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'));
+    expect(head).not.toContain('Samples');
   });
 });

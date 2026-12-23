@@ -107,15 +107,15 @@ it.each(['csv', 'xlsx'] as const)(
           const lines = readFileSync(path, 'utf8').trim().split('\n');
           expect(lines).toHaveLength(count + 1);
           expect(lines[0].trim()).toBe(
-            'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount',
+            'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3',
           );
-          expect(lines.at(-1)?.split(',')).toHaveLength(8);
+          expect(lines.at(-1)?.split(',')).toHaveLength(7);
           expect(lines.at(-1)?.split(',')[6]).toBe('1');
         } else {
           const book = await new ExcelJS.Workbook().xlsx.readFile(path);
           const sheet = book.getWorksheet('Historical Data')!;
           expect(sheet.rowCount).toBe(count + 1);
-          expect(sheet.columnCount).toBe(8);
+          expect(sheet.columnCount).toBe(7);
           expect(sheet.getRow(count + 1).getCell(7).value).toBe(1);
         }
       } finally {

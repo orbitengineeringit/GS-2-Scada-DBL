@@ -272,8 +272,8 @@ class ExportWorker {
     includeFlowColumns: boolean
   ): Promise<void> {
     const header = includeFlowColumns
-      ? 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount\n'
-      : 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,SampleCount\n';
+      ? 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3\n'
+      : 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L\n';
     const writeStream = fs.createWriteStream(outPath, { encoding: 'utf8' });
 
     const writePromise = new Promise<void>((resolve, reject) => {
@@ -293,7 +293,6 @@ class ExportWorker {
             sanitizeCsvCell(r.chlorine_mg_l),
             sanitizeCsvCell(r.flow_m3h),
             sanitizeCsvCell(r.totalizer_m3),
-            sanitizeCsvCell(r.sampleCount),
           ]
         : [
             sanitizeCsvCell(r.bucketAtIst),
@@ -301,7 +300,6 @@ class ExportWorker {
             sanitizeCsvCell(r.ohtId),
             sanitizeCsvCell(r.level_pct),
             sanitizeCsvCell(r.chlorine_mg_l),
-            sanitizeCsvCell(r.sampleCount),
           ];
       if (!writeStream.write(`${row.join(',')}\n`)) {
         await new Promise<void>((resolve) => writeStream.once('drain', resolve));
@@ -322,8 +320,8 @@ class ExportWorker {
     workbook.creator = 'DBL Gandhisagar SCADA';
     workbook.created = new Date();
 
-    // Sheet 1: Project Summary
-    const summarySheet = workbook.addWorksheet('Summary');
+    // Sheet 1: Project Overview
+    const summarySheet = workbook.addWorksheet('Overview');
     summarySheet.columns = [
       { header: 'Project Metadata Parameter', key: 'param', width: 35 },
       { header: 'Configured Value', key: 'value', width: 45 },
@@ -360,7 +358,6 @@ class ExportWorker {
           { header: 'Residual Chlorine (mg/L)', key: 'chlorine', width: 26 },
           { header: 'Flow Rate (m³/h)', key: 'flow', width: 18 },
           { header: 'Cumulative Totalizer (m³)', key: 'totalizer', width: 26 },
-          { header: 'Samples', key: 'samples', width: 12 },
         ]
       : [
           { header: 'Date & Time (IST)', key: 'dtIst', width: 22 },
@@ -368,7 +365,6 @@ class ExportWorker {
           { header: 'OHT ID', key: 'ohtId', width: 14 },
           { header: 'Water Level (%)', key: 'level', width: 18 },
           { header: 'Residual Chlorine (mg/L)', key: 'chlorine', width: 26 },
-          { header: 'Samples', key: 'samples', width: 12 },
         ];
 
     dataSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -380,7 +376,7 @@ class ExportWorker {
 
     // Freeze header row and enable auto-filter
     summarySheet.commit();
-    dataSheet.autoFilter = includeFlowColumns ? 'A1:H1' : 'A1:F1';
+    dataSheet.autoFilter = includeFlowColumns ? 'A1:G1' : 'A1:E1';
 
     for await (const r of records) {
       dataSheet.addRow(
@@ -393,7 +389,6 @@ class ExportWorker {
               chlorine: r.chlorine_mg_l !== null ? Number(r.chlorine_mg_l.toFixed(3)) : '—',
               flow: r.flow_m3h !== null ? Number(r.flow_m3h.toFixed(1)) : '—',
               totalizer: r.totalizer_m3 !== null ? Number(r.totalizer_m3.toFixed(1)) : '—',
-              samples: r.sampleCount,
             }
           : {
               dtIst: sanitizeSpreadsheetText(r.bucketAtIst),
@@ -401,7 +396,6 @@ class ExportWorker {
               ohtId: sanitizeSpreadsheetText(r.ohtId),
               level: r.level_pct !== null ? Number(r.level_pct.toFixed(1)) : '—',
               chlorine: r.chlorine_mg_l !== null ? Number(r.chlorine_mg_l.toFixed(3)) : '—',
-              samples: r.sampleCount,
             }
       ).commit();
     }
@@ -429,7 +423,7 @@ class ExportWorker {
     defSheet.addRow({
       tag: 'Residual Chlorine (chlorine_mg_l)',
       unit: 'mg/L (PPM)',
-      details: '1x Potable Residual Chlorine Sensor on sampling line',
+      details: '1x Potable Residual Chlorine Sensor on analyzer line',
     });
     if (includeFlowColumns) {
       defSheet.addRow({

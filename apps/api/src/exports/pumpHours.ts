@@ -108,7 +108,7 @@ export function pumpHoursExport(
       row.commit();
       return ws;
     }
-    const summary = sheet('Summary', ['Pump Run Hours', 'Selection'], [26, 60]);
+    const summary = sheet('Overview', ['Pump Run Hours', 'Selection'], [26, 60]);
     for (const pair of [
       ['Project', 'DBL Gandhisagar WebSCADA'],
       ['Source', source],

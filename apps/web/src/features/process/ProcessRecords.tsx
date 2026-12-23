@@ -201,7 +201,7 @@ function TripSamples<Id extends string>({
   }
   return (
     <section className="intake-records">
-      <h2>{name} · Trip samples</h2>
+      <h2>{name} · Trip records</h2>
       {query.data?.isDemo && !state?.isDemo && (
         <strong>DEMO / SIMULATION</strong>
       )}
@@ -335,7 +335,7 @@ function TripSamples<Id extends string>({
             <caption className="sr-only">{name} alarm records</caption>
             <thead>
               <tr>
-                {['Sample time (IST)', 'Signal', 'Value'].map((s) => (
+                {['Time (IST)', 'Signal', 'Value'].map((s) => (
                   <th scope="col" key={s}>
                     {s}
                   </th>

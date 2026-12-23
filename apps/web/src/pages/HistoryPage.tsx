@@ -107,20 +107,6 @@ export function appendHistoryBatch(loaded: HistoryRecord[], incoming: HistoryRec
   return merged;
 }
 
-export function latestLoadedTotalizer(records: HistoryRecord[]) {
-  let latest = -Infinity;
-  let value: number | null = null;
-  for (const row of records) {
-    if (!Number.isFinite(row.totalizer_m3)) continue;
-    const time = Date.parse(row.bucketAt);
-    if (time > latest) {
-      latest = time;
-      value = row.totalizer_m3;
-    }
-  }
-  return value;
-}
-
 function toIstBoundaryIso(dateStr: string, endOfDay: boolean): string | undefined {
   if (!dateStr) return undefined;
   const parsed = new Date(dateStr + 'T00:00:00+05:30');
@@ -502,29 +488,6 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
     }
   };
 
-  const { avgLevel, avgChlorine, avgFlow, totalizerDisplay } = useMemo(() => {
-    function average(field: 'level_pct' | 'chlorine_mg_l' | 'flow_m3h', digits: number) {
-      let count = 0;
-      let sum = 0;
-      for (const row of records) {
-        const value = row[field];
-        if (value === null || !Number.isFinite(value)) continue;
-        if (field === 'flow_m3h' && !isFlowMeterSupported(ohtMetadataMap[row.ohtId] ?? row.ohtId))
-          continue;
-        sum += value;
-        count++;
-      }
-      return count ? (sum / count).toFixed(digits) : '—';
-    }
-    return {
-      avgLevel: average('level_pct', 1),
-      avgChlorine: average('chlorine_mg_l', 2),
-      avgFlow: average('flow_m3h', 1),
-      totalizerDisplay:
-        !showAsset && showFlowColumns ? formatTotalizerNumber(latestLoadedTotalizer(records)) : '—',
-    };
-  }, [records, ohtMetadataMap, showAsset, showFlowColumns]);
-
   // The server orders the entire filtered range before applying its cursor.
   const totalLoaded = records.length;
   const totalCount = Math.max(totalEstimated, totalLoaded);
@@ -737,7 +700,6 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
                     </th>
                   );
                 })}
-                <th scope="col">Samples</th>
               </tr>
             </thead>
             <tbody>
@@ -768,7 +730,6 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
                         <td>{showFlow ? formatTotalizerNumber(r.totalizer_m3) : '—'}</td>
                       </>
                     )}
-                    <td>{r.sampleCount ?? '—'}</td>
                   </tr>
                 );
               })}
@@ -859,35 +820,6 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
           active={selectedOht}
           onSelect={setSelectedOht}
         />
-      )}
-      {!!totalLoaded && (
-        <details className="text-xs text-slate-600 dark:text-slate-300">
-          <summary className="cursor-pointer py-2 font-semibold">
-            Summary of {totalLoaded.toLocaleString('en-IN')} loaded readings
-          </summary>
-          <dl className="report-summary">
-            <div>
-              <dt>Average Level</dt>
-              <dd>{avgLevel} %</dd>
-            </div>
-            <div>
-              <dt>Average Chlorine</dt>
-              <dd>{avgChlorine} mg/L</dd>
-            </div>
-            {showFlowColumns && (
-              <div>
-                <dt>Average Flow</dt>
-                <dd>{avgFlow} m³/h</dd>
-              </div>
-            )}
-            {!showAsset && showFlowColumns && (
-              <div>
-                <dt>Latest Totalizer</dt>
-                <dd>{totalizerDisplay} m³</dd>
-              </div>
-            )}
-          </dl>
-        </details>
       )}
 
       {/* Custom Date Range Modal (Accessible, max-h-[90dvh], sticky header/footer) */}
@@ -1075,7 +1007,7 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
                   >
                     <div className="text-sm font-bold">Excel (.xlsx)</div>
                     <div className="text-[11px] opacity-80 mt-0.5">
-                      Summary, Data &amp; Units sheets
+                      Overview, Data &amp; Units sheets
                     </div>
                   </button>
 

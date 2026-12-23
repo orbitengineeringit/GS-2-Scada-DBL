@@ -430,7 +430,7 @@ export function processRoutes(
                 }
                 return;
               }
-              yield 'Sample/bucket UTC,Signal,Value,Resolution,Source,Plant,Unit,Sample/bucket IST\r\n';
+              yield 'Time/bucket UTC,Signal,Value,Resolution,Source,Plant,Unit,Time/bucket IST\r\n';
               for await (const row of records()) {
                 const csvValue = displayReading(row);
                 yield [

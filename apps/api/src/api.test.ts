@@ -1222,7 +1222,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(csvPath).toBeTruthy();
     const csvContent = fs.readFileSync(csvPath!, 'utf8');
     const csvHeader = csvContent.split('\n')[0].trim();
-    expect(csvHeader).toBe('DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,SampleCount');
+    expect(csvHeader).toBe('DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L');
     expect(csvHeader).not.toContain('Quality');
     expect(csvHeader).not.toContain('Flow_m3h');
     expect(csvHeader).not.toContain('Totalizer_m3');
@@ -1249,7 +1249,6 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       'OHT ID',
       'Water Level (%)',
       'Residual Chlorine (mg/L)',
-      'Samples',
     ]);
     const defSheet = wb.getWorksheet('Definitions & Units');
     expect(defSheet).toBeDefined();
@@ -1277,7 +1276,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       .split('\n')[0]
       .trim();
     expect(multiCsvHeader).toBe(
-      'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,SampleCount'
+      'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3'
     );
   });
 
@@ -2546,7 +2545,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(csvRes.statusCode).toBe(200);
     const csvLines = csvRes.payload.trim().split('\r\n');
     expect(csvLines[0]).toBe(
-      'Sample/bucket UTC,Signal,Value,Resolution,Source,Plant,Unit,Sample/bucket IST',
+      'Time/bucket UTC,Signal,Value,Resolution,Source,Plant,Unit,Time/bucket IST',
     );
     expect(csvLines[0]).not.toContain('Quality');
     expect(csvRes.payload).toContain('Pump 01,ON,');
@@ -2565,7 +2564,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(xlsxRes.statusCode).toBe(200);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(xlsxRes.rawPayload as unknown as ArrayBuffer);
-    const summarySheet = wb.getWorksheet('Summary')!;
+    const summarySheet = wb.getWorksheet('Overview')!;
     const summaryKeys: unknown[] = [];
     summarySheet.eachRow((row, rowNumber) => {
       if (rowNumber > 1) summaryKeys.push(String(row.getCell(1).value).toLowerCase());

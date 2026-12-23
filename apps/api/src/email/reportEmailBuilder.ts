@@ -465,7 +465,7 @@ function renderReportEmailContent(params: {
                 </tr>
               </table>
 
-              <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#073a79;margin-bottom:8px;">Export Summary</div>
+              <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#073a79;margin-bottom:8px;">Report Overview</div>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;">
                 <thead>
                   <tr style="background:#eff6ff;">
@@ -616,7 +616,7 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
       workbook.creator = 'Orbit Engineering WebSCADA';
       workbook.created = nowUtc;
 
-      const summary = workbook.addWorksheet('Summary', { views: [{ state: 'frozen', ySplit: 1 }] });
+      const summary = workbook.addWorksheet('Overview', { views: [{ state: 'frozen', ySplit: 1 }] });
       summary.columns = [
         { header: 'Report Parameter', key: 'param', width: 32 },
         { header: 'Value', key: 'value', width: 58 },
@@ -688,8 +688,8 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
         const includeFlowColumns = effectiveOhtIds.some((id) => ohtHasFlowMeter(id));
         const res = resolutionForModule(window, 'oht');
         const csvHeader = includeFlowColumns
-          ? 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3,Samples\r\n'
-          : 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Samples\r\n';
+          ? 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L,Flow_m3h,Totalizer_m3\r\n'
+          : 'DateTime_IST,DateTime_UTC,OHT_ID,Level_Pct,Chlorine_mg_L\r\n';
         const csv = openCsvAttachment('oht', csvHeader);
 
         let sheetIdx = 1;
@@ -708,7 +708,6 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
                 { header: 'Residual Chlorine (mg/L)', key: 'chlorine', width: 25 },
                 { header: 'Flow Rate (m³/h)', key: 'flow', width: 18 },
                 { header: 'Totalizer (m³)', key: 'totalizer', width: 18 },
-                { header: 'Samples', key: 'samples', width: 11 },
               ]
             : [
                 { header: 'Date & Time (IST)', key: 'dtIst', width: 22 },
@@ -716,7 +715,6 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
                 { header: 'OHT ID', key: 'ohtId', width: 12 },
                 { header: 'Water Level (%)', key: 'level', width: 17 },
                 { header: 'Residual Chlorine (mg/L)', key: 'chlorine', width: 25 },
-                { header: 'Samples', key: 'samples', width: 11 },
               ];
           styleHeaderRow(ws.getRow(1), 'FF0669D4');
           return ws;
@@ -756,7 +754,6 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
                       chlorine: safeFormatNumericOrDash(r.chlorine_mg_l, 3),
                       flow: safeFormatNumericOrDash(r.flow_m3h, 1),
                       totalizer: safeFormatNumericOrDash(r.totalizer_m3, 1),
-                      samples: r.sampleCount,
                     }
                   : {
                       dtIst: sanitizeSpreadsheetText(r.bucketAtIst),
@@ -764,7 +761,6 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
                       ohtId: sanitizeSpreadsheetText(r.ohtId),
                       level: safeFormatNumericOrDash(r.level_pct, 1),
                       chlorine: safeFormatNumericOrDash(r.chlorine_mg_l, 3),
-                      samples: r.sampleCount,
                     },
               ).commit();
               sheetRows++;
@@ -780,7 +776,6 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
                     sanitizeCsvCell(safeFormatCsvNumber(r.chlorine_mg_l)),
                     sanitizeCsvCell(safeFormatCsvNumber(r.flow_m3h)),
                     sanitizeCsvCell(safeFormatCsvNumber(r.totalizer_m3)),
-                    sanitizeCsvCell(r.sampleCount),
                   ]
                 : [
                     sanitizeCsvCell(r.bucketAtIst),
@@ -788,7 +783,6 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
                     sanitizeCsvCell(r.ohtId),
                     sanitizeCsvCell(safeFormatCsvNumber(r.level_pct)),
                     sanitizeCsvCell(safeFormatCsvNumber(r.chlorine_mg_l)),
-                    sanitizeCsvCell(r.sampleCount),
                   ];
               await writeChunkWithDrain(csv.stream, `${cols.join(',')}\r\n`);
             }

@@ -194,7 +194,7 @@ it('serves aligned IST rollups, CSV and XLSX for the same WTP section, filters a
     const book = new ExcelJS.Workbook();
     await book.xlsx.load(new Uint8Array(xlsx.rawPayload).buffer);
     expect(book.worksheets.map((sheet) => sheet.name)).toEqual([
-      'Summary',
+      'Overview',
       'Data',
       'Definitions',
     ]);

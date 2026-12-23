@@ -201,10 +201,10 @@ async function run() {
       await book.xlsx.readFile(await (await dl).path());
       assert.deepEqual(
         book.worksheets.map((s) => s.name),
-        ['Summary', 'Data', 'Definitions'],
+        ['Overview', 'Data', 'Definitions'],
       );
       const meta = book
-        .getWorksheet('Summary')
+        .getWorksheet('Overview')
         .getSheetValues()
         .flat()
         .join(' ');
