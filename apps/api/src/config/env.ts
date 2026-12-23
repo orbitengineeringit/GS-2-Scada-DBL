@@ -1,4 +1,5 @@
 import {siteTags} from './siteTags.js';
+import { isValidArgon2idHash } from '../auth/password.js';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import path from 'path';
@@ -264,6 +265,19 @@ const RawEnvSchema = z.object({
   // Simulator
   ENABLE_DEMO_SIMULATOR: optionalBooleanEnv(),
   SIMULATOR_PUBLISH_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
+
+  // Automated & Manual Report Email System (all optional; unlock/send fail closed 503 when unset)
+  SMTP_HOST: z.string().trim().min(1).max(253).default('smtp.gmail.com'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+  SMTP_SECURE: optionalBooleanEnv(),
+  SMTP_USER: z.string().trim().default(''),
+  SMTP_PASS: z.string().default(''),
+  SMTP_FROM: z.string().trim().default(''),
+  SMTP_FROM_NAME: z.string().trim().min(1).max(128).default('Orbit Engineering WebSCADA'),
+  REPORT_EMAIL_LOCK_HASH: z.string().trim().default(''),
+  REPORT_EMAIL_LOCK_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(900),
+  REPORT_EMAIL_SCHEDULER_ENABLED: optionalBooleanEnv(),
+  REPORT_EMAIL_MAX_ATTACHMENT_BYTES: z.coerce.number().int().min(1024).max(25 * 1024 * 1024).default(18874368),
 });
 
 export interface Env {
@@ -385,6 +399,17 @@ export interface Env {
   WEB_DIST_DIR?: string;
   ENABLE_DEMO_SIMULATOR: boolean;
   SIMULATOR_PUBLISH_INTERVAL_MS: number;
+  SMTP_HOST: string;
+  SMTP_PORT: number;
+  SMTP_SECURE: boolean;
+  SMTP_USER: string;
+  SMTP_PASS: string;
+  SMTP_FROM: string;
+  SMTP_FROM_NAME: string;
+  REPORT_EMAIL_LOCK_HASH: string;
+  REPORT_EMAIL_LOCK_TTL_SECONDS: number;
+  REPORT_EMAIL_SCHEDULER_ENABLED: boolean;
+  REPORT_EMAIL_MAX_ATTACHMENT_BYTES: number;
 }
 
 function validateCorsOrigins(rawCors: string): string[] {
@@ -460,6 +485,12 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
   if (parsed.CHLORINE_RANGE_MIN_PPM >= parsed.CHLORINE_RANGE_MAX_PPM) {
     throw new Error('[CONFIG] CHLORINE_RANGE_MIN_PPM must be strictly less than CHLORINE_RANGE_MAX_PPM');
   }
+  const reportEmailLockHash = parsed.REPORT_EMAIL_LOCK_HASH.trim();
+  if (reportEmailLockHash && !isValidArgon2idHash(reportEmailLockHash)) {
+    throw new Error('[CONFIG] REPORT_EMAIL_LOCK_HASH must be a valid non-placeholder Argon2id PHC hash string');
+  }
+  const smtpSecure = parsed.SMTP_SECURE ?? parsed.SMTP_PORT === 465;
+  const reportEmailSchedulerEnabled = parsed.REPORT_EMAIL_SCHEDULER_ENABLED ?? true;
   const isProduction = parsed.NODE_ENV === 'production';
 
   if (isProduction) {
@@ -475,6 +506,12 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
       } catch { errors.push('Invalid DATABASE_URL'); }
     }
     if (parsed.ENABLE_DEMO_SIMULATOR) errors.push('Simulation is disabled in production');
+    if (
+      reportEmailLockHash &&
+      KNOWN_DEV_OR_PLACEHOLDER_HASH_FRAGMENTS.some((frag) => reportEmailLockHash.includes(frag))
+    ) {
+      errors.push('REPORT_EMAIL_LOCK_HASH must not use a development, test, or placeholder hash in production');
+    }
 
     const sessionSecret = parsed.SESSION_SECRET?.trim() ?? '';
     if (!sessionSecret) {
@@ -583,6 +620,9 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
       SERVE_STATIC_WEB: parsed.SERVE_STATIC_WEB ?? false,
       WEB_DIST_DIR: parsed.WEB_DIST_DIR?.trim() || undefined,
       ENABLE_DEMO_SIMULATOR: parsed.ENABLE_DEMO_SIMULATOR ?? false,
+      SMTP_SECURE: smtpSecure,
+      REPORT_EMAIL_LOCK_HASH: reportEmailLockHash,
+      REPORT_EMAIL_SCHEDULER_ENABLED: reportEmailSchedulerEnabled,
     };
   }
 
@@ -619,6 +659,9 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
     SERVE_STATIC_WEB: parsed.SERVE_STATIC_WEB ?? false,
     WEB_DIST_DIR: parsed.WEB_DIST_DIR?.trim() || undefined,
     ENABLE_DEMO_SIMULATOR: parsed.ENABLE_DEMO_SIMULATOR ?? false,
+    SMTP_SECURE: smtpSecure,
+    REPORT_EMAIL_LOCK_HASH: reportEmailLockHash,
+    REPORT_EMAIL_SCHEDULER_ENABLED: reportEmailSchedulerEnabled,
   };
 }
 

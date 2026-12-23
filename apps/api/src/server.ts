@@ -17,6 +17,7 @@ import { historyRoutes } from './routes/historyRoutes.js';
 import { alarmRoutes } from './routes/alarmRoutes.js';
 import { exportRoutes } from './routes/exportRoutes.js';
 import { healthRoutes } from './routes/healthRoutes.js';
+import { reportEmailRoutes } from './routes/reportEmailRoutes.js';
 import { csrfProtectionPlugin } from './auth/csrf.js';
 
 const STATIC_MIME_TYPES: Record<string, string> = {
@@ -143,7 +144,7 @@ export async function buildServer(): Promise<FastifyInstance> {
       cb(null, false);
     },
     credentials: true,
-    methods: ['GET', 'HEAD', 'POST', 'OPTIONS'],
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Accept', 'x-csrf-token'],
   });
 
@@ -282,6 +283,7 @@ export async function buildServer(): Promise<FastifyInstance> {
   await server.register(historyRoutes, { prefix: '/api/v1/history' });
   await server.register(alarmRoutes, { prefix: '/api/v1/alarms' });
   await server.register(exportRoutes, { prefix: '/api/v1/exports' });
+  await server.register(reportEmailRoutes, { prefix: '/api/v1/report-email' });
 
   // Sanitized global error handler (never leak stack traces, SQL, or config details)
   server.setErrorHandler((error, request, reply) => {

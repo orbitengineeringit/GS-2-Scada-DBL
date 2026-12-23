@@ -10,6 +10,7 @@ import { ipsStations, createIpsDemoPacket } from './telemetry/ipsStore.js';
 import { intakeHistory, wtpHistory, ipsHistory } from './history/intakeHistory.js';
 import { wtpStore, createWtpDemoPacket } from './telemetry/wtpStore.js';
 import { wsManager } from './live/wsServer.js';
+import { reportEmailService } from './email/reportEmailService.js';
 
 async function main(): Promise<void> {
   let isShuttingDown = false;
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
 
     try {
       telemetrySimulator.stop();
+      reportEmailService.stop();
       if (intakeTimer) {
         clearInterval(intakeTimer);
         intakeTimer = null;
@@ -146,6 +148,9 @@ async function main(): Promise<void> {
 
     // Start freshness watchdog (1-second evaluation)
     freshnessWatchdog.start();
+
+    // Start automated report email scheduler (60-second tick, respects global auto_enabled toggle)
+    reportEmailService.start();
 
     // Start simulator if enabled for development verification
     if (env.ENABLE_DEMO_SIMULATOR) {
