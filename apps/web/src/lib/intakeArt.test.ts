@@ -7,23 +7,32 @@ afterEach(() => {
 });
 
 describe('plant artwork preparation', () => {
-  it('respects reduced-data connections', () => {
+  it('respects reduced-data connections and allows Safari/Firefox with undefined connection', () => {
+    expect(canWarm(undefined)).toBe(true);
     expect(canWarm({ saveData: true, effectiveType: '4g' })).toBe(false);
     expect(canWarm({ effectiveType: 'slow-2g' })).toBe(false);
     expect(canWarm({ effectiveType: '2g' })).toBe(false);
+    expect(canWarm({ effectiveType: '3g' })).toBe(true);
     expect(canWarm({ effectiveType: '4g' })).toBe(true);
   });
 
-  it('only prepares the shared tank background on a visible, fast, light grid', async () => {
+  it('prepares the shared tank background on visible light grids unless data-constrained', async () => {
     const { hintTankFromGrid } = await import('./plantHints.js');
     const { default: tankFlow } = await import('../assets/tank-flow.webp');
     const urls: string[] = [];
-    const connection = { saveData: true, effectiveType: '4g' };
+    const connection: { saveData?: boolean; effectiveType?: string } = {
+      saveData: true,
+      effectiveType: '4g',
+    };
     const doc = {
       hidden: false,
       documentElement: { classList: { contains: () => false } },
     };
-    vi.stubGlobal('navigator', { connection, onLine: true });
+    const nav: {
+      connection?: { saveData?: boolean; effectiveType?: string };
+      onLine: boolean;
+    } = { connection, onLine: true };
+    vi.stubGlobal('navigator', nav);
     vi.stubGlobal('document', doc);
     vi.stubGlobal(
       'Image',
@@ -36,9 +45,11 @@ describe('plant artwork preparation', () => {
     const hint = () => hintTankFromGrid('OHT-01');
     hint();
     connection.saveData = false;
-    connection.effectiveType = '3g';
+    connection.effectiveType = 'slow-2g';
     hint();
-    connection.effectiveType = '4g';
+    connection.effectiveType = '2g';
+    hint();
+    connection.effectiveType = '3g';
     doc.hidden = true;
     hint();
     doc.hidden = false;
@@ -46,12 +57,67 @@ describe('plant artwork preparation', () => {
     hint();
     expect(urls).toEqual([]);
     doc.documentElement.classList.contains = () => false;
+    nav.connection = undefined;
     hint();
     hint();
     expect(urls).toEqual([
       tankFlow,
       '/assets/mimic_tank_ladder_fg.png?v=20261204',
     ]);
+  });
+
+  it('schedules WtpPage.warm() promptly after IntakePage.warm() without waiting for Intake images', async () => {
+    const idleCallbacks: Array<{ cb: () => void; timeout?: number }> = [];
+    const intakeWarm = vi.fn().mockResolvedValue(true);
+    const wtpWarm = vi.fn().mockResolvedValue(true);
+    const ipsWarm = vi.fn().mockResolvedValue(true);
+    const gridWarm = vi.fn().mockResolvedValue(true);
+    const detailWarm = vi.fn().mockResolvedValue(true);
+    const prepareIntakeArt = vi.fn().mockReturnValue(new Promise(() => {}));
+
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('document', {
+      hidden: false,
+      documentElement: { classList: { contains: () => false } },
+    });
+    vi.stubGlobal('location', { pathname: '/intake', origin: 'https://example.test' });
+    vi.stubGlobal('window', {
+      requestIdleCallback: (cb: () => void, opts?: { timeout?: number }) => {
+        idleCallbacks.push({ cb, timeout: opts?.timeout });
+        return idleCallbacks.length;
+      },
+      cancelIdleCallback: vi.fn(),
+      setTimeout: vi.fn(),
+    });
+    vi.doMock('./intakeArt.js', () => ({ prepareIntakeArt }));
+    vi.doMock('./views.js', () => ({
+      allowHints: () => true,
+      canPrepareArt: () => true,
+      preparingIntake: () => true,
+      IntakePage: { warm: intakeWarm },
+      WtpPage: { warm: wtpWarm },
+      IpsPage: { warm: ipsWarm },
+      OHTGridPage: { warm: gridWarm },
+      OHTDetailPage: { warm: detailWarm },
+      pageFor: () => undefined,
+    }));
+
+    try {
+      const { warmPlants } = await import('./plantHints.js');
+      const stop = warmPlants();
+      expect(idleCallbacks).toHaveLength(1);
+      idleCallbacks.shift()?.cb();
+      await vi.waitFor(() => expect(prepareIntakeArt).toHaveBeenCalledTimes(1));
+      expect(prepareIntakeArt).toHaveBeenCalledWith(expect.any(Function));
+      expect(idleCallbacks).toHaveLength(1);
+      expect(idleCallbacks[0].timeout).toBeLessThanOrEqual(250);
+      idleCallbacks.shift()?.cb();
+      await vi.waitFor(() => expect(wtpWarm).toHaveBeenCalledTimes(1));
+      stop();
+    } finally {
+      vi.doUnmock('./intakeArt.js');
+      vi.doUnmock('./views.js');
+    }
   });
 
   it('releases unfinished artwork and never restarts old workers on a fast return', async () => {

@@ -47,6 +47,7 @@ function preload(name: string) {
   const result = new Promise<HTMLImageElement | null>((resolve) => {
     const image = new Image();
     image.fetchPriority = 'low';
+    image.decoding = 'async';
     function finish(loaded: boolean) {
       pending.delete(name);
       image.onload = image.onerror = null;

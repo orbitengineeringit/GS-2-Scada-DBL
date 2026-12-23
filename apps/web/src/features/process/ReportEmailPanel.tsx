@@ -440,6 +440,16 @@ function extractApiErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+export function formatMutationError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.name !== 'TypeError') {
+    const message = err.message.trim();
+    if (message.length > 0) {
+      return `${fallback} (${message})`;
+    }
+  }
+  return fallback;
+}
+
 function RecipientChipInput({
   inputId,
   recipients,
@@ -2391,6 +2401,11 @@ export function ReportEmailPanel({
       setDeleteConfirmId(null);
       setToast({ tone: 'info', text: 'Email report settings locked.' });
       await fetchStatus({ silent: true });
+    } catch (err: unknown) {
+      setToast({
+        tone: 'error',
+        text: formatMutationError(err, 'Unable to reach server while locking settings.'),
+      });
     } finally {
       setLockBusy(false);
     }
@@ -2424,6 +2439,11 @@ export function ReportEmailPanel({
           : 'Automated email schedules paused. Zero automated emails will be sent.',
       });
       await fetchStatus({ silent: true });
+    } catch (err: unknown) {
+      setToast({
+        tone: 'error',
+        text: formatMutationError(err, 'Unable to reach server while updating auto-send setting.'),
+      });
     } finally {
       setGlobalBusy(false);
     }
@@ -2471,6 +2491,11 @@ export function ReportEmailPanel({
       });
       setActiveTab('log');
       await fetchStatus({ silent: true });
+    } catch (err: unknown) {
+      setToast({
+        tone: 'error',
+        text: formatMutationError(err, 'Unable to reach server while queueing report email.'),
+      });
     } finally {
       setManualBusy(false);
     }
@@ -2507,6 +2532,11 @@ export function ReportEmailPanel({
       });
       setActiveTab('log');
       await fetchStatus({ silent: true });
+    } catch (err: unknown) {
+      setToast({
+        tone: 'error',
+        text: formatMutationError(err, 'Unable to reach server while sending test email.'),
+      });
     } finally {
       setTestBusy(false);
     }
@@ -2570,6 +2600,16 @@ export function ReportEmailPanel({
         text: isEdit ? 'Report rule updated.' : 'Report rule created.',
       });
       await fetchStatus({ silent: true });
+    } catch (err: unknown) {
+      setToast({
+        tone: 'error',
+        text: formatMutationError(
+          err,
+          ruleDraft.id
+            ? 'Unable to reach server while updating schedule.'
+            : 'Unable to reach server while creating schedule.',
+        ),
+      });
     } finally {
       setRuleSaveBusy(false);
     }
@@ -2603,6 +2643,11 @@ export function ReportEmailPanel({
           text: !rule.enabled ? `"${rule.name}" enabled.` : `"${rule.name}" paused.`,
         });
         await fetchStatus({ silent: true });
+      } catch (err: unknown) {
+        setToast({
+          tone: 'error',
+          text: formatMutationError(err, 'Unable to reach server while updating rule state.'),
+        });
       } finally {
         setRuleActionBusyId(null);
       }
@@ -2639,6 +2684,11 @@ export function ReportEmailPanel({
         });
         setActiveTab('log');
         await fetchStatus({ silent: true });
+      } catch (err: unknown) {
+        setToast({
+          tone: 'error',
+          text: formatMutationError(err, 'Unable to reach server while queueing rule delivery.'),
+        });
       } finally {
         setRuleActionBusyId(null);
       }
@@ -2668,6 +2718,11 @@ export function ReportEmailPanel({
         setDeleteConfirmId(null);
         setToast({ tone: 'info', text: 'Report rule deleted.' });
         await fetchStatus({ silent: true });
+      } catch (err: unknown) {
+        setToast({
+          tone: 'error',
+          text: formatMutationError(err, 'Unable to reach server while deleting rule.'),
+        });
       } finally {
         setRuleActionBusyId(null);
       }
