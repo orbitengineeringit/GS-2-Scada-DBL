@@ -19,7 +19,11 @@ import {
   type GridStatusFilter,
   type OhtGridCardItem,
 } from '../features/ohts/ohtGridUtils.js';
-import { formatDataAge, formatIstDateTime } from '../design/tokens.js';
+import {
+  formatDataAge,
+  formatIstDateTime,
+  formatIstSlashDateTime,
+} from '../design/tokens.js';
 import { GoogleMapsLocationButton } from '../components/scada/GoogleMapsLocationButton.js';
 import {
   Search,
@@ -127,6 +131,7 @@ interface DecoratedTankCard extends OhtGridCardItem {
   dotClass: string;
   ringColor: string;
   lastUpdatedIst: string | null;
+  lastDataSlashIst: string | null;
   ageLabel: string;
 }
 
@@ -166,13 +171,16 @@ function decorateTankCard(item: OhtGridCardItem): DecoratedTankCard {
     }
   }
 
+  const lastUpdatedIst = item.sampledAt ? formatIstDateTime(item.sampledAt) : null;
+  const formattedLastData = item.lastDataAt ? formatIstSlashDateTime(item.lastDataAt) : null;
   return {
     ...item,
     badgeText,
     badgeClass,
     dotClass,
     ringColor,
-    lastUpdatedIst: item.sampledAt ? formatIstDateTime(item.sampledAt) : null,
+    lastUpdatedIst: lastUpdatedIst && lastUpdatedIst !== '—' ? lastUpdatedIst : null,
+    lastDataSlashIst: formattedLastData && formattedLastData !== '—' ? formattedLastData : null,
     ageLabel: formatDataAge(item.ageSeconds),
   };
 }
@@ -836,14 +844,20 @@ export const OHTGridPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-3">
-                  <span className="truncate">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-3 min-w-0">
+                  <span className="truncate min-w-0">
                     {tank.siteLabel && tank.siteLabel !== tank.zone
                       ? `${tank.zone} · ${tank.siteLabel}`
                       : tank.zone}
                   </span>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-                    {tank.lastUpdatedIst ? `${tank.lastUpdatedIst} IST` : tank.ageLabel}
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 max-w-full min-w-0 break-words tabular-nums">
+                    {tank.status === 'OFFLINE'
+                      ? tank.lastDataSlashIst
+                        ? `Last data: ${tank.lastDataSlashIst}`
+                        : 'Last data: No data'
+                      : tank.lastUpdatedIst
+                        ? `${tank.lastUpdatedIst} IST`
+                        : tank.ageLabel}
                   </span>
                 </div>
               </div>
@@ -900,7 +914,7 @@ export const OHTGridPage: React.FC = () => {
 
               <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                 <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate min-w-0">
-                  {tank.id} · {tank.capacityKl !== null ? `${tank.capacityKl} KL` : tank.siteLabel || '—'} · {tank.ageLabel}
+                  {tank.id} · {tank.capacityKl !== null ? `${tank.capacityKl} KL` : tank.siteLabel || '—'} · {tank.status === 'OFFLINE' ? 'Offline' : tank.ageLabel}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <GoogleMapsLocationButton oht={tank} variant="compact" stopPropagation />

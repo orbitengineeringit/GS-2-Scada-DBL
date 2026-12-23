@@ -1,4 +1,5 @@
 import { ScadaSelect } from '../components/ScadaSelect.js';
+import { formatIstDateTimeParts } from '../design/tokens.js';
 import { usePlantScope } from '../features/process/usePlantScope.js';
 import { PlantSources } from '../features/process/PlantSources.js';
 import React, {
@@ -67,6 +68,19 @@ function sortLabel({ field, label }: HistoryColumn, dir: HistorySortDirection) {
   if (field === 'time') return dir === 'asc' ? 'Time (Oldest)' : 'Time (Newest)';
   if (field === 'ohtId') return dir === 'asc' ? 'OHT (Ascending)' : 'OHT (Descending)';
   return label + (dir === 'asc' ? ' (Low–High)' : ' (High–Low)');
+}
+
+export function formatOhtHistoryTimestamp(
+  bucketAt: string | null | undefined,
+  bucketAtIst?: string | null,
+): { date: string; time: string } {
+  const parts = formatIstDateTimeParts(bucketAt);
+  if (parts) return parts;
+  if (bucketAtIst) {
+    const [date = '—', time = ''] = bucketAtIst.split(' ');
+    return { date, time };
+  }
+  return { date: '—', time: '' };
 }
 
 // Keep paging and exporting the day originally opened, even across midnight
@@ -706,7 +720,7 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
               {displayedRecords.map((r) => {
                 const meta = ohtMetadataMap[r.ohtId];
                 const showFlow = isFlowMeterSupported(meta ?? r.ohtId);
-                const [date, time] = r.bucketAtIst.split(' ');
+                const { date, time } = formatOhtHistoryTimestamp(r.bucketAt, r.bucketAtIst);
                 return (
                   <tr key={r.id}>
                     <th scope="row">

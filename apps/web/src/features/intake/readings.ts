@@ -1,4 +1,5 @@
 import type { IntakeLiveState, IntakeSignalId } from '@dbl-scada/contracts';
+import { formatIstDateTime } from '../../design/tokens.js';
 
 export const pumpSlots = [
   {
@@ -353,18 +354,6 @@ export function signalUnit(signal: IntakeSignalId) {
   if (signal.endsWith('_pf')) return '';
   return '';
 }
-const ist = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kolkata',
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-});
-
 export function formatIst(sampledAt: string | null | undefined) {
-  if (!sampledAt) return '—';
-  return ist.format(new Date(sampledAt));
+  return formatIstDateTime(sampledAt);
 }

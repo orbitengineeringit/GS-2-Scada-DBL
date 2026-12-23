@@ -9,6 +9,7 @@ import { StaticRouter } from 'react-router-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
   appendHistoryBatch,
+  formatOhtHistoryTimestamp,
   historyRequestParams,
   OhtHistory,
   pinHistoryRange,
@@ -169,6 +170,29 @@ describe('OHT report requests and display order', () => {
       }
       expect(loaded).toEqual(ordered);
     }
+  });
+
+  it('formats OHT row timestamps from UTC ISO into DD Mon YYYY and 12-hour AM/PM IST', () => {
+    expect(
+      formatOhtHistoryTimestamp('2026-12-23T19:30:00.000Z', '2026-12-24 01:00:00'),
+    ).toEqual({
+      date: '24 Dec 2026',
+      time: '01:00:00 AM',
+    });
+    expect(
+      formatOhtHistoryTimestamp('2026-09-05T06:30:00.000Z', '2026-09-05 12:00:00'),
+    ).toEqual({
+      date: '05 Sep 2026',
+      time: '12:00:00 PM',
+    });
+    expect(formatOhtHistoryTimestamp(null, '2026-12-24 01:00:00')).toEqual({
+      date: '2026-12-24',
+      time: '01:00:00',
+    });
+    expect(formatOhtHistoryTimestamp('invalid-date', null)).toEqual({
+      date: '—',
+      time: '',
+    });
   });
 
   it('omits report summary strip and Samples column from OHT history markup', () => {

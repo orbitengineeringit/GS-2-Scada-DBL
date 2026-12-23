@@ -68,6 +68,7 @@ export interface OhtGridCardItem {
   totalizerM3: number | null;
   sampledAt: string | null;
   sampledAtMs: number | null;
+  lastDataAt: string | null;
   ageSeconds: number | null;
   hasAnyCached: boolean;
 }
@@ -141,6 +142,15 @@ function isValidFiniteMetric(
   );
 }
 
+export function getOhtLastDataAt(
+  live: Pick<OhtLiveState, 'sampledAt'> | null | undefined,
+): string | null {
+  if (!live) return null;
+  const candidate = (live as { lastDataAt?: string | null }).lastDataAt;
+  if (typeof candidate === 'string' && candidate.length > 0) return candidate;
+  return live.sampledAt ?? null;
+}
+
 export function buildOhtGridItem(
   meta: OhtMetadata,
   live: OhtLiveState | undefined
@@ -183,6 +193,7 @@ export function buildOhtGridItem(
     totalizerM3 !== null;
 
   const sampledAt = live?.sampledAt ?? null;
+  const lastDataAt = getOhtLastDataAt(live);
   const parsedMs = sampledAt ? Date.parse(sampledAt) : Number.NaN;
   const sampledAtMs = Number.isFinite(parsedMs) ? parsedMs : null;
 
@@ -214,6 +225,7 @@ export function buildOhtGridItem(
     totalizerM3,
     sampledAt,
     sampledAtMs,
+    lastDataAt,
     ageSeconds: live?.ageSeconds ?? null,
     hasAnyCached,
   };

@@ -9,7 +9,11 @@ import { ZoomControls } from '../../features/process/ZoomControls.js';
 import { useBrowserLayoutEffect, useMimicFit } from '../layout/useMimicFit.js';
 import React, { useId, useRef, useState, useEffect, useCallback } from 'react';
 import { type OhtId, type OhtLiveState, type OhtMetadata, type SensorQuality } from '@dbl-scada/contracts';
-import { formatIstDateTime } from '../../design/tokens.js';
+import {
+  formatIstDateTime,
+  formatIstSlashDateTime,
+} from '../../design/tokens.js';
+import { getOhtLastDataAt } from '../../features/ohts/ohtGridUtils.js';
 import {
   computePipeAnimationState,
   useOhtPipeFlowState,
@@ -547,9 +551,17 @@ export const OHTDetailProcess = React.memo(function OHTDetailProcess({
   const isOutletFlowing = hasFlowMeter && pipeAnim.isOutletFlowing;
 
 
-  const formattedDate = state.sampledAt
-    ? formatIstDateTime(new Date(state.sampledAt).toISOString())
-    : 'Waiting for live data';
+  const lastDataAt = getOhtLastDataAt(state);
+  const formattedLastData = lastDataAt ? formatIstSlashDateTime(lastDataAt) : '—';
+  const formattedLiveDate = state.sampledAt ? formatIstDateTime(state.sampledAt) : '—';
+  const formattedDate =
+    status === 'OFFLINE'
+      ? formattedLastData !== '—'
+        ? `Last data: ${formattedLastData}`
+        : 'Last data: No data'
+      : formattedLiveDate !== '—'
+        ? `${formattedLiveDate} IST`
+        : 'Waiting for live data';
 
   // Sight tube geometry & calibrated 0%-100% scale math
   const tubeX = 591;
