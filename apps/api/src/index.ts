@@ -76,6 +76,21 @@ async function main(): Promise<void> {
       if (server) {
         await closeServerWithCap(server);
       }
+      let emailDrainTimer: NodeJS.Timeout | undefined;
+      try {
+        await Promise.race([
+          reportEmailService.waitForIdle(),
+          new Promise<void>((resolve) => {
+            emailDrainTimer = setTimeout(() => {
+              console.warn('[API] Report email drain exceeded 4s cap; continuing shutdown flush');
+              resolve();
+            }, 4_000);
+            emailDrainTimer.unref();
+          }),
+        ]);
+      } finally {
+        if (emailDrainTimer) clearTimeout(emailDrainTimer);
+      }
       await mqttGateway.stop();
       await intakeHistory.drain();
       await wtpHistory.drain();
@@ -155,7 +170,7 @@ async function main(): Promise<void> {
     // Start simulator if enabled for development verification
     if (env.ENABLE_DEMO_SIMULATOR) {
       telemetrySimulator.start();
-      console.log('[Simulator] DEMO Telemetry Simulator active for 19 OHTs');
+      console.log('[Simulator] DEMO Telemetry Simulator active for 23 OHTs');
     }
   } catch (err) {
     console.error('[API] Fatal startup error:', err);

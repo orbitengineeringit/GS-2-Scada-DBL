@@ -319,6 +319,14 @@ describe('Report Email Backend — Window Math, SMTP Client, Builder, Lock/RBAC 
       expect(prodEnv.SMTP_SECURE).toBe(true);
       expect(prodEnv.REPORT_EMAIL_MAX_ATTACHMENT_BYTES).toBe(18874368);
 
+      // Gmail 16-char App Password pasted with spaces is stripped automatically
+      const spacedPassEnv = parseEnv({
+        NODE_ENV: 'test',
+        SMTP_PASS: '  abcd efgh\tijkl\nmnop  ',
+      });
+      expect(spacedPassEnv.SMTP_PASS).toBe('abcdefghijklmnop');
+      expect(parseEnv({ NODE_ENV: 'test', SMTP_PASS: '   ' }).SMTP_PASS).toBe('');
+
       expect(() =>
         parseEnv({
           NODE_ENV: 'test',
@@ -743,6 +751,33 @@ describe('Report Email Backend — Window Math, SMTP Client, Builder, Lock/RBAC 
     });
 
     it('omits Flow/Totalizer columns for OHT-15-only report and enforces too_large cap', async () => {
+      const origSimFlag = env.ENABLE_DEMO_SIMULATOR;
+      env.ENABLE_DEMO_SIMULATOR = true;
+      try {
+        const demoOht = await buildEmailReport({
+          reportName: 'Demo OHT Check',
+          modules: ['oht'],
+          ohtIds: ['OHT-15'],
+          ipsIds: null,
+          windowPreset: '24h',
+          peakHourStart: null,
+          peakHourEnd: null,
+          format: 'xlsx',
+          nowUtc: new Date('2026-12-23T06:00:00.000Z'),
+          maxAttachmentBytes: 18874368,
+          exportDir: tmpDir,
+        });
+        try {
+          expect(demoOht.isDemo).toBe(true);
+          expect(demoOht.subject).toContain('[DEMO]');
+          expect(demoOht.text).toContain('DEMO / SIMULATION');
+        } finally {
+          await demoOht.cleanup();
+        }
+      } finally {
+        env.ENABLE_DEMO_SIMULATOR = origSimFlag;
+      }
+
       const oht15Only = await buildEmailReport({
         reportName: 'Besla Only',
         modules: ['oht'],

@@ -20,6 +20,10 @@ export const OHT_IDS = [
   'OHT-17',
   'OHT-18',
   'OHT-19',
+  'OHT-20',
+  'OHT-21',
+  'OHT-22',
+  'OHT-23',
 ] as const;
 
 export type OhtId = (typeof OHT_IDS)[number];
@@ -37,7 +41,7 @@ export const OhtMetadataSchema = z.object({
   longitude: z.number().finite().min(-180).max(180).nullable().optional(),
   hasFlowMeter: z.boolean().default(true),
   active: z.boolean().default(true),
-  displayOrder: z.number().int().min(1).max(19),
+  displayOrder: z.number().int().min(1).max(23),
 });
 
 export type OhtMetadata = z.infer<typeof OhtMetadataSchema>;
@@ -289,6 +293,58 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     hasFlowMeter: true,
     active: true,
     displayOrder: 19,
+  },
+  {
+    id: 'OHT-20',
+    name: 'OHT N62-1 Rewali',
+    siteLabel: 'Rewali',
+    zone: 'Rewali',
+    capacityKl: null,
+    stagedHeightMeters: null,
+    latitude: 24.461282,
+    longitude: 74.972202,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 20,
+  },
+  {
+    id: 'OHT-21',
+    name: 'OHT N62-2 Piplon',
+    siteLabel: 'Piplon',
+    zone: 'Piplon',
+    capacityKl: null,
+    stagedHeightMeters: null,
+    latitude: 24.475214,
+    longitude: 74.979919,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 21,
+  },
+  {
+    id: 'OHT-22',
+    name: 'OHT N64 Girdoda',
+    siteLabel: 'Girdoda',
+    zone: 'Girdoda',
+    capacityKl: null,
+    stagedHeightMeters: null,
+    latitude: 24.459778,
+    longitude: 74.94631,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 22,
+  },
+  {
+    id: 'OHT-23',
+    name: 'OHT N54 Boradiyakala',
+    siteLabel: 'Boradiyakala',
+    zone: 'Boradiyakala',
+    capacityKl: null,
+    stagedHeightMeters: null,
+    latitude: 24.4598,
+    longitude: 74.94595,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 23,
   },
 ] as const;
 

@@ -27,7 +27,7 @@ export const HistoryQuerySchema = z.object({
   preset: HistoryPresetSchema.default('today'),
   from: ValidIsoDateString.optional(), // ISO UTC string
   to: ValidIsoDateString.optional(), // ISO UTC string
-  ohtIds: z.array(OhtIdSchema).max(19).optional(),
+  ohtIds: z.array(OhtIdSchema).max(23).optional(),
   resolution: HistoryResolutionSchema.default('5m'),
   timeOfDayStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), // e.g. "09:00"
   timeOfDayEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), // e.g. "17:00"

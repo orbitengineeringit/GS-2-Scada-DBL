@@ -115,13 +115,13 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(body.projectTitle).toBe('Gandhisagar Package');
     expect(body.district).toBe('District Neemuch, Madhya Pradesh');
     expect(body.systemName).toBe('DBL Gandhisagar SCADA');
-    expect(body.totalOhts).toBe(19);
+    expect(body.totalOhts).toBe(23);
 
     // Strict invariant: NO AMRUT anywhere in payload
     expect(response.payload.toLowerCase()).not.toContain('amrut');
   });
 
-  it('A04: Returns exactly 19 configured OHTs with authenticated session', async () => {
+  it('A04: Returns exactly 23 configured OHTs with authenticated session', async () => {
     const response = await server.inject({
       method: 'GET',
       url: '/api/v1/ohts',
@@ -132,7 +132,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     expect(response.statusCode).toBe(200);
     const ohts = JSON.parse(response.payload);
-    expect(ohts).toHaveLength(19);
+    expect(ohts).toHaveLength(23);
     expect(ohts[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -339,7 +339,51 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       longitude: 75.05651,
       hasFlowMeter: true,
     });
-    expect(ohts[18].id).toBe('OHT-19');
+    expect(ohts[19]).toMatchObject({
+      id: 'OHT-20',
+      name: 'OHT N62-1 Rewali',
+      siteLabel: 'Rewali',
+      zone: 'Rewali',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.461282,
+      longitude: 74.972202,
+      hasFlowMeter: true,
+    });
+    expect(ohts[20]).toMatchObject({
+      id: 'OHT-21',
+      name: 'OHT N62-2 Piplon',
+      siteLabel: 'Piplon',
+      zone: 'Piplon',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.475214,
+      longitude: 74.979919,
+      hasFlowMeter: true,
+    });
+    expect(ohts[21]).toMatchObject({
+      id: 'OHT-22',
+      name: 'OHT N64 Girdoda',
+      siteLabel: 'Girdoda',
+      zone: 'Girdoda',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.459778,
+      longitude: 74.94631,
+      hasFlowMeter: true,
+    });
+    expect(ohts[22]).toMatchObject({
+      id: 'OHT-23',
+      name: 'OHT N54 Boradiyakala',
+      siteLabel: 'Boradiyakala',
+      zone: 'Boradiyakala',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.4598,
+      longitude: 74.94595,
+      hasFlowMeter: true,
+    });
+    expect(ohts[22].id).toBe('OHT-23');
 
     const snapshotRes = await server.inject({
       method: 'GET',
@@ -371,13 +415,13 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     const invalidOhtRes = await server.inject({
       method: 'GET',
-      url: '/api/v1/ohts/OHT-20/snapshot',
+      url: '/api/v1/ohts/OHT-24/snapshot',
       headers: {
         cookie: authCookie,
       },
     });
     expect(invalidOhtRes.statusCode).toBe(400);
-    expect(JSON.parse(invalidOhtRes.payload).message).toContain('OHT-01 through OHT-19');
+    expect(JSON.parse(invalidOhtRes.payload).message).toContain('OHT-01 through OHT-23');
   });
 
   it('A07: Ingests live telemetry and updates in-memory live store without DB blocking', async () => {
@@ -411,7 +455,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     // Fleet summary update
     const summary = liveTelemetryStore.getFleetSummary();
-    expect(summary.totalOhts).toBe(19);
+    expect(summary.totalOhts).toBe(23);
     expect(summary.validLevelCount).toBeGreaterThanOrEqual(1);
     expect(summary.fleetAverageLevelPct).toBeDefined();
   });
@@ -866,6 +910,10 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       { topic: env.MQTT_OHT17_TOPIC, ohtId: 'OHT-17' },
       { topic: env.MQTT_OHT18_TOPIC, ohtId: 'OHT-18' },
       { topic: env.MQTT_OHT19_TOPIC, ohtId: 'OHT-19' },
+      { topic: env.MQTT_OHT20_TOPIC, ohtId: 'OHT-20' },
+      { topic: env.MQTT_OHT21_TOPIC, ohtId: 'OHT-21' },
+      { topic: env.MQTT_OHT22_TOPIC, ohtId: 'OHT-22' },
+      { topic: env.MQTT_OHT23_TOPIC, ohtId: 'OHT-23' },
     ]);
 
     const khimlaFieldPayload = JSON.stringify({
@@ -1545,7 +1593,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       topic: 'dbl/oht/n28/ratanpura',
       ohtId: 'OHT-09',
     });
-    expect(configuredRtuTopics).toHaveLength(19);
+    expect(configuredRtuTopics).toHaveLength(23);
     expect(configuredRtuTopics).toContainEqual({
       topic: 'dbl/oht/N07-1/Pipaldablock',
       ohtId: 'OHT-10',
@@ -1784,7 +1832,139 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(vishanyaNormalized.metrics.chlorine_mg_l).toBe(0.01);
     expect(vishanyaNormalized.metrics.temperature_c).toBe(21.7838);
 
-    // TelemetrySimulator constructs and ticks all 19 OHTs without crashing
+    // TelemetrySimulator constructs and ticks all 23 OHTs without crashing
+    const simulator = new TelemetrySimulator();
+    expect(() => simulator.tick()).not.toThrow();
+  });
+
+  it('RTU-OHT20-23: Verbatim topics, live n62-2/piplon payload, n54/boradiyakala temperature="nan" & LT_level="-39", and 23-OHT simulator', async () => {
+    const expectedNewTopics = [
+      { ohtId: 'OHT-20', topic: 'dbl/oht/n62-1/rewali', ltMode: env.OHT20_LT_MODE, mult: env.OHT20_TOTALIZER_MULTIPLIER },
+      { ohtId: 'OHT-21', topic: 'dbl/oht/n62-2/piplon', ltMode: env.OHT21_LT_MODE, mult: env.OHT21_TOTALIZER_MULTIPLIER },
+      { ohtId: 'OHT-22', topic: 'dbl/oht/n64/girdoda', ltMode: env.OHT22_LT_MODE, mult: env.OHT22_TOTALIZER_MULTIPLIER },
+      { ohtId: 'OHT-23', topic: 'dbl/oht/n54/boradiyakala', ltMode: env.OHT23_LT_MODE, mult: env.OHT23_TOTALIZER_MULTIPLIER },
+    ] as const;
+
+    const configured = getConfiguredRtuTopics();
+    expect(configured).toHaveLength(23);
+    for (const item of expectedNewTopics) {
+      expect(item.ltMode).toBe('inverted_pct');
+      expect(item.mult).toBe(1);
+      expect(configured).toContainEqual({ topic: item.topic, ohtId: item.ohtId });
+    }
+
+    // Wrong casing variant must NOT match OHT-21
+    const wrongPiplonTopic = mqttGateway.normalizeTopicPayload('dbl/oht/n-62/piplon', {
+      params: { dir: 'up', id: '00601924123100032054', r_data: [{ name: 'LT_level', value: '26', err: '0' }] },
+    });
+    expect(wrongPiplonTopic.device_id).toBe('OHT-01');
+
+    // OHT-21 (N62-2 Piplon): verified live wire frame from dbl/oht/n62-2/piplon
+    mqttGateway.handleMessage(
+      env.MQTT_OHT21_TOPIC,
+      Buffer.from(
+        JSON.stringify({
+          params: {
+            dir: 'up',
+            id: '00601924123100032054',
+            r_data: [
+              { name: 'LT_level', value: '26', err: '0' },
+              { name: 'flow_rate', value: '27.539', err: '0' },
+              { name: 'totalizer', value: '0.02', err: '0' },
+              { name: 'chlorine', value: '0.01', err: '0' },
+              { name: 'temperature', value: '22.0964', err: '0' },
+            ],
+          },
+        }),
+        'utf8'
+      )
+    );
+    const piplonState = liveTelemetryStore.getOhtState('OHT-21');
+    expect(piplonState?.status).toBe('LIVE');
+    expect(piplonState?.bootId).toBe('00601924123100032054');
+    expect(piplonState?.metrics.level_pct).toBe(74);
+    expect(piplonState?.quality.level_pct).toBe('good');
+    expect(piplonState?.metrics.flow_m3h).toBe(27.539);
+    expect(piplonState?.metrics.totalizer_m3).toBe(0.02);
+    expect(piplonState?.metrics.chlorine_mg_l).toBe(0.01);
+    expect(piplonState?.metrics.temperature_c).toBe(22.0964);
+
+    // OHT-20 (N62-1 Rewali) & OHT-22 (N64 Girdoda)
+    const rewaliNormalized = mqttGateway.normalizeTopicPayload(env.MQTT_OHT20_TOPIC, {
+      params: {
+        dir: 'up',
+        id: '00601924123100039901',
+        r_data: [
+          { name: 'LT_level', value: '35', err: '0' },
+          { name: 'flow_rate', value: '12.5', err: '0' },
+          { name: 'totalizer', value: '101.4', err: '0' },
+          { name: 'chlorine', value: '0.2', err: '0' },
+          { name: 'temperature', value: '23.1', err: '0' },
+        ],
+      },
+    });
+    expect(rewaliNormalized.device_id).toBe('OHT-20');
+    expect(rewaliNormalized.metrics.level_pct).toBe(65);
+    expect(rewaliNormalized.quality.level_pct).toBe('good');
+
+    const girdodaNormalized = mqttGateway.normalizeTopicPayload(env.MQTT_OHT22_TOPIC, {
+      params: {
+        dir: 'up',
+        id: '00601924123100039902',
+        r_data: [
+          { name: 'LT_level', value: '50', err: '0' },
+          { name: 'flow_rate', value: '0', err: '0' },
+          { name: 'totalizer', value: '55.8', err: '0' },
+          { name: 'chlorine', value: '0.05', err: '0' },
+          { name: 'temperature', value: '21.5', err: '0' },
+        ],
+      },
+    });
+    expect(girdodaNormalized.device_id).toBe('OHT-22');
+    expect(girdodaNormalized.metrics.level_pct).toBe(50);
+    expect(girdodaNormalized.metrics.flow_m3h).toBe(0);
+
+    // OHT-23 (N54 Boradiyakala): temperature="nan" safely converts to null/missing without throw or warning spam; LT_level="-39" clamps to 100 uncertain
+    const warnSpy = vi.spyOn(console, 'warn');
+    try {
+      const boradiyakalaPayload = JSON.stringify({
+        params: {
+          dir: 'up',
+          id: '00601924123100039903',
+          r_data: [
+            { name: 'LT_level', value: '-39', err: '0' },
+            { name: 'flow_rate', value: '18.25', err: '0' },
+            { name: 'totalizer', value: '12.34', err: '0' },
+            { name: 'chlorine', value: '0.01', err: '0' },
+            { name: 'temperature', value: 'nan', err: '0' },
+          ],
+        },
+      });
+      expect(() =>
+        mqttGateway.handleMessage(env.MQTT_OHT23_TOPIC, Buffer.from(boradiyakalaPayload, 'utf8'))
+      ).not.toThrow();
+      expect(warnSpy).not.toHaveBeenCalled();
+
+      const boradiyakalaState = liveTelemetryStore.getOhtState('OHT-23');
+      expect(boradiyakalaState?.status).toBe('LIVE');
+      expect(boradiyakalaState?.metrics.level_pct).toBe(100);
+      expect(boradiyakalaState?.quality.level_pct).toBe('uncertain');
+      expect(boradiyakalaState?.metrics.flow_m3h).toBe(18.25);
+      expect(boradiyakalaState?.metrics.totalizer_m3).toBe(12.34);
+      expect(boradiyakalaState?.metrics.chlorine_mg_l).toBe(0.01);
+      expect(boradiyakalaState?.metrics.temperature_c).toBeNull();
+      expect(boradiyakalaState?.quality.temperature_c).toBe('missing');
+
+      await mqttGateway.flushPendingWrites();
+      const oht23Record = [...scadaDb.minuteRecords].reverse().find((r) => r.oht_id === 'OHT-23');
+      expect(oht23Record).toBeDefined();
+      expect(oht23Record?.temperature_c_avg).toBeNull();
+      expect(oht23Record?.level_pct_avg).toBeNull();
+      expect(Number.isNaN(oht23Record?.flow_m3h_avg ?? 0)).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
+
     const simulator = new TelemetrySimulator();
     expect(() => simulator.tick()).not.toThrow();
   });

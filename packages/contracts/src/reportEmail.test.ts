@@ -45,7 +45,7 @@ describe('Report Email Contracts', () => {
       name: 'Overnight Peak Bundle',
       recipients: ['mgr@example.com'],
       modules: [...REPORT_EMAIL_MODULES],
-      ohtIds: ['OHT-01', 'OHT-15', 'OHT-19'],
+      ohtIds: ['OHT-01', 'OHT-15', 'OHT-19', 'OHT-23'],
       ipsIds: ['IPS-01', 'IPS-07.1'],
       windowPreset: 'peak_hours',
       peakHourStart: 22,
@@ -93,13 +93,13 @@ describe('Report Email Contracts', () => {
       }),
     ).toThrow();
 
-    // Unknown OHT rejected (must be OHT-01..OHT-19)
+    // Unknown OHT rejected (must be OHT-01..OHT-23)
     expect(() =>
       CreateReportEmailScheduleSchema.parse({
         name: 'Bad OHT',
         recipients: ['a@example.com'],
         modules: ['oht'],
-        ohtIds: ['OHT-20'],
+        ohtIds: ['OHT-24'],
         windowPreset: '24h',
       }),
     ).toThrow();
