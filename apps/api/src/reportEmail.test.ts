@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -522,6 +522,77 @@ describe('Report Email Backend — Window Math, SMTP Client, Builder, Lock/RBAC 
       // Helpers sanity
       expect(sanitizeHeaderValue('Hello\r\nWorld\x00!')).toBe('Hello  World !');
       expect(redactSmtpSecrets(`err ${secretPass}`, [secretPass])).toBe('err [REDACTED]');
+    });
+
+    it('buffers leftover bytes on short non-multiple-of-3 attachment reads without mid-stream base64 padding', async () => {
+      const mock = await startMockSmtpServer({ advertiseStartTls: true, authMode: 'plain' });
+      const shortChunkSizes = [1, 2, 4, 5, 7, 13, 17, 19, 23, 29, 31, 37, 50];
+      const expectedBytes = crypto.randomBytes(shortChunkSizes.reduce((a, b) => a + b, 0));
+      const virtualPath = path.join(tmpDir, 'short-read.xlsx');
+      const realOpen = fs.promises.open.bind(fs.promises);
+      let cursor = 0;
+      let chunkIdx = 0;
+
+      const openSpy = vi.spyOn(fs.promises, 'open').mockImplementation(async (...args) => {
+        if (args[0] !== virtualPath) {
+          return realOpen(...args);
+        }
+        return {
+          read: async (target: Buffer, offset: number, length: number) => {
+            if (cursor >= expectedBytes.length) {
+              return { bytesRead: 0, buffer: target };
+            }
+            const maxChunk = shortChunkSizes[chunkIdx++] ?? length;
+            const take = Math.min(maxChunk, length, expectedBytes.length - cursor);
+            expectedBytes.copy(target, offset, cursor, cursor + take);
+            cursor += take;
+            return { bytesRead: take, buffer: target };
+          },
+          close: async () => {},
+        } as unknown as fs.promises.FileHandle;
+      });
+
+      try {
+        await sendSmtpMail(
+          {
+            host: '127.0.0.1',
+            port: mock.port,
+            secure: false,
+            user: 'sender@example.com',
+            pass: 'ShortReadPass123',
+            upgradeTls: async (sock) => sock as unknown as tls.TLSSocket,
+          },
+          {
+            from: 'sender@example.com',
+            to: ['dest@example.com'],
+            subject: 'Short Read Test',
+            text: 'Attachment follows',
+            attachments: [
+              {
+                filename: 'short-read.xlsx',
+                contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                filePath: virtualPath,
+                sizeBytes: expectedBytes.length,
+              },
+            ],
+          },
+        );
+
+        const raw = unDotStuff(mock.exchanges[0].rawData);
+        const marker = 'filename="short-read.xlsx"\r\n\r\n';
+        const bodyStart = raw.indexOf(marker) + marker.length;
+        const bodyEnd = raw.indexOf('\r\n--', bodyStart);
+        const rawLines = raw.slice(bodyStart, bodyEnd).split('\r\n');
+        expect(rawLines.every((line) => line.length <= 76)).toBe(true);
+
+        const b64 = rawLines.join('');
+        expect(b64.replace(/=+$/, '')).not.toContain('=');
+        expect(b64.endsWith('==')).toBe(true);
+        expect(Buffer.from(b64, 'base64').equals(expectedBytes)).toBe(true);
+      } finally {
+        openSpy.mockRestore();
+        await mock.close();
+      }
     });
   });
 

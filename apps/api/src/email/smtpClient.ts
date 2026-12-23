@@ -72,6 +72,7 @@ const BASE64_LINE_LENGTH = 76;
 /** Multiple of 3 bytes (58,368 bytes = 19,456 triplets) so mid-stream base64 never emits `=` padding. */
 const ATTACHMENT_CHUNK_BYTES = 57 * 1024;
 const CONTROL_CHAR_REGEX = /[\r\n\u0000-\u001f\u007f]/g;
+const HAS_CONTROL_CHAR_REGEX = /[\r\n\u0000-\u001f\u007f]/;
 const EMAIL_BASIC_REGEX = /^[^\s@<>,;:"'\\]+@[^\s@<>,;:"'\\]+\.[^\s@<>,;:"'\\]+$/;
 const CONTENT_TYPE_REGEX = /^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/;
 
@@ -84,7 +85,7 @@ export function validateEnvelopeEmail(raw: string): string {
   if (
     !trimmed ||
     trimmed.length > 254 ||
-    /[\r\n\u0000-\u001f\u007f]/.test(raw) ||
+    HAS_CONTROL_CHAR_REGEX.test(raw) ||
     !EMAIL_BASIC_REGEX.test(trimmed)
   ) {
     throw new Error('Invalid email address for SMTP envelope');
@@ -433,22 +434,44 @@ async function streamAttachmentBase64(
 ): Promise<void> {
   const handle = await fs.promises.open(filePath, 'r');
   const buf = Buffer.allocUnsafe(ATTACHMENT_CHUNK_BYTES);
+  let leftoverBytes = 0;
   let carry = '';
   try {
     for (;;) {
-      const { bytesRead } = await handle.read(buf, 0, ATTACHMENT_CHUNK_BYTES, null);
+      const { bytesRead } = await handle.read(
+        buf,
+        leftoverBytes,
+        ATTACHMENT_CHUNK_BYTES - leftoverBytes,
+        null,
+      );
       if (bytesRead === 0) break;
-      const b64 = carry + buf.subarray(0, bytesRead).toString('base64');
-      let out = '';
-      let offset = 0;
-      while (offset + BASE64_LINE_LENGTH <= b64.length) {
-        out += `${b64.slice(offset, offset + BASE64_LINE_LENGTH)}\r\n`;
-        offset += BASE64_LINE_LENGTH;
+      const totalBytes = leftoverBytes + bytesRead;
+      const remainder = totalBytes % 3;
+      const encodeBytes = totalBytes - remainder;
+      if (encodeBytes > 0) {
+        const b64 = carry + buf.subarray(0, encodeBytes).toString('base64');
+        let out = '';
+        let offset = 0;
+        while (offset + BASE64_LINE_LENGTH <= b64.length) {
+          out += `${b64.slice(offset, offset + BASE64_LINE_LENGTH)}\r\n`;
+          offset += BASE64_LINE_LENGTH;
+        }
+        carry = b64.slice(offset);
+        if (out) {
+          await writeRaw(socket, stuffer.process(out));
+        }
       }
-      carry = b64.slice(offset);
-      if (out) {
-        await writeRaw(socket, stuffer.process(out));
+      if (remainder > 0) {
+        buf.copy(buf, 0, encodeBytes, totalBytes);
       }
+      leftoverBytes = remainder;
+    }
+    if (leftoverBytes > 0) {
+      carry += buf.subarray(0, leftoverBytes).toString('base64');
+    }
+    while (carry.length > BASE64_LINE_LENGTH) {
+      await writeRaw(socket, stuffer.process(`${carry.slice(0, BASE64_LINE_LENGTH)}\r\n`));
+      carry = carry.slice(BASE64_LINE_LENGTH);
     }
     if (carry) {
       await writeRaw(socket, stuffer.process(`${carry}\r\n`));
@@ -509,7 +532,7 @@ export async function sendSmtpMail(
   const secrets = collectSecrets(config);
   const messageIdDomain = fromEmail.split('@')[1] || 'orbit.local';
   const messageId =
-    message.messageId && !CONTROL_CHAR_REGEX.test(message.messageId)
+    message.messageId && !HAS_CONTROL_CHAR_REGEX.test(message.messageId)
       ? message.messageId
       : `<${crypto.randomUUID()}@${messageIdDomain}>`;
 

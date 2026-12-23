@@ -10,7 +10,7 @@ import {
 } from '@dbl-scada/contracts';
 import { requireAuthenticatedSession, requireRoles, type UserSession } from '../auth/session.js';
 import { verifyCsrfToken } from '../auth/csrf.js';
-import { reportEmailService } from '../email/reportEmailService.js';
+import { reportEmailService, SmtpNotConfiguredError } from '../email/reportEmailService.js';
 import { reportEmailStore } from '../email/reportEmailStore.js';
 
 const UuidParamSchema = z.object({
@@ -335,11 +335,20 @@ export const reportEmailRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.status(502).send(delivery);
       }
       return reply.send(delivery);
-    } catch {
-      return reply.status(503).send({
-        code: 'SMTP_NOT_CONFIGURED',
-        message: 'SMTP mail server is not configured on this server.',
-      });
+    } catch (err) {
+      if (
+        err instanceof SmtpNotConfiguredError ||
+        (typeof err === 'object' &&
+          err !== null &&
+          'code' in err &&
+          (err as { code?: unknown }).code === 'SMTP_NOT_CONFIGURED')
+      ) {
+        return reply.status(503).send({
+          code: 'SMTP_NOT_CONFIGURED',
+          message: 'SMTP mail server is not configured on this server.',
+        });
+      }
+      throw err;
     }
   });
 

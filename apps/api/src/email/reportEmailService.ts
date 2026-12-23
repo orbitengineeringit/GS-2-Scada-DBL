@@ -34,6 +34,15 @@ import {
   type SmtpSendResult,
 } from './smtpClient.js';
 
+export class SmtpNotConfiguredError extends Error {
+  readonly code = 'SMTP_NOT_CONFIGURED';
+
+  constructor(message = 'SMTP mail server is not configured on this server.') {
+    super(message);
+    this.name = 'SmtpNotConfiguredError';
+  }
+}
+
 export type SendMailFn = (config: SmtpConfig, message: SmtpMessage) => Promise<SmtpSendResult>;
 export type BuildReportFn = typeof buildEmailReport;
 
@@ -649,7 +658,7 @@ class ReportEmailService {
   ): Promise<ReportEmailDelivery> {
     const sender = this.getSenderAddress();
     if (!this.isSmtpConfigured() || !sender) {
-      throw new Error('SMTP_NOT_CONFIGURED');
+      throw new SmtpNotConfiguredError();
     }
 
     const deliveryId = crypto.randomUUID();
