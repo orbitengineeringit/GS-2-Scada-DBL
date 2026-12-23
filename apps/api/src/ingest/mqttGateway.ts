@@ -1119,7 +1119,7 @@ class MqttGateway {
 
       // 10. Buffer aggregate for one-minute historical bucket (never persist demo data)
       if (!isDemo) {
-        this.bufferMinuteSample(data.device_id, measuredMetrics, effectiveQuality, data.ts);
+        this.bufferMinuteSample(data.device_id, effectiveMetrics, effectiveQuality, data.ts);
       }
     } catch (err) {
       console.error(`[MQTT] Failed to process message on ${topic}:`, (err as Error).message);
@@ -1242,7 +1242,7 @@ class MqttGateway {
           _quality.totalizer_m3,
         ]
       : [_quality.level_pct, _quality.chlorine_mg_l];
-    if (coreQualities.some((q) => q === 'bad')) {
+    if (coreQualities.some((q) => q === 'bad' || q === 'uncertain')) {
       batch.hasBadMetric = true;
     }
 

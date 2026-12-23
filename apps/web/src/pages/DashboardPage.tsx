@@ -39,7 +39,7 @@ function OhtOverview() {
     wsConnected &&
     tank &&
     (tank.status === 'LIVE' || tank.status === 'DEMO') &&
-    tank.quality[key] === 'good'
+    tank.quality[key] !== 'bad' && tank.quality[key] !== 'missing'
       ? tank.metrics[key]
       : null;
   const summary = oht
@@ -81,7 +81,9 @@ function OhtOverview() {
           wsConnected &&
           s &&
           (s.status === 'LIVE' || s.status === 'STALE' || s.status === 'DEMO');
-        const isQualityOk = s?.quality?.level_pct === 'good';
+        const isQualityOk =
+          s?.quality?.level_pct !== 'bad' &&
+          s?.quality?.level_pct !== 'missing';
         if (
           isLiveOrDemo &&
           isQualityOk &&
@@ -118,7 +120,8 @@ function OhtOverview() {
         wsConnected &&
         s &&
         (s.status === 'LIVE' || s.status === 'DEMO') &&
-        s.quality.flow_m3h === 'good' &&
+        s.quality.flow_m3h !== 'bad' &&
+        s.quality.flow_m3h !== 'missing' &&
         typeof flow === 'number' &&
         Number.isFinite(flow);
       return {

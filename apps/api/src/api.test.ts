@@ -1977,8 +1977,36 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       const oht23Record = [...scadaDb.minuteRecords].reverse().find((r) => r.oht_id === 'OHT-23');
       expect(oht23Record).toBeDefined();
       expect(oht23Record?.temperature_c_avg).toBeNull();
-      expect(oht23Record?.level_pct_avg).toBeNull();
+      expect(oht23Record?.level_pct_avg).toBe(100);
+      expect(oht23Record?.level_pct_min).toBe(100);
+      expect(oht23Record?.level_pct_max).toBe(100);
+      expect(oht23Record?.quality_coverage).toBe('uncertain');
       expect(Number.isNaN(oht23Record?.flow_m3h_avg ?? 0)).toBe(false);
+
+      // Clamped low endpoint (LT_level='150' -> 0 uncertain) must also persist as 0, not null
+      const clampedLowPayload = JSON.stringify({
+        params: {
+          dir: 'up',
+          id: '00601924123100039902',
+          r_data: [
+            { name: 'LT_level', value: '150', err: '0' },
+            { name: 'flow_rate', value: '0', err: '0' },
+            { name: 'totalizer', value: '55.8', err: '0' },
+            { name: 'chlorine', value: '0.05', err: '0' },
+          ],
+        },
+      });
+      mqttGateway.handleMessage(env.MQTT_OHT22_TOPIC, Buffer.from(clampedLowPayload, 'utf8'));
+      const oht22State = liveTelemetryStore.getOhtState('OHT-22');
+      expect(oht22State?.metrics.level_pct).toBe(0);
+      expect(oht22State?.quality.level_pct).toBe('uncertain');
+      await mqttGateway.flushPendingWrites();
+      const oht22Record = [...scadaDb.minuteRecords].reverse().find((r) => r.oht_id === 'OHT-22');
+      expect(oht22Record).toBeDefined();
+      expect(oht22Record?.level_pct_avg).toBe(0);
+      expect(oht22Record?.level_pct_min).toBe(0);
+      expect(oht22Record?.level_pct_max).toBe(0);
+      expect(oht22Record?.quality_coverage).toBe('uncertain');
     } finally {
       warnSpy.mockRestore();
     }
