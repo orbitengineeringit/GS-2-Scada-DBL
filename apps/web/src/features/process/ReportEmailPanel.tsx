@@ -46,6 +46,7 @@ import {
 } from '@dbl-scada/contracts';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
 import { useAuth } from '../../context/AuthContext.js';
+import { formatIstDateTime } from '../../design/tokens.js';
 import { apiFetch } from '../../lib/apiFetch.js';
 
 export type ReportEmailTab = 'manual' | 'rules' | 'log';
@@ -130,15 +131,6 @@ const DAYS_OF_MONTH = Array.from({ length: 28 }, (_, idx) => idx + 1);
 const ALL_OHT_SITE_BY_ID = new Map<OhtId, string>(
   CONFIGURED_OHTS.map((oht) => [oht.id, oht.siteLabel]),
 );
-const IST_DATE_TIME_FMT = new Intl.DateTimeFormat('en-IN', {
-  timeZone: 'Asia/Kolkata',
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
 
 export function parseRecipientTokens(raw: string): {
   valid: string[];
@@ -200,10 +192,8 @@ export function formatHourIst(hour: number | null | undefined): string {
 }
 
 export function formatIstTimestamp(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const parsed = Date.parse(iso);
-  if (!Number.isFinite(parsed)) return '—';
-  return `${IST_DATE_TIME_FMT.format(new Date(parsed))} IST`;
+  const formatted = formatIstDateTime(iso);
+  return formatted === '—' ? '—' : `${formatted} IST`;
 }
 
 export function formatCountdown(unlockExpiresAt: string | null, nowMs: number): string {

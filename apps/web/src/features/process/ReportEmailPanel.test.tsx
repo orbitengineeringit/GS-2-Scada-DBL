@@ -20,6 +20,7 @@ import {
   formatBytes,
   formatCadenceLabel,
   formatCountdown,
+  formatIstTimestamp,
   formatMutationError,
   formatWindowLabel,
   getPeakHourDurationHours,
@@ -238,6 +239,13 @@ describe('ReportEmailPanel helpers', () => {
     expect(formatCadenceLabel('monthly', '09:15', 1, 15)).toBe('Monthly · Day 15 · 09:15 IST');
     expect(hasActiveDeliveries(LOCKED_STATUS.deliveries)).toBe(true);
     expect(hasActiveDeliveries([LOCKED_STATUS.deliveries[0]])).toBe(false);
+    expect(formatIstTimestamp('2026-12-23T19:34:59.000Z')).toBe(
+      '24 Dec 2026, 01:04:59 AM IST',
+    );
+    expect(formatIstTimestamp('2026-09-05T06:30:00.000Z')).toBe(
+      '05 Sep 2026, 12:00:00 PM IST',
+    );
+    expect(formatIstTimestamp(null)).toBe('—');
   });
 });
 

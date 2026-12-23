@@ -1,4 +1,4 @@
-import { reportSections } from './reportSections.js';
+import { reportSections, type ReportSection } from './reportSections.js';
 import { ReportSections } from './ReportSheet.js';
 import { ProcessTable } from './ProcessTable.js';
 import { useState, useRef, useEffect, useMemo } from 'react';
@@ -44,6 +44,30 @@ const input =
   'min-h-[44px] rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 bg-white dark:bg-slate-800 text-xs font-semibold max-w-full min-w-0';
 const primary =
   'min-h-[44px] rounded-xl px-4 py-2 bg-blue-600 text-white font-semibold text-xs hover:bg-blue-700 disabled:opacity-50';
+export function isLevelPctSignal(id: string): boolean {
+  return (
+    id === 'level_pct' ||
+    id === 'well_level_pct' ||
+    id.endsWith('_level_pct')
+  );
+}
+
+export function filterReportSections<Id extends string>(
+  sections: readonly ReportSection<Id>[],
+  state: { signals: Partial<Record<Id, Pick<IntakeSignal, 'status'>>> } | null,
+): ReportSection<Id>[] {
+  if (!state) return [...sections];
+  return sections
+    .map((section) => ({
+      ...section,
+      columns: section.columns.filter(
+        ({ id }) =>
+          !(isLevelPctSignal(id) && state.signals[id]?.status === 'UNMAPPED'),
+      ),
+    }))
+    .filter((section) => section.columns.length > 0);
+}
+
 export function ProcessReport<Id extends string>({
   source,
   state,
@@ -61,7 +85,11 @@ export function ProcessReport<Id extends string>({
   const [hours, setHours] = useState(['', '']);
   const [timeOfDayStart, setTimeOfDayStart] = useState('');
   const [timeOfDayEnd, setTimeOfDayEnd] = useState('');
-  const sections = useMemo(() => reportSections(source), [source]);
+  const rawSections = useMemo(() => reportSections(source), [source]);
+  const sections = useMemo(
+    () => filterReportSections(rawSections, state),
+    [rawSections, state],
+  );
   // Keep the calculated report separate from the one-to-one signal sheets.
   // Selecting a RUN signal in a raw sheet must still show its observations.
   const tabs = useMemo(() => {
@@ -79,9 +107,21 @@ export function ProcessReport<Id extends string>({
     return result;
   }, [sections]);
   const [asset, setAsset] = useState(sections[0]?.id ?? '');
-  const runtime = asset === 'pump-hours';
+  const effectiveAsset =
+    asset && asset !== 'pump-hours' && !sections.some((s) => s.id === asset)
+      ? (sections[0]?.id ?? '')
+      : asset;
+  const runtime = effectiveAsset === 'pump-hours';
   const [filterOpen, setFilterOpen] = useState(false);
   const [signal, setSignal] = useState('');
+  const activeSignal =
+    signal &&
+    !(
+      isLevelPctSignal(signal) &&
+      state?.signals[signal as Id]?.status === 'UNMAPPED'
+    )
+      ? signal
+      : '';
   const [live, setLive] = useState(false);
   const [search, setSearch] = useState('');
   const [order, setOrder] = useState('desc');
@@ -102,7 +142,15 @@ export function ProcessReport<Id extends string>({
   const exporter = useRef<HTMLDialogElement>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
-  const section = tabs.find((s) => s.id === asset);
+  useEffect(() => {
+    if (effectiveAsset !== asset) {
+      setAsset(effectiveAsset);
+      setSignal('');
+    } else if (activeSignal !== signal) {
+      setSignal('');
+    }
+  }, [asset, effectiveAsset, signal, activeSignal]);
+  const section = tabs.find((s) => s.id === effectiveAsset);
   const entries = tabs.map((s) => ({
     ...s,
     online: s.columns.some(
@@ -115,7 +163,7 @@ export function ProcessReport<Id extends string>({
   const visible = tabs.filter(
     (s) =>
       s.id === 'pump-hours' ||
-      s.id === asset ||
+      s.id === effectiveAsset ||
       s.columns.some(({ id }) => state?.signals[id]?.status !== 'UNMAPPED'),
   );
   const matches = filterOpen
@@ -132,8 +180,12 @@ export function ProcessReport<Id extends string>({
     setAsset(id);
     setSignal('');
   }
-  const columns = section?.columns.filter((c) => !signal || c.id === signal);
-  const ids = columns?.map((c) => c.id) ?? source.signals;
+  const columns = section?.columns.filter(
+    (c) => !activeSignal || c.id === activeSignal,
+  );
+  const ids =
+    columns?.map((c) => c.id) ??
+    sections.flatMap((s) => s.columns.map((c) => c.id));
   const days = preset === '7d' ? 7 : preset === '30d' ? 30 : 1;
   const from =
     preset === 'custom'
@@ -154,12 +206,12 @@ export function ProcessReport<Id extends string>({
   if (hours[1]) params.set('timeOfDayEnd', hours[1]);
   if (runtime) {
     params.set('group', group);
-    if (signal) params.set('signal', signal);
+    if (activeSignal) params.set('signal', activeSignal);
   } else {
     params.set('resolution', interval);
     if (columns) {
       params.set('layout', 'wide');
-      if (signal) params.set('signal', signal);
+      if (activeSignal) params.set('signal', activeSignal);
       else params.set('signals', ids.join(','));
     }
   }
@@ -238,10 +290,10 @@ export function ProcessReport<Id extends string>({
     (section?.title || 'All assets') +
     ' · ' +
     (runtime
-      ? (pumpHours?.pumps.find((p) => p.signal === signal)?.label ??
+      ? (pumpHours?.pumps.find((p) => p.signal === activeSignal)?.label ??
         'All pumps')
-      : signal
-        ? source.label(signal as Id)
+      : activeSignal
+        ? source.label(activeSignal as Id)
         : 'All signals');
   const grouping = runtime ? pumpPeriods[group] : interval;
   const period =
@@ -402,8 +454,8 @@ export function ProcessReport<Id extends string>({
               }
             >
               <button
-                aria-pressed={!asset}
-                className={!asset ? primary : input}
+                aria-pressed={!effectiveAsset}
+                className={!effectiveAsset ? primary : input}
                 onClick={() => {
                   setAsset('');
                   setSignal('');
@@ -414,13 +466,13 @@ export function ProcessReport<Id extends string>({
               {matches.map(({ id, label, online, columns }) => (
                 <button
                   key={id}
-                  aria-pressed={asset === id}
+                  aria-pressed={effectiveAsset === id}
                   onClick={() => {
                     selectSection(id);
                   }}
                   className={
                     'rounded-xl border flex items-center text-left px-2.5 py-1.5 gap-2 min-h-[44px] ' +
-                    (asset === id
+                    (effectiveAsset === id
                       ? 'bg-blue-600 text-white border-blue-600'
                       : 'border-slate-200 dark:border-slate-700 hover:border-blue-400')
                   }
@@ -461,13 +513,15 @@ export function ProcessReport<Id extends string>({
           {runtime ? (
             <ScadaSelect
               aria-label="Pump"
-              value={signal}
+              value={activeSignal}
               onChange={(e) => setSignal(e.target.value)}
-              disabled={!pumpHours && !signal}
+              disabled={!pumpHours && !activeSignal}
             >
               <option value="">All pumps</option>
-              {signal && !pumpHours && (
-                <option value={signal}>{source.label(signal as Id)}</option>
+              {activeSignal && !pumpHours && (
+                <option value={activeSignal}>
+                  {source.label(activeSignal as Id)}
+                </option>
               )}
               {pumpHours?.pumps.map((pump) => (
                 <option key={pump.signal} value={pump.signal}>
@@ -478,13 +532,13 @@ export function ProcessReport<Id extends string>({
           ) : (
             <ScadaSelect
               aria-label="Signal"
-              value={signal}
+              value={activeSignal}
               onChange={(e) => {
                 const id = e.target.value;
                 if (id)
                   setAsset(
-                    sections.find((g) => g.columns.some((c) => c.id === id))!
-                      .id,
+                    sections.find((g) => g.columns.some((c) => c.id === id))
+                      ?.id ?? '',
                   );
                 setSignal(id);
               }}
@@ -598,7 +652,7 @@ export function ProcessReport<Id extends string>({
             ...visible,
             { id: '', label: 'All Assets', title: 'All readings by signal' },
           ]}
-          active={asset}
+          active={effectiveAsset}
           onSelect={selectSection}
         />
       </div>

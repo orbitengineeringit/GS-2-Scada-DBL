@@ -1,0 +1,116 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { StaticRouter } from 'react-router-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { OhtId, OhtLiveState } from '@dbl-scada/contracts';
+
+const mockOhts: Partial<Record<OhtId, OhtLiveState & { lastDataAt?: string | null }>> = {
+  'OHT-01': {
+    ohtId: 'OHT-01',
+    status: 'OFFLINE',
+    metrics: {
+      level_pct: null,
+      chlorine_mg_l: null,
+      flow_m3h: null,
+      totalizer_m3: null,
+      temperature_c: null,
+    },
+    quality: {
+      level_pct: 'missing',
+      chlorine_mg_l: 'missing',
+      flow_m3h: 'missing',
+      totalizer_m3: 'missing',
+      temperature_c: 'missing',
+    },
+    sampledAt: null,
+    receivedAt: null,
+    lastDataAt: '2026-12-23T19:34:59.000Z',
+    ageSeconds: null,
+    seq: 1,
+    bootId: null,
+    isDemo: false,
+    activeAlarmsCount: 0,
+  },
+  'OHT-02': {
+    ohtId: 'OHT-02',
+    status: 'OFFLINE',
+    metrics: {
+      level_pct: null,
+      chlorine_mg_l: null,
+      flow_m3h: null,
+      totalizer_m3: null,
+      temperature_c: null,
+    },
+    quality: {
+      level_pct: 'missing',
+      chlorine_mg_l: 'missing',
+      flow_m3h: 'missing',
+      totalizer_m3: 'missing',
+      temperature_c: 'missing',
+    },
+    sampledAt: null,
+    receivedAt: null,
+    lastDataAt: null,
+    ageSeconds: null,
+    seq: 1,
+    bootId: null,
+    isDemo: false,
+    activeAlarmsCount: 0,
+  },
+  'OHT-03': {
+    ohtId: 'OHT-03',
+    status: 'LIVE',
+    metrics: {
+      level_pct: 61,
+      chlorine_mg_l: 0.4,
+      flow_m3h: 12.5,
+      totalizer_m3: 1000,
+      temperature_c: 24,
+    },
+    quality: {
+      level_pct: 'good',
+      chlorine_mg_l: 'good',
+      flow_m3h: 'good',
+      totalizer_m3: 'good',
+      temperature_c: 'good',
+    },
+    sampledAt: '2026-12-23T19:34:46.000Z',
+    receivedAt: '2026-12-23T19:34:46.000Z',
+    ageSeconds: 2,
+    seq: 2,
+    bootId: null,
+    isDemo: false,
+    activeAlarmsCount: 0,
+  },
+};
+
+vi.mock('../features/live/useLiveTelemetry.js', () => ({
+  useLiveTelemetryStore: (selector: (s: { wsConnected: boolean; ohts: typeof mockOhts }) => unknown) =>
+    selector({ wsConnected: true, ohts: mockOhts }),
+}));
+
+vi.mock('react', async (original) => {
+  const react = await original<typeof import('react')>();
+  return { ...react, useLayoutEffect: react.useEffect };
+});
+
+import { OHTGridPage } from './OHTGridPage.js';
+
+describe('OHTGridPage offline Last data timestamp', () => {
+  it('renders slash Last data for OFFLINE with lastDataAt, No data when null, and AM/PM IST for LIVE', () => {
+    const html = renderToStaticMarkup(
+      <StaticRouter location="/oht">
+        <OHTGridPage />
+      </StaticRouter>,
+    );
+    const card01 = html.slice(html.indexOf('data-oht-id="OHT-01"'), html.indexOf('data-oht-id="OHT-02"'));
+    const card02 = html.slice(html.indexOf('data-oht-id="OHT-02"'), html.indexOf('data-oht-id="OHT-03"'));
+    const card03 = html.slice(html.indexOf('data-oht-id="OHT-03"'), html.indexOf('data-oht-id="OHT-04"'));
+
+    expect(card01).toContain('Last data: 24/12/2026, 01:04:59 AM');
+    expect(card01).toContain('OHT-01 · 230 KL · Offline');
+    expect(card02).toContain('Last data: No data');
+    expect(card03).toContain('24 Dec 2026, 01:04:46 AM IST');
+    expect(card03).not.toContain('IST IST');
+    expect(card03).toContain('Just now');
+  });
+});

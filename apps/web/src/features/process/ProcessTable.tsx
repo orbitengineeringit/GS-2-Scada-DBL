@@ -3,6 +3,7 @@ import {
   formatProcessDisplayValue,
   type IntakeRecord,
 } from '@dbl-scada/contracts';
+import { formatIstDateTimeParts } from '../../design/tokens.js';
 import type { ProcessSource } from './ProcessRecords.js';
 import type { ReportSection } from './reportSections.js';
 
@@ -43,28 +44,17 @@ export function groupReadings<Id extends string>(
   return [...groups];
 }
 
-const date = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kolkata',
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-});
-const time = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kolkata',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-});
-
 function EventTime({ stamp, raw }: { stamp: string; raw: boolean }) {
-  const at = new Date(stamp);
+  const parts = formatIstDateTimeParts(stamp, { withMs: raw });
   return (
     <th scope="row">
-      <time dateTime={stamp}>
-        <span>{date.format(at)}</span> {time.format(at)}
-        {raw && '.' + String(at.getUTCMilliseconds()).padStart(3, '0')}
-      </time>
+      {parts ? (
+        <time dateTime={stamp}>
+          <span>{parts.date}</span> {parts.time}
+        </time>
+      ) : (
+        '—'
+      )}
     </th>
   );
 }

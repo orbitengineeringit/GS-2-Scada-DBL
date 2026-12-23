@@ -26,7 +26,7 @@ it('displays elapsed hours beyond 24 and preserves zero starts and stopped time'
   const html = renderToStaticMarkup(
     <PumpHoursTable report={report} group="range" title="Pump Run Hours" />,
   );
-  expect(html).toContain('As of 05 Jan 2026, 12:30:00 IST');
+  expect(html).toContain('As of 05 Jan 2026, 12:30:00 PM IST');
   expect(html).toContain('Calculated from RUN feedback');
   expect(
     Array.from(html.matchAll(/<td[^>]*>(.*?)<\/td>/g), (match) => match[1]),

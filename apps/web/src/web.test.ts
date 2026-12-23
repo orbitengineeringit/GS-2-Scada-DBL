@@ -6,6 +6,8 @@ import {
   formatFlow,
   formatTotalizer,
   formatDataAge,
+  formatIstDateTime,
+  formatIstSlashDateTime,
 } from './design/tokens.js';
 import { CONFIGURED_OHTS, OHT_IDS } from '@dbl-scada/contracts';
 
@@ -2862,4 +2864,140 @@ it('uses simplified equipment names, ON/OFF display, and zero client-facing Qual
     expect(content).not.toContain("'Quality'");
     expect(content).not.toContain('Quality:');
   }
+});
+
+it('formats IST timestamps in 12-hour uppercase AM/PM with Sep (not Sept) and slash offline format', async () => {
+  const { formatIst } = await import('./features/intake/readings.js');
+
+  expect(formatIstDateTime('2026-12-23T19:34:59.000Z')).toBe('24 Dec 2026, 01:04:59 AM');
+  expect(formatIstDateTime('2026-12-24T06:30:00.000Z')).toBe('24 Dec 2026, 12:00:00 PM');
+  expect(formatIstDateTime('2026-12-23T18:30:00.000Z')).toBe('24 Dec 2026, 12:00:00 AM');
+  expect(formatIstDateTime('2026-09-05T03:35:00.000Z')).toBe('05 Sep 2026, 09:05:00 AM');
+  expect(formatIstDateTime('2026-09-05T03:35:00.000Z')).not.toContain('Sept');
+  expect(formatIstDateTime(null)).toBe('—');
+  expect(formatIstDateTime('not-a-date')).toBe('—');
+
+  expect(formatIstSlashDateTime('2026-12-23T19:34:59.000Z')).toBe('24/12/2026, 01:04:59 AM');
+  expect(formatIstSlashDateTime('2026-12-24T06:30:00.000Z')).toBe('24/12/2026, 12:00:00 PM');
+  expect(formatIstSlashDateTime('2026-12-23T18:30:00.000Z')).toBe('24/12/2026, 12:00:00 AM');
+  expect(formatIstSlashDateTime(null)).toBe('—');
+  expect(formatIstSlashDateTime('not-a-date')).toBe('—');
+
+  expect(formatIst('2026-12-23T19:34:59.000Z')).toBe('24 Dec 2026, 01:04:59 AM');
+  expect(formatIst('2026-09-05T03:35:00.000Z')).toBe('05 Sep 2026, 09:05:00 AM');
+  expect(formatIst(null)).toBe('—');
+});
+
+it('renders compact Last data timestamp when OFFLINE on OHTDetailProcess', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { OHTDetailProcess } = await import('./components/scada/OHTDetailProcess.js');
+  const { ThemeProvider } = await import('./context/ThemeContext.js');
+  const { getOhtLastDataAt, buildOhtGridItem } = await import('./features/ohts/ohtGridUtils.js');
+
+  const oht01OfflineWithLastData = {
+    ohtId: 'OHT-01' as const,
+    status: 'OFFLINE' as const,
+    metrics: {
+      level_pct: null,
+      chlorine_mg_l: null,
+      flow_m3h: null,
+      totalizer_m3: null,
+      temperature_c: null,
+    },
+    quality: {
+      level_pct: 'missing' as const,
+      chlorine_mg_l: 'missing' as const,
+      flow_m3h: 'missing' as const,
+      totalizer_m3: 'missing' as const,
+      temperature_c: 'missing' as const,
+    },
+    sampledAt: null,
+    receivedAt: null,
+    lastDataAt: '2026-12-23T19:34:59.000Z',
+    ageSeconds: null,
+    seq: 1,
+    bootId: null,
+    isDemo: false,
+    activeAlarmsCount: 0,
+  };
+  const oht02OfflineNoData = {
+    ...oht01OfflineWithLastData,
+    ohtId: 'OHT-02' as const,
+    lastDataAt: null,
+  };
+  const oht03Live = {
+    ohtId: 'OHT-03' as const,
+    status: 'LIVE' as const,
+    metrics: {
+      level_pct: 61,
+      chlorine_mg_l: 0.4,
+      flow_m3h: 12.5,
+      totalizer_m3: 1000,
+      temperature_c: 24,
+    },
+    quality: {
+      level_pct: 'good' as const,
+      chlorine_mg_l: 'good' as const,
+      flow_m3h: 'good' as const,
+      totalizer_m3: 'good' as const,
+      temperature_c: 'good' as const,
+    },
+    sampledAt: '2026-12-23T19:34:46.000Z',
+    receivedAt: '2026-12-23T19:34:46.000Z',
+    ageSeconds: 2,
+    seq: 2,
+    bootId: null,
+    isDemo: false,
+    activeAlarmsCount: 0,
+  };
+
+  const meta01 = CONFIGURED_OHTS.find((o) => o.id === 'OHT-01')!;
+  const meta02 = CONFIGURED_OHTS.find((o) => o.id === 'OHT-02')!;
+
+  expect(getOhtLastDataAt(oht01OfflineWithLastData)).toBe('2026-12-23T19:34:59.000Z');
+  expect(getOhtLastDataAt(oht02OfflineNoData)).toBeNull();
+  expect(getOhtLastDataAt(oht03Live)).toBe('2026-12-23T19:34:46.000Z');
+  expect(buildOhtGridItem(meta01, oht01OfflineWithLastData).lastDataAt).toBe(
+    '2026-12-23T19:34:59.000Z',
+  );
+  expect(buildOhtGridItem(meta02, oht02OfflineNoData).lastDataAt).toBeNull();
+
+  const detailOffline = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      null,
+      React.createElement(OHTDetailProcess, {
+        state: oht01OfflineWithLastData,
+        metadata: meta01,
+      }),
+    ),
+  );
+  expect(detailOffline).toContain('Last data: 24/12/2026, 01:04:59 AM');
+  expect(detailOffline).not.toContain('Waiting for live data');
+
+  const detailNoData = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      null,
+      React.createElement(OHTDetailProcess, {
+        state: oht02OfflineNoData,
+        metadata: meta02,
+      }),
+    ),
+  );
+  expect(detailNoData).toContain('Last data: No data');
+
+  const detailLive = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      null,
+      React.createElement(OHTDetailProcess, {
+        state: { ...oht03Live, ohtId: 'OHT-01' as const },
+        metadata: meta01,
+      }),
+    ),
+  );
+  expect(detailLive).toContain('24 Dec 2026, 01:04:46 AM IST');
+  expect(detailLive).not.toContain('IST IST');
 });
