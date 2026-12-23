@@ -1,4 +1,5 @@
 import React from 'react';
+import dblMark from '../../assets/dbl-mark.webp';
 
 interface DblLogoProps {
   className?: string;
@@ -14,7 +15,7 @@ export const DblLogo: React.FC<DblLogoProps> = ({ className = '', variant = 'ful
   if (variant === 'icon-only') {
     return (
       <img
-        src="/assets/dbl_logo_swirl.png"
+        src={dblMark}
         alt="DBL Logo"
         className={`max-w-full object-contain shrink-0 ${className}`}
       />
@@ -25,7 +26,7 @@ export const DblLogo: React.FC<DblLogoProps> = ({ className = '', variant = 'ful
     return (
       <div className={`flex flex-col items-center justify-center text-center max-w-full min-w-0 ${className}`}>
         <img
-          src="/assets/dbl_logo_swirl.png"
+          src={dblMark}
           alt="Dilip Buildcon Limited"
           className="w-12 h-12 sm:w-14 sm:h-14 object-contain mx-auto shrink-0"
         />
@@ -43,8 +44,10 @@ export const DblLogo: React.FC<DblLogoProps> = ({ className = '', variant = 'ful
   return (
     <div className={`flex items-center gap-2 sm:gap-3 select-none max-w-full min-w-0 ${className}`}>
       <img
-        src="/assets/dbl_logo_swirl.png"
+        src={dblMark}
         alt="Dilip Buildcon Limited"
+        width={97}
+        height={91}
         className="h-[34px] sm:h-[50px] w-auto object-contain shrink-0"
       />
       <div className="flex flex-col text-left justify-center min-w-0">

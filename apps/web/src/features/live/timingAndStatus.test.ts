@@ -36,6 +36,7 @@ import {
 import {
   STREAM_TIMEOUT_MS,
   initLiveWebSocket,
+  useFleetSummary,
   useLiveTelemetryStore,
 } from './useLiveTelemetry.js';
 import { SCADA_UNAUTHORIZED_EVENT } from '../../lib/apiFetch.js';
@@ -195,6 +196,23 @@ class MockWebSocket {
 }
 
 describe('Live WebSocket resilience and transient disconnect handling', () => {
+  it('marks a simulated fleet on first paint without changing the received summary', () => {
+    const view = () => useFleetSummary().isDemoFleet ? 'DEMO' : 'REAL';
+    const render = () => renderToStaticMarkup(createElement(view));
+    expect(render()).toBe('REAL');
+    const { ohts, summary, applyDelta } = useLiveTelemetryStore.getState();
+    const id = OHT_IDS[0];
+    useLiveTelemetryStore.setState({
+      ohts: { ...ohts, [id]: { ...makeOht(id, 'DEMO'), isDemo: true } },
+    });
+    expect(render()).toBe('DEMO');
+    expect(summary.isDemoFleet).toBe(false);
+    applyDelta(id, makeOht(id), summary);
+    expect(render()).toBe('REAL');
+    applyDelta(id, makeOht(id), { ...summary, isDemoFleet: true });
+    expect(render()).toBe('DEMO');
+  });
+
   beforeEach(() => {
     MockWebSocket.instances = [];
     seedConnectedLiveStore();

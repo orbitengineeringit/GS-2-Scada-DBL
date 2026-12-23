@@ -1,24 +1,25 @@
 import { ScadaSelect } from '../../components/ScadaSelect.js';
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { usePlantScope } from './usePlantScope.js';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { IPS_STATION_IDS, type IpsStationId } from '@dbl-scada/contracts';
 import { processSections } from '../../components/layout/processSections.js';
 import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { IntakeRecords } from '../intake/IntakeRecords.js';
 import { displayName, ipsSource, title } from '../ips/ipsSource.js';
 import { wtpSource } from '../wtp/wtpSource.js';
-import { ProcessRecords } from './ProcessRecords.js';
+import { ProcessRecords, useRecordCache } from './RecordTabs.js';
 import '../intake/intake.css';
 
 type Panel = 'history' | 'alarms';
 function PlantRecords({
+  cache,
   panel,
   plant,
   station,
 }: {
+  cache: ReturnType<typeof useRecordCache>;
   panel: Panel;
   plant: (typeof processSections)[number]['to'];
   station: IpsStationId;
@@ -44,15 +45,21 @@ function PlantRecords({
         </p>
       )}
       {plant === '/intake' ? (
-        <IntakeRecords panel={panel} state={connected ? intake : null} />
+        <IntakeRecords
+          cache={cache}
+          panel={panel}
+          state={connected ? intake : null}
+        />
       ) : plant === '/wtp' ? (
         <ProcessRecords
+          cache={cache}
           panel={panel}
           source={wtpSource}
           state={connected ? wtp : null}
         />
       ) : (
         <ProcessRecords
+          cache={cache}
           panel={panel}
           source={ipsSource(station)}
           state={connected ? (ips ?? null) : null}
@@ -68,7 +75,7 @@ export function PlantSources({
   children: ReactNode;
   panel: Panel;
 }) {
-  const [client] = useState(() => new QueryClient());
+  const cache = useRecordCache();
   const { plant, station } = usePlantScope();
   return (
     <>
@@ -76,14 +83,13 @@ export function PlantSources({
       {plant === '/oht' ? (
         children
       ) : (
-        <QueryClientProvider client={client}>
-          <PlantRecords
-            key={panel + plant + station}
-            panel={panel}
-            plant={plant}
-            station={station}
-          />
-        </QueryClientProvider>
+        <PlantRecords
+          cache={cache}
+          key={panel + plant + station}
+          panel={panel}
+          plant={plant}
+          station={station}
+        />
       )}
     </>
   );

@@ -567,6 +567,13 @@
     border-color: #c7d8e9;
   }
 }
+/* Keep distant readings in the accessible document without laying out all
+   the below-fold rows during a switch. Reuse their measured heights on scroll. */
+.intake-page > .intake-pump-elec,
+.intake-page > .intake-instruments {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 480px;
+}
 .intake-instruments,
 .intake-records {
   margin-top: 16px;
@@ -1033,6 +1040,15 @@
   }
   .intake-kpis .intake-title {
     justify-content: center;
+  }
+  /* Keep the third line visible while awaiting the first pump snapshot,
+     without moving the diagram when the unavailable count clears. */
+  .intake-page .intake-pump-count:has(small) {
+    padding-block: 1px;
+    line-height: 1.1;
+  }
+  .intake-pump-count:has(small) b {
+    line-height: 1.08;
   }
   .intake-kpis .intake-title-live {
     display: none;

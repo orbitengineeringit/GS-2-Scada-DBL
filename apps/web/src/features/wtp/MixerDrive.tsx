@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { useMaterial } from './WtpEquipment.js';
+import { Part, useMaterial } from './WtpEquipment.js';
 
 // Top-entry drive with a stationary casing, reduction gear and bearing pedestal.
 export function MixerDrive({ running }: { running: boolean }) {
@@ -186,28 +186,7 @@ export function PitchedRotor({ running }: { running: boolean }) {
   return (
     <g data-pitched-rotor="" strokeLinejoin="round">
       <g className={running ? 'wtp-mixer-turn' : undefined}>
-        {[22, 112, 202, 292].map((a) => (
-          <g key={a} transform={`rotate(${a})`}>
-            <path
-              d="M3-3L20-9Q24-10 25-6L26 4Q21 8 4 3Z"
-              fill={m('steel')}
-              stroke="#30485a"
-              strokeWidth=".9"
-            />
-            <path
-              d="M4 1Q15 3 25-5L26 4Q18 8 4 3Z"
-              fill="#405a69"
-              opacity=".74"
-            />
-            <path
-              d="M5-2L22-8M6 1Q17 2 24-5"
-              stroke="#f7fdff"
-              strokeWidth="1.15"
-              fill="none"
-            />
-            <path d="M7-3L8 3" stroke="#566775" strokeWidth=".95" />
-          </g>
-        ))}
+        <Part name="rotorBlades" />
       </g>
       <circle r="6.2" fill={m('aluminium')} stroke="#30475b" />
       <circle r="3" fill="#587385" stroke="white" strokeWidth=".75" />

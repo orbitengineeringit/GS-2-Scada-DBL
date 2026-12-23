@@ -7,10 +7,7 @@ import {
   type IpsStationId,
 } from '@dbl-scada/contracts';
 import { processSections } from '../../components/layout/processSections.js';
-import {
-  useFleetSummary,
-  useLiveTelemetryStore,
-} from '../live/useLiveTelemetry.js';
+import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { available, type Reading } from '../intake/readings.js';
 import { title } from '../ips/ipsSource.js';
 
@@ -70,7 +67,9 @@ export function usePlantScope() {
 
 export function useAlarmBadge() {
   const { plant, station, label, oht } = usePlantScope();
-  const summary = useFleetSummary();
+  const unacknowledged = useLiveTelemetryStore((s) =>
+    plant === '/oht' && !oht ? s.summary.unacknowledgedAlarmsCount : 0,
+  );
   const trips = useLiveTelemetryStore((s) => {
     if (plant === '/oht' || !s.wsConnected) return 0;
     const state =
@@ -96,7 +95,7 @@ export function useAlarmBadge() {
   const count = oht
     ? active
     : plant === '/oht'
-      ? summary.unacknowledgedAlarmsCount
+      ? unacknowledged
       : trips;
   const description = oht
     ? label + ' · active alarms'

@@ -52,7 +52,7 @@ export const MobileNav: React.FC = () => {
                   : link.label
               }
               className={() =>
-                `relative flex-1 flex flex-col items-center justify-center min-w-[44px] min-h-[48px] py-1 px-1 rounded-xl transition-colors ${
+                `relative flex-1 flex flex-col items-center justify-center min-w-[44px] min-h-[48px] py-1 px-1 rounded-xl ${
                   isMatch
                     ? 'text-scada-primary dark:text-scada-cyanGlow font-bold bg-sky-50/70 dark:bg-blue-950/40'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'

@@ -9,7 +9,7 @@ import { WaterRoute } from '../process/WaterMotion.js';
 import { displayStatus } from '../process/displayStatus.js';
 import { memo, useId, useSyncExternalStore, type CSSProperties } from 'react';
 import type { IntakeLiveState, IntakeSignalId } from '@dbl-scada/contracts';
-import { VerticalTurbinePump } from './VerticalTurbinePump.js';
+import { TurbineParts, VerticalTurbinePump } from './VerticalTurbinePump.js';
 import {
   IntakeWater,
   WET_WELL_LEFT_RETURN,
@@ -1553,7 +1553,7 @@ function subscribeToMotionPreference(onChange: () => void) {
   return () => preference.removeEventListener('change', onChange);
 }
 
-export function IntakeScene({
+export const IntakeScene = memo(function IntakeScene({
   state,
   focus,
   onSelect,
@@ -1691,6 +1691,7 @@ export function IntakeScene({
       preserveAspectRatio={focus ? 'xMidYMid meet' : 'none'}
     >
       <Materials prefix={prefix} />
+      <TurbineParts id={prefix + '-vt'} />
       <StationShell />
       <IntakeWater state={state} layer="surface" />
       <Foreground incomers={incomers} onSelect={onSelect} />
@@ -1887,6 +1888,7 @@ export function IntakeScene({
       {pumpSlots.map((pump) => (
         <g key={pump.name} data-select-signal={pump.run}>
           <VerticalTurbinePump
+            parts={prefix + '-vt'}
             x={pump.x}
             strainerXOffset={pump.strainerXOffset}
             status={pumpState(state, pump)}
@@ -1944,4 +1946,4 @@ export function IntakeScene({
       />
     </svg>
   );
-}
+});

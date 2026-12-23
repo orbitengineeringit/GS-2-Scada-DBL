@@ -1,5 +1,5 @@
 import { WaterRoute } from '../process/WaterMotion.js';
-import { useId } from 'react';
+import { memo, useId } from 'react';
 import {
   SuctionStrainer,
   TurbineMotor,
@@ -64,7 +64,82 @@ function ColumnFlange({
   );
 }
 
-export function VerticalTurbinePump({
+// Reuse the castings and steel finishes within one SVG. Each motor keeps
+// its own feedback, rotation, flow and cutaway.
+export const TurbineParts = memo(function TurbineParts({ id }: { id: string }) {
+  const flange = 'url(#' + id + '-flange)';
+  return (
+    <defs>
+      <linearGradient id={id + '-casing'}>
+        <stop stopColor="#063651" />
+        <stop offset=".09" stopColor="#045780" />
+        <stop offset=".23" stopColor="#007ead" />
+        <stop offset=".38" stopColor="#268fb3" />
+        <stop offset=".46" stopColor="#137ca4" />
+        <stop offset=".63" stopColor="#00628f" />
+        <stop offset=".88" stopColor="#034970" />
+        <stop offset="1" stopColor="#032e4a" />
+      </linearGradient>
+      <linearGradient id={id + '-blade'} x2=".75" y2="1">
+        <stop stopColor="#45484a" />
+        <stop offset=".26" stopColor="#82796a" />
+        <stop offset=".47" stopColor="#c2b29a" />
+        <stop offset=".71" stopColor="#706e60" />
+        <stop offset="1" stopColor="#36434a" />
+      </linearGradient>
+      <linearGradient id={id + '-hub'} x2="1" y2="1">
+        <stop stopColor="#65808b" />
+        <stop offset=".4" stopColor="#c5cfd0" />
+        <stop offset=".64" stopColor="#61747a" />
+        <stop offset="1" stopColor="#35454d" />
+      </linearGradient>
+      <linearGradient id={id + '-head'} x2="1" y2=".24">
+        <stop stopColor="#082e48" />
+        <stop offset=".12" stopColor="#176083" />
+        <stop offset=".25" stopColor="#287b9d" />
+        <stop offset=".41" stopColor="#0f5379" />
+        <stop offset=".66" stopColor="#13618a" />
+        <stop offset=".82" stopColor="#073a58" />
+        <stop offset="1" stopColor="#031c31" />
+      </linearGradient>
+      <linearGradient id={id + '-bevel'} x2=".2" y2="1">
+        <stop stopColor="#b1d0d8" />
+        <stop offset=".18" stopColor="#72a1b0" />
+        <stop offset=".49" stopColor="#245c78" />
+        <stop offset="1" stopColor="#051f34" />
+      </linearGradient>
+      <linearGradient id={id + '-bowl-shadow'} x2="0" y2="1">
+        <stop stopColor="#041c2c" />
+        <stop offset=".38" stopColor="#0c2a3c" />
+        <stop offset=".79" stopColor="#254c5e" />
+        <stop offset="1" stopColor="#051e2f" />
+      </linearGradient>
+      <linearGradient id={id + '-flange'}>
+        <stop stopColor="#062b49" />
+        <stop offset=".29" stopColor="#0b416d" />
+        <stop offset=".54" stopColor="#367ca7" />
+        <stop offset=".75" stopColor="#11537e" />
+        <stop offset="1" stopColor="#062944" />
+      </linearGradient>
+
+      <g id={id + '-ring'}>
+        <ColumnFlange y={0} finish={flange} />
+      </g>
+      <g id={id + '-base'}>
+        <ColumnFlange y={0} finish={flange} radius={39} />
+      </g>
+      <g id={id + '-strainer'}>
+        <SuctionStrainer />
+      </g>
+      <g id={id + '-guard'}>
+        <CouplingGuard casing={'url(#' + id + '-casing)'} flange={flange} />
+      </g>
+    </defs>
+  );
+});
+
+export const VerticalTurbinePump = memo(function VerticalTurbinePump({
+  parts,
   x,
   strainerXOffset,
   status,
@@ -72,6 +147,7 @@ export function VerticalTurbinePump({
   animateImpeller,
   detail,
 }: {
+  parts: string;
   x: number;
   strainerXOffset: number;
   status: string;
@@ -81,69 +157,17 @@ export function VerticalTurbinePump({
 }) {
   const id = 'vt' + useId().replace(/[^a-z0-9]/gi, '');
   const running = status === 'RUN';
-  const casing = 'url(#' + id + '-casing)';
-  const vane = `url(#${id}-blade)`;
-  const hub = `url(#${id}-hub)`;
-  const cast = `url(#${id}-head)`;
-  const bevel = `url(#${id}-bevel)`;
-  const flange = `url(#${id}-flange)`;
+  const casing = 'url(#' + parts + '-casing)';
+  const vane = 'url(#' + parts + '-blade)';
+  const hub = 'url(#' + parts + '-hub)';
+  const cast = 'url(#' + parts + '-head)';
+  const bevel = 'url(#' + parts + '-bevel)';
   const cutaway = detail
     ? 'M-16 568q16-6 32 0l-2 17q-14 8-28 0Z'
     : 'M-10 571q10-3 20 0l-1.5 12q-8.5 5-17 0Z';
   return (
     <g transform={`translate(${x} 0)`} data-vt-pump="">
       <defs>
-        <linearGradient id={id + '-casing'}>
-          <stop stopColor="#063651" />
-          <stop offset=".09" stopColor="#045780" />
-          <stop offset=".23" stopColor="#007ead" />
-          <stop offset=".38" stopColor="#268fb3" />
-          <stop offset=".46" stopColor="#137ca4" />
-          <stop offset=".63" stopColor="#00628f" />
-          <stop offset=".88" stopColor="#034970" />
-          <stop offset="1" stopColor="#032e4a" />
-        </linearGradient>
-        <linearGradient id={id + '-blade'} x2=".75" y2="1">
-          <stop stopColor="#45484a" />
-          <stop offset=".26" stopColor="#82796a" />
-          <stop offset=".47" stopColor="#c2b29a" />
-          <stop offset=".71" stopColor="#706e60" />
-          <stop offset="1" stopColor="#36434a" />
-        </linearGradient>
-        <linearGradient id={id + '-hub'} x2="1" y2="1">
-          <stop stopColor="#65808b" />
-          <stop offset=".4" stopColor="#c5cfd0" />
-          <stop offset=".64" stopColor="#61747a" />
-          <stop offset="1" stopColor="#35454d" />
-        </linearGradient>
-        <linearGradient id={id + '-head'} x2="1" y2=".24">
-          <stop stopColor="#082e48" />
-          <stop offset=".12" stopColor="#176083" />
-          <stop offset=".25" stopColor="#287b9d" />
-          <stop offset=".41" stopColor="#0f5379" />
-          <stop offset=".66" stopColor="#13618a" />
-          <stop offset=".82" stopColor="#073a58" />
-          <stop offset="1" stopColor="#031c31" />
-        </linearGradient>
-        <linearGradient id={id + '-bevel'} x2=".2" y2="1">
-          <stop stopColor="#b1d0d8" />
-          <stop offset=".18" stopColor="#72a1b0" />
-          <stop offset=".49" stopColor="#245c78" />
-          <stop offset="1" stopColor="#051f34" />
-        </linearGradient>
-        <linearGradient id={id + '-bowl-shadow'} x2="0" y2="1">
-          <stop stopColor="#041c2c" />
-          <stop offset=".38" stopColor="#0c2a3c" />
-          <stop offset=".79" stopColor="#254c5e" />
-          <stop offset="1" stopColor="#051e2f" />
-        </linearGradient>
-        <linearGradient id={id + '-flange'}>
-          <stop stopColor="#062b49" />
-          <stop offset=".29" stopColor="#0b416d" />
-          <stop offset=".54" stopColor="#367ca7" />
-          <stop offset=".75" stopColor="#11537e" />
-          <stop offset="1" stopColor="#062944" />
-        </linearGradient>
         <clipPath id={id + '-window'}>
           <path d={cutaway} />
         </clipPath>
@@ -195,7 +219,7 @@ export function VerticalTurbinePump({
       >
         <path
           d={cutaway}
-          fill={`url(#${id}-bowl-shadow)`}
+          fill={`url(#${parts}-bowl-shadow)`}
           stroke="#092f4b"
           strokeWidth="2.5"
         />
@@ -297,13 +321,13 @@ export function VerticalTurbinePump({
         <path d={cutaway} fill="none" stroke={bevel} strokeWidth=".85" />
       </g>
       {[497, 522, 554, 582, STRAINER_TOP - 4].map((y) => (
-        <ColumnFlange y={y} finish={flange} key={y} />
+        <use y={y} href={'#' + parts + '-ring'} key={y} />
       ))}
       <g aria-label="Cylindrical suction strainer">
         <g
           transform={'translate(' + strainerXOffset + ' ' + STRAINER_TOP + ')'}
         >
-          <SuctionStrainer />
+          <use href={'#' + parts + '-strainer'} />
         </g>
       </g>
 
@@ -331,7 +355,7 @@ export function VerticalTurbinePump({
         fill={casing}
         stroke="#123f54"
       />
-      <ColumnFlange y={461} finish={flange} radius={39} />
+      <use y={461} href={'#' + parts + '-base'} />
 
       <TurbineMotor id={id + '-motor'} status={status} />
       <path
@@ -367,7 +391,7 @@ export function VerticalTurbinePump({
           strokeWidth="3"
         />
       </g>
-      <CouplingGuard casing={casing} flange={flange} />
+      <use href={'#' + parts + '-guard'} />
     </g>
   );
-}
+});

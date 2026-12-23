@@ -43,21 +43,28 @@ export function useProcessZoom(resetKey: string | boolean, max = 300) {
     setZoom(next);
   }
 
-  function reset() {
+  const previousKey = useRef(resetKey);
+  const currentZoom = useRef(zoom);
+  useBrowserLayoutEffect(() => {
+    // Newly mounted scroll containers already start at Fit. A scrollTo here
+    // would force the whole SVG to lay out before useMimicFit sizes it.
+    if (previousKey.current === resetKey) return;
+    previousKey.current = resetKey;
     drag.current = null;
     anchor.current = null;
     setZoom(100);
-    canvas.current?.scrollTo(0, 0);
-  }
-  useBrowserLayoutEffect(reset, [resetKey]);
+    if (currentZoom.current === 100) canvas.current?.scrollTo(0, 0);
+  }, [resetKey]);
 
   useBrowserLayoutEffect(() => {
+    const previous = currentZoom.current;
+    currentZoom.current = zoom;
     const el = canvas.current;
     const focus = anchor.current;
     anchor.current = null;
     if (!el) return;
     if (zoom === 100) {
-      el.scrollTo(0, 0);
+      if (previous !== 100) el.scrollTo(0, 0);
       return;
     }
     const rect = el.firstElementChild?.getBoundingClientRect();
@@ -68,10 +75,6 @@ export function useProcessZoom(resetKey: string | boolean, max = 300) {
 
   // At Fit, one finger scrolls the page. When zoomed, follow both axes of
   // the gesture without the browser locking a diagonal swipe to one axis.
-  const currentZoom = useRef(zoom);
-  useBrowserLayoutEffect(() => {
-    currentZoom.current = zoom;
-  }, [zoom]);
   useBrowserLayoutEffect(() => {
     const el = canvas.current;
     if (!el) return;

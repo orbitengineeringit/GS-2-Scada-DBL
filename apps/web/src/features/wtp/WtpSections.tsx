@@ -2,6 +2,7 @@ import { useContext } from 'react';
 import { WaterRoute } from '../process/WaterMotion.js';
 import { Convey, ChlorineSupply } from './Convey.js';
 import { Circulation } from './Circulation.js';
+import { FilterMediaBank } from './FilterMedia.js';
 import { MixerDrive, PitchedRotor } from './MixerDrive.js';
 import {
   Hit,
@@ -528,7 +529,7 @@ export function FilterSection({ compact = false }: { compact?: boolean }) {
       ? loop + (bedCenter(lowerLeft, pitch) + lowerRiser)
       : `M10 38H${bedCenter(last, pitch)}`;
   return (
-    <>
+    <FilterMediaBank>
       <g data-filter-header="feed">
         <Pipe d={loop + '10'} tone="aqua" size={13} />
         {last >= 0 && (
@@ -552,6 +553,6 @@ export function FilterSection({ compact = false }: { compact?: boolean }) {
           <Bed index={i + 9} columnX={bedCenter(i, pitch)} />
         </g>
       ))}
-    </>
+    </FilterMediaBank>
   );
 }

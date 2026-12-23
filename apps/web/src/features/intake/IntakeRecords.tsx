@@ -4,10 +4,8 @@ import {
   type IntakeLiveState,
   type IntakeSignalId,
 } from '@dbl-scada/contracts';
-import {
-  ProcessRecords,
-  type ProcessSource,
-} from '../process/ProcessRecords.js';
+import type { ProcessSource } from '../process/ProcessRecords.js';
+import { ProcessRecords, type useRecordCache } from '../process/RecordTabs.js';
 import { signalLabel, signalUnit } from './readings.js';
 
 export const intakeSource: ProcessSource<IntakeSignalId> = {
@@ -28,6 +26,7 @@ export const intakeSource: ProcessSource<IntakeSignalId> = {
 };
 
 export function IntakeRecords(props: {
+  cache: ReturnType<typeof useRecordCache>;
   panel: 'history' | 'alarms';
   state: IntakeLiveState | null;
 }) {

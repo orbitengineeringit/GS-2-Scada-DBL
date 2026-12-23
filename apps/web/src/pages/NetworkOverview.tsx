@@ -1,6 +1,8 @@
 import { displayStatus } from '../features/process/displayStatus.js';
 import { usePlantScope } from '../features/process/usePlantScope.js';
 import { Link } from 'react-router-dom';
+import { useRef } from 'react';
+import { useBrowserLayoutEffect } from '../components/layout/useMimicFit.js';
 import { ArrowUpRight, FileText, Bell, MapPin } from 'lucide-react';
 import { IPS_STATION_IDS, OHT_IDS } from '@dbl-scada/contracts';
 import {
@@ -13,7 +15,41 @@ import { processSections } from '../components/layout/processSections.js';
 import { formatIstDateTime } from '../design/tokens.js';
 import './networkOverview.css';
 
+// CSS backgrounds can keep downloading long after Home has been replaced.
+// Keep the embedded first frame, then reveal the original bytes. Leaving
+// Home cancels outstanding photos so the requested station has the link.
+function useHomePhotos() {
+  const home = useRef<HTMLDivElement>(null);
+  // Suspense hides Home while the next plant chunk loads and only unmounts
+  // it afterwards. Release the link as soon as the page is hidden.
+  useBrowserLayoutEffect(() => {
+    const element = home.current;
+    if (!element) return;
+    const controller = new AbortController();
+    const urls: string[] = [];
+    async function load(name: 'dam' | 'stations') {
+      const response = await fetch('/assets/network-' + name + '.webp', {
+        signal: controller.signal,
+        priority: 'low',
+      });
+      if (!response.ok) return;
+      const photo = await response.blob();
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(photo);
+      urls.push(url);
+      element?.style.setProperty('--home-' + name, 'url("' + url + '")');
+    }
+    void Promise.allSettled([load('dam'), load('stations')]);
+    return () => {
+      controller.abort();
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
+  return home;
+}
+
 export function NetworkOverview() {
+  const home = useHomePhotos();
   const { link, label, plant, oht } = usePlantScope();
   const connected = useLiveTelemetryStore((s) => s.wsConnected);
   const intake = useLiveTelemetryStore((s) => s.intake);
@@ -112,7 +148,7 @@ export function NetworkOverview() {
       : displayStatus(status);
   }
   return (
-    <div className="network-home">
+    <div className="network-home" ref={home}>
       <section className="network-hero">
         <div>
           <MapPin size={15} />

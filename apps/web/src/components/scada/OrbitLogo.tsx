@@ -1,4 +1,5 @@
 import React from 'react';
+import mark from '../../assets/orbit-login.webp';
 
 interface OrbitLogoProps {
   className?: string;
@@ -14,7 +15,10 @@ export const OrbitLogo: React.FC<OrbitLogoProps> = ({ className = 'h-10' }) => {
     <div className={`flex items-center gap-1.5 sm:gap-2.5 select-none max-w-full min-w-0 ${className}`}>
       {/* Official Orbit Logo Graphic */}
       <img
-        src="/assets/orbit_logo_swirl.png"
+        src={mark}
+        srcSet={`${mark} 4x, /assets/orbit_logo_swirl.png 14x`}
+        width={853}
+        height={548}
         alt="Orbit Engineering Solutions"
         className="h-[26px] sm:h-[38px] w-auto object-contain shrink-0"
       />

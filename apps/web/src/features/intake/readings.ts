@@ -126,62 +126,46 @@ export function available(reading: Reading) {
 
 export function isAwaitingPoll(reading: Reading): boolean {
   return (
-    !!reading &&
-    reading.status === 'UNKNOWN' &&
-    reading.quality === 'missing'
+    !!reading && reading.status === 'UNKNOWN' && reading.quality === 'missing'
   );
 }
+
+// Four precision rules cover the entire station. Reuse the formatters rather
+// than constructing one for every badge and every incoming sample.
+function numberFormat(
+  minimumFractionDigits: number,
+  maximumFractionDigits: number,
+) {
+  return new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits,
+    maximumFractionDigits,
+  });
+}
+const fixedOne = numberFormat(1, 1);
+const fixedTwo = numberFormat(2, 2);
+const upToOne = numberFormat(0, 1);
+const upToTwo = numberFormat(0, 2);
 
 export function formatVoltageKv(value: unknown): string | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 1000) {
     return null;
   }
-  return (
-    (value / 1000).toLocaleString('en-IN', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }) + ' kV'
-  );
+  return fixedTwo.format(value / 1000) + ' kV';
 }
 
 export function pressureValue(reading: Reading, unit: string) {
   if (!available(reading) || typeof reading?.value !== 'number') return '—';
-  const isUnitless = unit === '';
-  const digits =
-    unit === 'm³/h' || unit === 'm³' || isUnitless ? 2 : 1;
-  const minDigits =
-    unit === 'bar' || unit === 'V' || unit === 'A' ? 1 : isUnitless ? 2 : 0;
-  const formatted = reading.value.toLocaleString('en-IN', {
-    minimumFractionDigits: minDigits,
-    maximumFractionDigits: digits,
-  });
-  return unit ? formatted + ' ' + unit : formatted;
+  if (!unit) return fixedTwo.format(reading.value);
+  const format =
+    unit === 'bar' || unit === 'V' || unit === 'A'
+      ? fixedOne
+      : unit === 'm³/h' || unit === 'm³'
+        ? upToTwo
+        : upToOne;
+  return format.format(reading.value) + ' ' + unit;
 }
 
 export function formatIntakeValue(reading: Reading, signal: IntakeSignalId) {
-  if (!available(reading) || typeof reading?.value !== 'number') return '—';
-  if (signal.endsWith('_pf')) {
-    return reading.value.toLocaleString('en-IN', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-  }
-  if (signal.endsWith('_v')) {
-    return (
-      reading.value.toLocaleString('en-IN', {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }) + ' V'
-    );
-  }
-  if (signal.endsWith('_a')) {
-    return (
-      reading.value.toLocaleString('en-IN', {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }) + ' A'
-    );
-  }
   return pressureValue(reading, signalUnit(signal));
 }
 
@@ -369,16 +353,18 @@ export function signalUnit(signal: IntakeSignalId) {
   if (signal.endsWith('_pf')) return '';
   return '';
 }
+const ist = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
 export function formatIst(sampledAt: string | null | undefined) {
   if (!sampledAt) return '—';
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(sampledAt));
+  return ist.format(new Date(sampledAt));
 }

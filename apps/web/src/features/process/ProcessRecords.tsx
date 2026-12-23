@@ -1,6 +1,5 @@
 import { formatOnOff } from './displayStatus.js';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
-import { ProcessReport } from './ProcessReport.js';
 import { TripFeedback } from './TripFeedback.js';
 import './processRecords.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,7 +9,6 @@ import { Download, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../../lib/apiFetch.js';
 import { formatIst } from '../intake/readings.js';
 
-type Panel = 'history' | 'alarms';
 const ranges = [
   { label: '15 minutes', minutes: 15 },
   { label: '1 hour', minutes: 60 },
@@ -61,22 +59,12 @@ function displayValue<Id extends string>(
     signalUnit(row.signal)
   );
 }
-export function ProcessRecords<Id extends string>(props: {
-  panel: Panel;
+export function ProcessAlarms<Id extends string>(props: {
   state: { signals: Record<Id, IntakeSignal>; isDemo: boolean } | null;
   source: ProcessSource<Id>;
 }) {
-  if (props.panel === 'history')
-    return (
-      <ProcessReport
-        key={props.source.api}
-        source={props.source}
-        state={props.state}
-      />
-    );
   return (
     <TripFeedback
-      key={props.source.api}
       source={props.source}
       signals={props.state?.signals}
     >

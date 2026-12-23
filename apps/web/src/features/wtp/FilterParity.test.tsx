@@ -11,6 +11,30 @@ vi.mock('react', async (original) => {
 });
 
 describe('Filter beds in overview, section and single views', () => {
+  it('shares static media per bank while only the washing bed expands', () => {
+    const state = createEmptyWtpState();
+    Object.assign(state.signals.filter09_backwash_path, {
+      status: 'LIVE',
+      quality: 'good',
+      value: true,
+    });
+    const svg = renderToStaticMarkup(
+      <SceneData.Provider value={{ state, prefix: 'test-' }}>
+        <svg>
+          <FilterBank />
+          <FilterSection />
+          <Bed index={16} />
+        </svg>
+      </SceneData.Provider>,
+    );
+    const drains = [...svg.matchAll(/id="(bed\w+drain)"/g)].map((m) => m[1]);
+    expect(new Set(drains).size).toBe(3);
+    expect(
+      drains.map((id) => svg.split('fill="url(#' + id + ')"').length - 1),
+    ).toEqual([16, 16, 1]);
+    expect(svg.match(/<rect y="-4" width="100" height="16"/g)).toHaveLength(2);
+  });
+
   it('scales each visible water window from its own metre reading, independent of other beds', () => {
     const state = createEmptyWtpState();
     const cases = [

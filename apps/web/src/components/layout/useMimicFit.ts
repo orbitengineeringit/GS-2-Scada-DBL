@@ -14,7 +14,9 @@ export function useMimicFit(
   useBrowserLayoutEffect(() => {
     const scene = ref.current;
     if (!scene || !enabled) return;
+    const desktop = window.matchMedia('(min-width: 901px)');
     const measure = () => {
+      if (!desktop.matches) return;
       const top =
         scene.getBoundingClientRect().top +
         (expanded
@@ -40,11 +42,20 @@ export function useMimicFit(
         observer.observe(sibling);
       }
     }
-    measure();
+    // Only the preceding toolbars determine the top edge. Skip layout of the
+    // large SVG subtree until its final available height is known, before paint.
+    if (desktop.matches) {
+      const visibility = scene.style.contentVisibility;
+      scene.style.contentVisibility = 'hidden';
+      measure();
+      scene.style.contentVisibility = visibility;
+    }
+    desktop.addEventListener('change', measure);
     window.addEventListener('resize', measure);
     document.addEventListener('fullscreenchange', measure);
     return () => {
       observer.disconnect();
+      desktop.removeEventListener('change', measure);
       window.removeEventListener('resize', measure);
       document.removeEventListener('fullscreenchange', measure);
       scene.style.removeProperty('--mimic-room');

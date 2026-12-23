@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Zap } from 'lucide-react';
 import type { IntakeLiveState, IntakeSignalId } from '@dbl-scada/contracts';
 import { displayStatus } from '../process/displayStatus.js';
+import { useSampleClock } from '../wtp/SampleAge.js';
 import {
   available,
   formatIntakeValue,
@@ -218,6 +219,12 @@ function BusbarMimic({
   );
 }
 
+function IncomerAge({ sampledAt, now }: { sampledAt: string; now?: number }) {
+  const current = useSampleClock();
+  const age = formatSampleAge(sampledAt, now ?? current);
+  return age ? <small className="intake-incomer-age">{age}</small> : null;
+}
+
 export function IntakeIncomersPanel({
   state,
   now,
@@ -225,7 +232,7 @@ export function IntakeIncomersPanel({
   defaultView = 'both',
 }: {
   state: IntakeLiveState | null;
-  now: number;
+  now?: number;
   onSelect: (id: IntakeSignalId) => void;
   defaultView?: IncomerView;
 }) {
@@ -319,7 +326,6 @@ export function IntakeIncomersPanel({
             allUnmapped || entryAwaiting
               ? null
               : latestIncomerSample(state, slot);
-          const age = latestTs ? formatSampleAge(latestTs, now) : null;
 
           const vStatus = incomerMetricStatus(voltage);
           const aStatus = incomerMetricStatus(current);
@@ -354,7 +360,7 @@ export function IntakeIncomersPanel({
                         ? 'Awaiting poll'
                         : visual.label}
                   </span>
-                  {age && <small className="intake-incomer-age">{age}</small>}
+                  {latestTs && <IncomerAge sampledAt={latestTs} now={now} />}
                 </div>
               </div>
 

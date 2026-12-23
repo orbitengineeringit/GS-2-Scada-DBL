@@ -4,7 +4,7 @@ import { DrawIn, SurfaceWake } from "../process/FluidDetails.js";
 import { Circulation } from "./Circulation.js";
 import { Joint } from "./WtpEquipment.js";
 import { WaterRoute } from "../process/WaterMotion.js";
-import { VerticalTurbinePump } from "../intake/VerticalTurbinePump.js";
+import { TurbineParts, VerticalTurbinePump } from "../intake/VerticalTurbinePump.js";
 import { available } from "../intake/readings.js";
 import "./wtpIntake.css";
 import { SludgeDetail } from "./SludgeDetail.js";
@@ -19,6 +19,7 @@ import {
 } from "./WtpSections.js";
 import {
   createContext,
+  memo,
   useContext,
   useId,
   useMemo,
@@ -576,7 +577,7 @@ function InletHeader() {
 }
 
 function InletMotor({ x, index }: { x: number; index: number }) {
-  const { state } = useContext(SceneData);
+  const { state, prefix } = useContext(SceneData);
   const { id, status, running, hydraulic } = inletBranch(
     index,
     state,
@@ -613,6 +614,7 @@ function InletMotor({ x, index }: { x: number; index: number }) {
         {/* Align the Intake discharge casting at y=414 with this branch at y=107. */}
         <g transform="translate(0 107) scale(.24 .208) translate(0 -414)">
           <VerticalTurbinePump
+            parts={prefix + "-vt"}
             x={0}
             strainerXOffset={0}
             status={status}
@@ -727,6 +729,7 @@ function IntakeBank({ children }: React.PropsWithChildren) {
 }
 
 function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
+  const { prefix } = useContext(SceneData);
   const finish = useMaterial();
   const aeration = useReading("inlet_flow_m3h").number;
   const level = useLevelPercent("aeration_level_pct");
@@ -754,6 +757,7 @@ function Inlet({ fountainOnly = false }: { fountainOnly?: boolean }) {
       </g>
       {!fountainOnly && (
         <IntakeBank>
+          <TurbineParts id={prefix + "-vt"} />
           <InletHeader />
           <ReservoirUnion x={334} y={45} horizontal scale={1.33} />
           <ReservoirUnion x={27} y={323} scale={1.28} />
@@ -2984,7 +2988,7 @@ function ClarifierInstruments() {
   );
 }
 
-export function WtpScene({
+export const WtpScene = memo(function WtpScene({
   section: requestedSection,
   state,
   focus,
@@ -3185,4 +3189,4 @@ export function WtpScene({
       </svg>
     </SceneData.Provider>
   );
-}
+});

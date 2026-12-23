@@ -2,15 +2,16 @@ import { displayStatus } from '../process/displayStatus.js';
 import { DetailViews, useDetailView } from '../process/DetailViews.js';
 import { useMimicFit } from '../../components/layout/useMimicFit.js';
 import { useProcessZoom } from '../process/useProcessZoom.js';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ArrowRight, Maximize2, Minimize2, X } from 'lucide-react';
 import { INTAKE_SIGNAL_IDS, type IntakeSignalId } from '@dbl-scada/contracts';
 import { useLiveTelemetryStore } from '../live/useLiveTelemetry.js';
 import { IntakeScene } from './IntakeScene.js';
+import { useRecordCache } from '../process/RecordTabs.js';
 import { IntakeRecords } from './IntakeRecords.js';
+import { SampleAge, useSampleClock } from '../wtp/SampleAge.js';
 import {
   IntakeIncomersPanel,
   PumpElectricalGrid,
@@ -110,30 +111,20 @@ function HeaderPressureIcon() {
   );
 }
 
+function BadgeAge({ sampledAt }: { sampledAt: string }) {
+  const seconds = Math.floor((useSampleClock() - Date.parse(sampledAt)) / 1000);
+  return <> · {Math.max(0, seconds)}s ago</>;
+}
+
 export function IntakePage() {
   const state = useLiveTelemetryStore((s) => s.intake);
   const connected = useLiveTelemetryStore((s) => s.wsConnected);
   // Retain the last numeric readings while reconnecting, but stop motion.
   const sceneState = connected ? state : null;
-  const [client] = useState(() => new QueryClient());
+  const cache = useRecordCache();
   const { panel, setPanel } = useDetailView();
   const [selected, setSelected] = useState<IntakeSignalId | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [now, setNow] = useState(Date.now);
-  const hasAgedSignals = Object.values(state?.signals ?? {}).some(
-    (r) => r.sampledAt && ['STALE', 'OFFLINE'].includes(r.status),
-  );
-  const hasMappedIncomers = incomerSlots.some((slot) =>
-    [slot.voltage, slot.current, slot.pf].some(
-      (id) => state?.signals[id]?.sampledAt,
-    ),
-  );
-  useEffect(() => {
-    if (!hasAgedSignals && !hasMappedIncomers && !selected) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [hasAgedSignals, hasMappedIncomers, selected]);
   const dialog = useRef<HTMLDialogElement>(null);
   const {
     zoom,
@@ -210,7 +201,9 @@ export function IntakePage() {
     if (notInstalled(id)) return '—';
     const reading = state?.signals[id];
     if (id.endsWith('_run'))
-      return displayStatus(pumpState(state, pumpSlots.find((slot) => slot.run === id)!));
+      return displayStatus(
+        pumpState(state, pumpSlots.find((slot) => slot.run === id)!),
+      );
     if (id.endsWith('_trip'))
       return available(reading)
         ? (reading?.value as unknown) === true ||
@@ -224,10 +217,9 @@ export function IntakePage() {
     const v = value(id);
     return v === 'RUN' ? 'ON' : v;
   };
-  const select = (id: IntakeSignalId) => {
-    setNow(Date.now());
+  const select = useCallback((id: IntakeSignalId) => {
     setSelected(id);
-  };
+  }, []);
   function badge(id: IntakeSignalId, name: string, x?: number, y?: number) {
     const text = value(id);
     const sample = state?.signals[id];
@@ -254,14 +246,9 @@ export function IntakePage() {
         {(text === '—' || aged) && (
           <small>
             {displayStatus(sample?.status)}
-            {aged && sample?.sampledAt
-              ? ' · ' +
-                Math.max(
-                  0,
-                  Math.floor((now - Date.parse(sample.sampledAt)) / 1000),
-                ) +
-                's ago'
-              : ''}
+            {aged && sample?.sampledAt && (
+              <BadgeAge sampledAt={sample.sampledAt} />
+            )}
           </small>
         )}
         {signed !== null && signed !== 0 && (
@@ -331,302 +318,289 @@ export function IntakePage() {
   };
   const detailStatus = selected ? signalDisplayStatus(selected) : '—';
   return (
-    <QueryClientProvider client={client}>
-      <div
-        className={'intake-page' + (expanded ? ' intake-expanded' : '')}
-        ref={section}
-      >
-        <div className="intake-kpis">
-          <div className="intake-kpi intake-title">
-            <img
-              className="intake-station-icon"
-              src="/assets/intake-station-icon.webp"
-              alt=""
-            />
-            <h1>Intake Well</h1>
-            {status === 'LIVE' && (
-              <span className="intake-title-live">Live</span>
-            )}
-          </div>
-          {kpis.map(({ id, name, icon: Icon }) => (
-            <button
-              className="intake-kpi"
-              data-kpi={id}
-              key={id}
-              onClick={() => select(id)}
-            >
-              <Icon />
-              <span>
-                {name}
-                <b>{value(id)}</b>
-              </span>
-            </button>
-          ))}
-          <div
-            className="intake-kpi intake-pump-count"
-            data-testid="intake-pump-count"
-          >
-            <PumpCountIcon />
-            <span>
-              No. of Pumps
-              <b>
-                4 <span>({unknown === states.length ? '—' : running} Running)</span>
-              </b>
-              {unknown > 0 && <small>{unknown} unavailable</small>}
-            </span>
-          </div>
-          <div className="intake-kpi intake-update">
-            <strong data-state={status} title={statusNote ?? undefined}>
-              {formatStationStatusLabel(status, statusSummary)}
-            </strong>
-            <span>
-              Last updated (IST)<small>{formatIst(state?.sampledAt)}</small>
-              {state?.prototypeBroker && !state.isDemo && mapped.length > 0 && (
-                <small>Untrusted prototype broker</small>
-              )}
-            </span>
-          </div>
-        </div>
-        <div className="intake-toolbar">
-          <DetailViews
-            label="Intake views"
-            className=""
-            panel={panel}
-            setPanel={setPanel}
+    <div
+      className={'intake-page' + (expanded ? ' intake-expanded' : '')}
+      ref={section}
+    >
+      <div className="intake-kpis">
+        <div className="intake-kpi intake-title">
+          <img
+            className="intake-station-icon"
+            src="/assets/intake-station-icon.webp"
+            alt=""
           />
-          {panel === 'process' && (
-            <div className="intake-tools">
-              {controls}
-              <button
-                aria-label={
-                  expanded ? 'Exit expanded view' : 'Expand process view'
-                }
-                onClick={() => void toggleExpanded()}
-              >
-                {expanded ? <Minimize2 /> : <Maximize2 />}
-              </button>
-            </div>
-          )}
+          <h1>Intake Well</h1>
+          {status === 'LIVE' && <span className="intake-title-live">Live</span>}
         </div>
-        {panel === 'process' ? (
-          <>
-            <div
-              className="intake-viewport"
-              data-testid="intake-scene"
-              ref={viewport}
-              tabIndex={0}
-              aria-label="Intake pump house process diagram"
-              {...pan}
+        {kpis.map(({ id, name, icon: Icon }) => (
+          <button
+            className="intake-kpi"
+            data-kpi={id}
+            key={id}
+            onClick={() => select(id)}
+          >
+            <Icon />
+            <span>
+              {name}
+              <b>{value(id)}</b>
+            </span>
+          </button>
+        ))}
+        <div
+          className="intake-kpi intake-pump-count"
+          data-testid="intake-pump-count"
+        >
+          <PumpCountIcon />
+          <span>
+            No. of Pumps
+            <b>
+              4{' '}
+              <span>({unknown === states.length ? '—' : running} Running)</span>
+            </b>
+            {unknown > 0 && <small>{unknown} unavailable</small>}
+          </span>
+        </div>
+        <div className="intake-kpi intake-update">
+          <strong data-state={status} title={statusNote ?? undefined}>
+            {formatStationStatusLabel(status, statusSummary)}
+          </strong>
+          <span>
+            Last updated (IST)<small>{formatIst(state?.sampledAt)}</small>
+            {state?.prototypeBroker && !state.isDemo && mapped.length > 0 && (
+              <small>Untrusted prototype broker</small>
+            )}
+          </span>
+        </div>
+      </div>
+      <div className="intake-toolbar">
+        <DetailViews
+          label="Intake views"
+          className=""
+          panel={panel}
+          setPanel={setPanel}
+        />
+        {panel === 'process' && (
+          <div className="intake-tools">
+            {controls}
+            <button
+              aria-label={
+                expanded ? 'Exit expanded view' : 'Expand process view'
+              }
+              onClick={() => void toggleExpanded()}
             >
+              {expanded ? <Minimize2 /> : <Maximize2 />}
+            </button>
+          </div>
+        )}
+      </div>
+      {panel === 'process' ? (
+        <>
+          <div
+            className="intake-viewport"
+            data-testid="intake-scene"
+            ref={viewport}
+            tabIndex={0}
+            aria-label="Intake pump house process diagram"
+            {...pan}
+          >
+            <div
+              className="intake-map"
+              style={{
+                width: expanded
+                  ? `calc(var(--intake-fit) * ${zoom / 100})`
+                  : zoom + '%',
+              }}
+              data-zoomed={zoom > 100}
+            >
+              <IntakeScene state={sceneState} onSelect={select} />
+              {badge('header_pressure_bar', 'Header Pressure', 908, 99)}
               <div
-                className="intake-map"
-                style={{
-                  width: expanded
-                    ? `calc(var(--intake-fit) * ${zoom / 100})`
-                    : zoom + '%',
-                }}
-                data-zoomed={zoom > 100}
+                className="intake-meter-readings"
+                role="group"
+                aria-label="Intake flow meter"
+                style={anchor(1327, 105)}
               >
-                <IntakeScene state={sceneState} onSelect={select} />
-                {badge('header_pressure_bar', 'Header Pressure', 908, 99)}
-                <div
-                  className="intake-meter-readings"
-                  role="group"
-                  aria-label="Intake flow meter"
-                  style={anchor(1327, 105)}
-                >
-                  {badge('flow_m3h', 'Flow')}
-                  {badge('totalizer_m3', 'Totalizer')}
-                </div>
-                {pumpSlots.map((slot) =>
-                  badge(
-                    slot.pressure,
-                    slot.pt,
-                    slot.pressureX + slot.pressureLabelOffset,
-                    230,
-                  ),
-                )}
-                {pumpSlots.map((slot) =>
-                  badge(slot.run, slot.name, slot.x + slot.labelOffset, 463),
-                )}
-                <div
-                  className="intake-incomer-summary"
-                  role="group"
-                  aria-label="Incomer supply summary"
-                  style={anchor(166, 255)}
-                  data-incomer-summary=""
-                >
-                  {incomerSlots.map((slot) => {
-                    const visual = incomerVisualState(sceneState, slot);
-                    return (
-                      <button
-                        key={slot.id}
-                        type="button"
-                        data-incomer-summary-row={slot.id}
-                        data-incomer-mode={visual.mode}
-                        onClick={() => select(slot.voltage)}
-                      >
-                        <span
-                          className="intake-incomer-dot"
-                          data-mode={visual.mode}
-                          aria-hidden="true"
-                        />
-                        <strong>{slot.shortName}</strong>
-                        <span>{incomerSummaryText(sceneState, slot)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <Link className="intake-destination" to="/wtp">
-                  <span>
-                    To WTP <ArrowRight aria-hidden="true" />
-                  </span>
-                </Link>
+                {badge('flow_m3h', 'Flow')}
+                {badge('totalizer_m3', 'Totalizer')}
               </div>
+              {pumpSlots.map((slot) =>
+                badge(
+                  slot.pressure,
+                  slot.pt,
+                  slot.pressureX + slot.pressureLabelOffset,
+                  230,
+                ),
+              )}
+              {pumpSlots.map((slot) =>
+                badge(slot.run, slot.name, slot.x + slot.labelOffset, 463),
+              )}
+              <div
+                className="intake-incomer-summary"
+                role="group"
+                aria-label="Incomer supply summary"
+                style={anchor(166, 255)}
+                data-incomer-summary=""
+              >
+                {incomerSlots.map((slot) => {
+                  const visual = incomerVisualState(sceneState, slot);
+                  return (
+                    <button
+                      key={slot.id}
+                      type="button"
+                      data-incomer-summary-row={slot.id}
+                      data-incomer-mode={visual.mode}
+                      onClick={() => select(slot.voltage)}
+                    >
+                      <span
+                        className="intake-incomer-dot"
+                        data-mode={visual.mode}
+                        aria-hidden="true"
+                      />
+                      <strong>{slot.shortName}</strong>
+                      <span>{incomerSummaryText(sceneState, slot)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <Link className="intake-destination" to="/wtp">
+                <span>
+                  To WTP <ArrowRight aria-hidden="true" />
+                </span>
+              </Link>
             </div>
-            <div
-              className="intake-pump-links"
-              role="group"
-              aria-label="Pump close-ups"
-            >
-              {pumpSlots.map((slot, i) => (
-                <button key={slot.run} onClick={() => select(slot.run)}>
-                  <span>{slot.name}</span>
-                  <b data-state={displayStatus(states[i])}>
-                    {states[i] === 'RUN' ? 'ON' : displayStatus(states[i])}
-                  </b>
+          </div>
+          <div
+            className="intake-pump-links"
+            role="group"
+            aria-label="Pump close-ups"
+          >
+            {pumpSlots.map((slot, i) => (
+              <button key={slot.run} onClick={() => select(slot.run)}>
+                <span>{slot.name}</span>
+                <b data-state={displayStatus(states[i])}>
+                  {states[i] === 'RUN' ? 'ON' : displayStatus(states[i])}
+                </b>
+              </button>
+            ))}
+          </div>
+          <p className="intake-pipe-key">
+            <span>
+              <i aria-hidden="true" /> Pipe fill and pump routes (illustrative)
+            </span>
+            <span>
+              <b aria-hidden="true">→</b> Measured flow direction
+            </span>
+          </p>
+          <IntakeIncomersPanel state={sceneState} onSelect={select} />
+          <PumpElectricalGrid state={sceneState} onSelect={select} />
+          <section className="intake-instruments">
+            <h2>Instrument readings</h2>
+            <div>
+              {INTAKE_SIGNAL_IDS.filter(
+                (id) =>
+                  !/^incom[12]_/.test(id) &&
+                  !/^pump[1-4]_/.test(id) &&
+                  state?.signals[id]?.status !== 'UNMAPPED',
+              ).map((id) => (
+                <button
+                  key={id}
+                  data-intake-signal={id}
+                  onClick={() => select(id)}
+                >
+                  <span>{signalLabel(id)}</span>
+                  <b>{value(id)}</b>
+                  <small>
+                    {notInstalled(id)
+                      ? '—'
+                      : displayStatus(state?.signals[id]?.status)}
+                  </small>
                 </button>
               ))}
             </div>
-            <p className="intake-pipe-key">
-              <span>
-                <i aria-hidden="true" /> Pipe fill and pump routes (illustrative)
-              </span>
-              <span>
-                <b aria-hidden="true">→</b> Measured flow direction
-              </span>
-            </p>
-            <IntakeIncomersPanel
-              state={sceneState}
-              now={now}
-              onSelect={select}
-            />
-            <PumpElectricalGrid state={sceneState} onSelect={select} />
-            <section className="intake-instruments">
-              <h2>Instrument readings</h2>
-              <div>
-                {INTAKE_SIGNAL_IDS.filter(
-                  (id) =>
-                    !/^incom[12]_/.test(id) &&
-                    !/^pump[1-4]_/.test(id) &&
-                    state?.signals[id]?.status !== 'UNMAPPED',
-                ).map((id) => (
-                  <button
-                    key={id}
-                    data-intake-signal={id}
-                    onClick={() => select(id)}
-                  >
-                    <span>{signalLabel(id)}</span>
-                    <b>{value(id)}</b>
-                    <small>
-                      {notInstalled(id)
-                        ? '—'
-                        : displayStatus(state?.signals[id]?.status)}
-                    </small>
-                  </button>
-                ))}
-              </div>
-            </section>
-          </>
-        ) : (
-          <div className="detail-content">
-            <IntakeRecords
-              key={panel}
-              panel={panel}
-              state={connected ? state : null}
-            />
-          </div>
-        )}
-        {selected && (
-          <dialog
-            className="intake-detail intake-closeup"
-            ref={dialog}
-            aria-labelledby="intake-detail-title"
-            onClose={() => {
-              if (!dialog.current?.open) setSelected(null);
-            }}
-          >
-            <header className="intake-closeup-head">
-              <div>
-                <span>Intake Well</span>
-                <h2 id="intake-detail-title">{signalLabel(selected)}</h2>
-              </div>
-              <button
-                className="intake-closeup-dismiss"
-                autoFocus
-                aria-label="Close instrument details"
-                onClick={() => dialog.current?.close()}
+          </section>
+        </>
+      ) : (
+        <div className="detail-content">
+          <IntakeRecords
+            cache={cache}
+            key={panel}
+            panel={panel}
+            state={connected ? state : null}
+          />
+        </div>
+      )}
+      {selected && (
+        <dialog
+          className="intake-detail intake-closeup"
+          ref={dialog}
+          aria-labelledby="intake-detail-title"
+          onClose={() => {
+            if (!dialog.current?.open) setSelected(null);
+          }}
+        >
+          <header className="intake-closeup-head">
+            <div>
+              <span>Intake Well</span>
+              <h2 id="intake-detail-title">{signalLabel(selected)}</h2>
+            </div>
+            <button
+              className="intake-closeup-dismiss"
+              autoFocus
+              aria-label="Close instrument details"
+              onClick={() => dialog.current?.close()}
+            >
+              <X size={20} />
+            </button>
+          </header>
+          <div className="intake-closeup-content">
+            <div>
+              <div
+                className="intake-closeup-scene"
+                data-testid="intake-closeup-scene"
+                data-signal={selected}
               >
-                <X size={20} />
-              </button>
-            </header>
-            <div className="intake-closeup-content">
-              <div>
-                <div
-                  className="intake-closeup-scene"
-                  data-testid="intake-closeup-scene"
-                  data-signal={selected}
-                >
-                  <IntakeScene state={sceneState} focus={selected} />
-                </div>
-                <dl className="intake-closeup-related">
-                  {relatedSignals
-                    .filter((id) => id !== selected)
-                    .map((id) => (
-                      <div key={id}>
-                        <dt>{signalLabel(id)}</dt>
-                        <dd>{detailValue(id)}</dd>
-                        <dd className="intake-closeup-source">
-                          {signalDisplayStatus(id)}
-                        </dd>
-                      </div>
-                    ))}
-                </dl>
+                <IntakeScene state={sceneState} focus={selected} />
               </div>
-              <section
-                className="intake-closeup-meta"
-                aria-label="Instrument telemetry"
-              >
-                <p className="intake-detail-value">{detailValue(selected)}</p>
-                {detailVoltageKv && (
-                  <p className="intake-detail-sub">{detailVoltageKv}</p>
-                )}
-                <dl>
-                  {Object.entries({
-                    Signal: selected,
-                    Status: detailStatus,
-                    'Sample (IST)': formatIst(detail?.sampledAt),
-                    'Received (IST)': formatIst(detail?.receivedAt),
-                    Age: detail?.sampledAt
-                      ? Math.max(
-                          0,
-                          Math.floor(
-                            (now - Date.parse(detail.sampledAt)) / 1000,
-                          ),
-                        ) + ' s'
-                      : '—',
-                  }).map(([k, v]) => (
-                    <div key={k}>
-                      <dt>{k}</dt>
-                      <dd>{v}</dd>
+              <dl className="intake-closeup-related">
+                {relatedSignals
+                  .filter((id) => id !== selected)
+                  .map((id) => (
+                    <div key={id}>
+                      <dt>{signalLabel(id)}</dt>
+                      <dd>{detailValue(id)}</dd>
+                      <dd className="intake-closeup-source">
+                        {signalDisplayStatus(id)}
+                      </dd>
                     </div>
                   ))}
-                </dl>
-              </section>
+              </dl>
             </div>
-          </dialog>
-        )}
-      </div>
-    </QueryClientProvider>
+            <section
+              className="intake-closeup-meta"
+              aria-label="Instrument telemetry"
+            >
+              <p className="intake-detail-value">{detailValue(selected)}</p>
+              {detailVoltageKv && (
+                <p className="intake-detail-sub">{detailVoltageKv}</p>
+              )}
+              <dl>
+                {Object.entries({
+                  Signal: selected,
+                  Status: detailStatus,
+                  'Sample (IST)': formatIst(detail?.sampledAt),
+                  'Received (IST)': formatIst(detail?.receivedAt),
+                  Age: <SampleAge sampledAt={detail?.sampledAt} />,
+                }).map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
+        </dialog>
+      )}
+    </div>
   );
 }

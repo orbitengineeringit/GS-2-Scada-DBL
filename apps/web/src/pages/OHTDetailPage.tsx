@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 import { useParams, Navigate, Link, useNavigate } from 'react-router-dom';
 import { OHT_IDS } from '@dbl-scada/contracts';
 import { Search, X } from 'lucide-react';
@@ -18,8 +18,14 @@ import {
   useDetailView,
   viewSuffix,
 } from '../features/process/DetailViews.js';
-import { AlarmPanel } from './AlarmPanel.js';
-import { OhtHistory } from './HistoryPage.js';
+import { RecordTab } from '../features/process/RecordTabs.js';
+
+const AlarmPanel = lazy(() =>
+  import('./AlarmPanel.js').then((m) => ({ default: m.AlarmPanel })),
+);
+const OhtHistory = lazy(() =>
+  import('./HistoryPage.js').then((m) => ({ default: m.OhtHistory })),
+);
 
 export function OHTDetailPage() {
   const { ohtId } = useParams();
@@ -286,11 +292,13 @@ export function OHTDetailPage() {
         />
       ) : (
         <div className="detail-content" key={validOhtId}>
-          {activeTab === 'alarms' ? (
-            <AlarmPanel embedded />
-          ) : (
-            <OhtHistory embedded />
-          )}
+          <RecordTab>
+            {activeTab === 'alarms' ? (
+              <AlarmPanel embedded />
+            ) : (
+              <OhtHistory embedded />
+            )}
+          </RecordTab>
         </div>
       )}
     </div>

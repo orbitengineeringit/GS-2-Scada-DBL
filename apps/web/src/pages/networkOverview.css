@@ -13,6 +13,7 @@
   color: #e6f1ff;
 }
 .network-hero {
+  --dam-tint: transparent;
   border-radius: 20px;
   color: white;
   padding: clamp(22px, 2.4vw, 36px);
@@ -24,7 +25,9 @@
       #06285499 43%,
       transparent 67%
     ),
-    url(/assets/network-dam.webp) right 40% / cover no-repeat,
+    linear-gradient(var(--dam-tint), var(--dam-tint)),
+    var(--home-dam, none) right 40% / cover no-repeat,
+    url(../assets/dam-preview.webp) right 40% / cover no-repeat,
     #072753;
   box-shadow: 0 5px 18px #0c3e7917;
 }
@@ -77,8 +80,9 @@
   color: #064caa;
 }
 .dark .network-hero {
+  --dam-tint: #90aed7;
   background-color: #90aed7;
-  background-blend-mode: normal, multiply;
+  background-blend-mode: normal, multiply, normal, normal;
 }
 .dark .network-hero a:first-child {
   background: #0965ce;
@@ -125,7 +129,12 @@
 /* The four scenes share one download. Inset each quadrant to avoid seams. */
 .network-picture {
   aspect-ratio: 16/9;
-  background: #d4e9fa url(/assets/network-stations.webp) no-repeat;
+  --photo-tint: transparent;
+  background-color: #d4e9fa;
+  background-image:
+    linear-gradient(var(--photo-tint), var(--photo-tint)),
+    var(--home-stations, none), url(../assets/stations-preview.webp);
+  background-repeat: no-repeat;
   background-size: auto 202%;
   background-position: var(--scene-x) var(--scene-y);
   --scene-x: 0.5%;
@@ -138,8 +147,8 @@
   --scene-y: 99.5%;
 }
 .dark .network-picture {
-  background-color: #96b7db;
-  background-blend-mode: multiply;
+  --photo-tint: #96b7db;
+  background-blend-mode: multiply, normal, normal;
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .network-card {
@@ -238,7 +247,11 @@
     background:
       linear-gradient(0deg, #061e44, #062558 55%, transparent) top / 100% 100%
         no-repeat,
-      url(/assets/network-dam.webp) 88% top / auto clamp(166px, 36vw, 230px)
+      linear-gradient(var(--dam-tint), var(--dam-tint)) top / 100%
+        clamp(166px, 36vw, 230px) no-repeat,
+      var(--home-dam, none) 88% top / auto clamp(166px, 36vw, 230px)
+        no-repeat,
+      url(../assets/dam-preview.webp) 88% top / auto clamp(166px, 36vw, 230px)
         no-repeat,
       #061e44;
     padding: clamp(124px, 28vw, 184px) 16px 18px;

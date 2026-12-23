@@ -20,12 +20,13 @@ export const SCADA_TOKENS = {
 /**
  * Format IST Date Time
  */
+let istClock: Intl.DateTimeFormat | undefined;
 export function formatIstDateTime(isoDateString?: string | null): string {
   if (!isoDateString) return '—';
   try {
     const d = new Date(isoDateString);
     if (isNaN(d.getTime())) return '—';
-    return d.toLocaleString('en-IN', {
+    istClock ??= new Intl.DateTimeFormat('en-IN', {
       timeZone: 'Asia/Kolkata',
       year: 'numeric',
       month: 'short',
@@ -35,6 +36,7 @@ export function formatIstDateTime(isoDateString?: string | null): string {
       second: '2-digit',
       hour12: false,
     });
+    return istClock.format(d);
   } catch {
     return '—';
   }

@@ -3,6 +3,40 @@
 # Implementation Status & Acceptance Matrix
 ## Project: DBL Gandhisagar Package, District Neemuch — 12-OHT Monitoring WebSCADA
 
+### Cross-plant navigation follow-up (A05, A10, A17)
+
+The new build defers the query provider until a records or alarms tab opens, releases unfinished Intake image hints after switching plants, prepares the tank background and ladder earlier on eligible connections, and splits WTP dialog styles from the overview. It shares static turbine and fitting geometry, skips redundant IPS scene renders and reduces path measurements on straight runs. The original ladder and motor-fin drawings remain in use. No deployment, server, PLC, MQTT or station configuration changes were made.
+
+The [navigation comparison](docs/NAVIGATION_PERFORMANCE.md#intake-ips-and-oht-navigation-after-the-wtp-changes) covers desktop and mobile emulation at 2 and 30 Mbps. The local interactive report is `test-results/navigation-perf/speed-comparison.html`. OHT-01 image completion was faster in all four profiles. Returning to Intake transferred no additional Intake WebP bytes. Some first visits still took longer, particularly the first Intake → WTP transition at 30 Mbps. Live sample delivery and production server speed remain unmeasured.
+
+Verification passed for `pnpm lint`, `pnpm typecheck`, `pnpm test` (14 contract, 149 web and 114 API tests), `pnpm build`, and `git diff --check`. The recovery script covered a delayed login photo, reduced data mode, failed route recovery, a single authenticated socket across switches, all WTP sections, tab filters, alarms and mobile direct entry. The water-motion script exercised all ten configured IPS stations, WTP and Intake. All 130 artwork files are byte-identical to the baseline. The visual script passed 17 static comparisons across Fit and selected 300% views with a fixed clock, reduced motion and software rendering.
+
+The existing station registry and its tests specify 19 OHTs. The older 12-OHT requirement in the project instructions differs from that configuration. This performance change preserves the installed registry.
+
+### WTP first opening and cross-plant navigation (A05, A10, A17)
+
+The WTP overview defers the equipment dialog, shares repeated SVG structures and releases Home photo downloads when the dashboard is hidden. Intake keeps priority for its main surfaces. The initial WTP and FluidDetails JS and CSS are 20,495 bytes smaller before compression. All 130 production image assets matched the previous local build byte for byte. There are no telemetry, mapping, authentication or server changes in this pass.
+
+After Intake, the first WTP frame improved in all four local Chrome profiles. At 2 Mbps its median fell from 1019 to 472 ms on desktop and 929 to 793 ms in mobile emulation. The 2 Mbps desktop run also saw longer Intake image completion and IPS opening times. The 30 Mbps desktop first visit directly from Home took 21 ms longer. [Comparison, test method and handoff](docs/NAVIGATION_PERFORMANCE.md#wtp-first-opening) cover the remaining measurements and limits. The local interactive comparison is in `test-results/navigation-perf/wtp-comparison.html`.
+
+`pnpm lint`, `pnpm typecheck`, `pnpm test` (14 contracts, 145 web and 114 API), and `pnpm build` passed. The loopback navigation checks covered all six WTP sections, equipment chunk reuse, CLF and filter at 300%, alarms, records, connection reuse, reduced motion and missing assets. The initial direct mobile test assumed a single SVG. It was corrected to check the intended fit view and portrait close-up separately and confirm the overview is unmounted. The recovery suite then passed. Local demo measurements exclude production delivery and PLC latency. Deployment, GitHub push and Hostinger checks remain with Antigravity.
+
+### Intake and repeat navigation follow-up (A05, A10, A17)
+
+Home releases unfinished photo downloads on exit. Intake prepares and retains only the original public artwork, with optional loading gated by connection and tab state. Age labels update independently of the diagram. Plant navigation reuses formatters, skips redundant layout and returns to the top after leaving a scrolled list. The gateway, hosting configuration, alarm rules and instrument mappings are unchanged.
+
+The local production build was compared with a saved copy of the previous optimized build in desktop Chrome and mobile emulation. At 2 Mbps, Intake's first frame took 131 / 149 ms and its last image response took 2969 / 3350 ms, previously 6318 / 6343 ms. The 25 WebP files compared byte-for-byte equal. Repeat visits transferred zero Intake image bytes. Repeat medians improved in all four profiles. The first WTP visit and mobile Home slowed at 2 Mbps, and the 2 Mbps desktop repeat mean was unchanged. See [timings and limitations](docs/NAVIGATION_PERFORMANCE.md).
+
+Local checks passed for `pnpm lint`, `pnpm typecheck`, `pnpm test` (14 contracts, 144 web and 114 API tests), `pnpm build`, `git diff --check`, `scripts/verify_navigation_perf.cjs` and `scripts/verify_navigation_recovery.cjs`. The subsequent zoom check found an 8 px Intake shift as the first pump snapshot arrived. After a CSS spacing fix and a fresh Vite build, `node scripts/verify_expanded_fit.cjs --zoom` passed inline and expanded zoom, drag and reset on both desktop and mobile across all 30 configured views. The timings and video precede only that spacing fix. The current contracts already list 19 OHTs despite the older 12-OHT brief. This work leaves that inventory intact. Local demo files are under `test-results/navigation-perf/`. Hostinger deployment and verification remain with Antigravity.
+
+### Earlier SCADA navigation and first paint (A05, A10, A17)
+
+The sign-in photo starts earlier and the login and Home backgrounds have embedded previews. Intake, WTP, IPS, OHT, records and alarms load independently. The UI prepares likely navigation targets on suitable connections, keeps one authenticated live stream and reuses WTP drawing geometry without caching telemetry. No station configuration, backend, hosting or deployment changes were made.
+
+Local checks passed with `pnpm lint`, `pnpm typecheck`, `pnpm test` (14 contracts, 142 web and 114 API tests) and `pnpm build`. An initial Intake test timed out. The focused 32-test file and the full suite passed on rerun without raising the timeout. `scripts/verify_navigation_perf.cjs` compared the previous and updated production builds on the local simulator at 1440 and 360 px, with 2 and 30 Mbps links. `scripts/verify_navigation_recovery.cjs` checked failed downloads, Data Saver, navigation, records, alarms, stream reuse, reduced motion and 768 and 720 px layouts. The displayed OHT summary now checks individual demo markers when the initial snapshot's fleet flag is false.
+
+At 2 Mbps, average time to the first visible scene across five destinations fell from 1491 to 438 ms on desktop and from 1594 to 422 ms on mobile. Repeat averages and the slowest switches improved, although median repeat time and sign-in to dashboard time increased. Full Intake artwork took about 6.3 seconds on that build. [Measurements, simulator observation and release handoff](docs/NAVIGATION_PERFORMANCE.md) cover limitations and reproduction. Local screenshots and JSON are under `test-results/navigation-perf/`. Hostinger verification remains pending.
+
 ### SCADA dark theme review (A05, A10)
 
 The login wordmarks and water ribbon, dashboard photos, OHT gallery, IPS badge, WTP instrument panels, filter readings and mobile close-ups now follow the selected theme. Reports and Alarms have clearer controls, and CWR temperature values have space to display in full. The saved palette applies before React paints. Pump colours, quality rules, telemetry and the separate IST lighting schedule are unchanged.

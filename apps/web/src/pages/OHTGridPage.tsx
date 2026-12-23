@@ -1,6 +1,7 @@
 import { ScadaSelect } from '../components/ScadaSelect.js';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import tankPhoto from '../assets/tank-gallery.webp';
 import { useLiveTelemetryStore, useFleetSummary } from '../features/live/useLiveTelemetry.js';
 import { useOhtMetadataList } from '../features/ohts/ohtMetadata.js';
 import {
@@ -34,6 +35,8 @@ import {
   Gauge,
   AlertTriangle,
 } from 'lucide-react';
+
+const totalizerFormat = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 // The gallery and the banner use the same opaque daytime photograph.
 const tankPhotoTint =
@@ -422,7 +425,7 @@ export const OHTGridPage: React.FC = () => {
           }}
         >
           <img
-            src="/assets/gandhisagar-hero-tank-flawless.png"
+            src={tankPhoto}
             alt="DBL Gandhisagar Overhead Tank"
             className="h-full object-contain filter drop-shadow-xs select-none dark:mix-blend-multiply"
           />
@@ -899,7 +902,7 @@ export const OHTGridPage: React.FC = () => {
               <div className="flex items-center justify-between gap-2.5 min-w-0">
                 <div className={`w-[54px] h-[54px] min-[420px]:w-[62px] min-[420px]:h-[62px] rounded-xl overflow-hidden shrink-0 border border-slate-100 dark:border-slate-800 shadow-2xs bg-sky-50 dark:bg-slate-800 ${tankPhotoTint}`}>
                   <img
-                    src="/assets/gandhisagar-hero-tank-flawless.png"
+                    src={tankPhoto}
                     alt={tank.displayName}
                     className="w-full h-full object-cover object-[72%_35%] scale-110 select-none dark:mix-blend-multiply"
                     loading="lazy"
@@ -931,10 +934,7 @@ export const OHTGridPage: React.FC = () => {
                         Tot:{' '}
                         <span className="font-bold text-slate-700 dark:text-slate-200">
                           {tank.totalizerM3 !== null
-                            ? `${tank.totalizerM3.toLocaleString('en-IN', {
-                                minimumFractionDigits: 1,
-                                maximumFractionDigits: 1,
-                              })} m³`
+                            ? `${totalizerFormat.format(tank.totalizerM3)} m³`
                             : '—'}
                         </span>
                       </div>

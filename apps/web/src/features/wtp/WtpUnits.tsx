@@ -26,6 +26,18 @@ function ClarifierRailing({ front }: { front: boolean }) {
     ? 'M-72-18a72 59 0 0 0 144 0'
     : 'M-72-18a72 57 0 0 1 144 0';
   const posts = front ? clarifierRailPosts : clarifierRailPosts.slice(1, -1);
+  function lines(dx: number, dy: number, segment: string) {
+    return posts
+      .map(
+        ([x, rise]) =>
+          'M' +
+          (x + dx) +
+          ' ' +
+          (-18 + rise * (front ? 59 : -57) + dy) +
+          segment,
+      )
+      .join('');
+  }
   return (
     <g
       aria-hidden="true"
@@ -33,24 +45,17 @@ function ClarifierRailing({ front }: { front: boolean }) {
       fill="none"
       strokeLinecap="round"
     >
-      {posts.map(([x, rise]) => {
-        const y = -18 + rise * (front ? 59 : -57);
-        return (
-          <g key={x} transform={`translate(${x} ${y})`}>
-            <path d="M-.9 9.5h2" stroke={front ? '#8d8271' : '#786e5a'} />
-            <path
-              d="M0 0v9.5"
-              stroke={front ? '#a58624' : '#9b7037'}
-              strokeWidth="1.3"
-            />
-            <path
-              d="M-.25 0v8.7"
-              stroke={front ? '#ffe275' : '#eac16e'}
-              strokeWidth=".75"
-            />
-          </g>
-        );
-      })}
+      <path d={lines(-0.9, 9.5, 'h2')} stroke={front ? '#8d8271' : '#786e5a'} />
+      <path
+        d={lines(0, 0, 'v9.5')}
+        stroke={front ? '#a58624' : '#9b7037'}
+        strokeWidth="1.3"
+      />
+      <path
+        d={lines(-0.25, 0, 'v8.7')}
+        stroke={front ? '#ffe275' : '#eac16e'}
+        strokeWidth=".75"
+      />
       {[0, 5.9].map((height) => (
         <g key={height} transform={`translate(0 ${height})`}>
           <path

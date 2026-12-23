@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useMemo } from 'react';
 import {
   type OhtId,
   type IntakeLiveState,
@@ -551,7 +552,15 @@ export function useOhtPipeFlowState(ohtId: OhtId): OhtPipeFlowState {
  * Hook to select fleet summary
  */
 export function useFleetSummary(): FleetSummary {
-  return useLiveTelemetryStore((state) => state.summary);
+  const summary = useLiveTelemetryStore((state) => state.summary);
+  const ohts = useLiveTelemetryStore((state) => state.ohts);
+  // The initial snapshot can omit the fleet demo flag even when individual
+  // tanks are simulated. Keep the distinction on screen before the first delta.
+  return useMemo(() => {
+    if (summary.isDemoFleet) return summary;
+    const simulated = OHT_IDS.some((id) => ohts[id]?.isDemo || ohts[id]?.status === 'DEMO');
+    return simulated ? { ...summary, isDemoFleet: true } : summary;
+  }, [summary, ohts]);
 }
 
 /**

@@ -1,4 +1,6 @@
 import { OhtZoomDetails, OhtLadderDetail } from './OhtZoomDetails.js';
+import tankFlow from '../../assets/tank-flow.webp';
+import tankNoFlow from '../../assets/tank-no-flow.webp';
 import { useTheme } from '../../context/ThemeContext.js';
 import { SurfaceWake } from '../../features/process/FluidDetails.js';
 import { WaterRoute } from '../../features/process/WaterMotion.js';
@@ -185,11 +187,11 @@ const FlowDirectionArrow: React.FC = () => (
   </svg>
 );
 
-export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
+export const OHTDetailProcess = React.memo(function OHTDetailProcess({
   state,
   metadata,
   pipeFlow: pipeFlowProp,
-}) => {
+}: OHTDetailProcessProps) {
   const dark = useTheme().theme === 'dark';
   const uniqueId = useId().replace(/:/g, '');
   const { metrics, status } = state;
@@ -291,7 +293,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
     touchStateRef.current.mode = 'none';
     setIsDragging(false);
     setZoom(1);
-    setPan({ x: 0, y: 0 });
+    setPan((prev) => prev.x === 0 && prev.y === 0 ? prev : { x: 0, y: 0 });
   }, []);
 
   // Always open the expanded mimic at Fit, even from a zoomed station card.
@@ -301,7 +303,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
 
   // Re-clamp pan if viewport resizes while zoomed
   useEffect(() => {
-    setPan((prev) => clampPan(prev, zoomRef.current));
+    if (zoomRef.current > 1) setPan((prev) => clampPan(prev, zoomRef.current));
   }, [clampPan]);
 
   // Non-passive touch listener for smooth 2-finger pinch-zoom and zoomed 1-finger pan
@@ -924,6 +926,7 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
             {/* Background 3D Render with clean empty tank bowl (no baked-in static water) */}
             {!dark && (
               <img
+                srcSet={hasFlowMeter ? tankFlow : tankNoFlow}
                 src={
                   hasFlowMeter
                     ? '/assets/mimic_base_empty_tank.png?v=20261204c'
@@ -1693,4 +1696,4 @@ export const OHTDetailProcess: React.FC<OHTDetailProcessProps> = ({
       </div>
     </div>
   );
-};
+});

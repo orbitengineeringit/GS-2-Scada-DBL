@@ -16,6 +16,9 @@ import {
 import { DblLogo } from '../components/scada/DblLogo.js';
 import { OrbitLogo } from '../components/scada/OrbitLogo.js';
 import { CardWaterWave } from '../components/scada/CardWaterWave.js';
+import sunsetPreview from '../assets/sunset-preview.webp';
+import dblMark from '../assets/dbl-mark.webp';
+import { allowHints, IntakePage, prepareDashboard } from '../lib/views.js';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
@@ -38,10 +41,13 @@ export const LoginPage: React.FC = () => {
     }
 
     setLoading(true);
+    prepareDashboard();
     const result = await login(username.trim(), password);
     setLoading(false);
 
     if (result.success) {
+      // Start the first plant module before dashboard photos occupy the link.
+      if (allowHints()) void IntakePage.warm();
       navigate('/dashboard');
     } else {
       setErrorMessage(result.error || 'Invalid credentials');
@@ -53,11 +59,20 @@ export const LoginPage: React.FC = () => {
       {/* Photorealistic Clean Background Scenery */}
       <div
         className="fixed inset-0 z-0 bg-cover bg-center bg-no-repeat pointer-events-none"
-        style={{
-          backgroundImage: "url('/assets/login_bg_sunset.jpg')",
-        }}
+        style={{ backgroundImage: `url("${sunsetPreview}")` }}
         aria-hidden="true"
-      />
+      >
+        <img
+          src="/assets/login_bg_sunset.jpg"
+          alt=""
+          className="h-full w-full object-cover opacity-0 motion-safe:transition-opacity motion-safe:duration-200"
+          onLoad={(event) => {
+            event.currentTarget.style.opacity = '1';
+            prepareDashboard();
+          }}
+          onError={prepareDashboard}
+        />
+      </div>
       <div
         className="fixed inset-0 z-0 pointer-events-none bg-slate-950/10 dark:bg-slate-950/55 transition-colors"
         aria-hidden="true"
@@ -93,13 +108,14 @@ export const LoginPage: React.FC = () => {
       <main className="relative z-10 flex-1 flex items-center justify-center px-3 py-3 sm:py-6 safe-area-bottom">
         <div
           id="login-card"
+          onFocus={prepareDashboard}
           className="w-full max-w-[336px] sm:max-w-[356px] rounded-[24px] sm:rounded-[28px] shadow-[0_20px_50px_rgba(0,0,0,0.28)] border border-white dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md text-center overflow-hidden flex flex-col justify-between transition-colors duration-200"
         >
           <div className="px-5 pt-4 pb-4 flex flex-col items-center">
             {/* Centered DBL Swirl Logo & Company Title */}
             <div className="flex flex-col items-center justify-center">
               <img
-                src="/assets/dbl_logo_swirl.png"
+                src={dblMark}
                 alt="Dilip Buildcon Limited"
                 className="w-[72px] h-[64px] sm:w-[82px] sm:h-[74px] object-contain mx-auto"
               />

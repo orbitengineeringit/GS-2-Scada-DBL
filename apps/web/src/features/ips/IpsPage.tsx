@@ -20,9 +20,8 @@ import {
 } from './ipsSource.js';
 import { useProcessZoom } from '../process/useProcessZoom.js';
 import { useMimicFit } from '../../components/layout/useMimicFit.js';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   ArrowRight,
   Clock3,
@@ -49,12 +48,20 @@ import {
   plantStatus,
 } from '../wtp/wtpReadings.js';
 import { SampleAge } from '../wtp/SampleAge.js';
-import { ProcessRecords } from '../process/ProcessRecords.js';
+import { ProcessRecords, useRecordCache } from '../process/RecordTabs.js';
 import { IpsScene } from './IpsScene.js';
 import '../intake/intake.css';
 import './ips.css';
 
-function Stations({
+const flowLevelFormat = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 3,
+});
+const signalFormat = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 3,
+});
+
+const Stations = memo(function Stations({
   station,
   suffix,
 }: {
@@ -72,12 +79,11 @@ function Stations({
   const count = rows.filter((r) => r.online).length;
   const term = query.toLowerCase().replace(/[\s-]/g, '');
   const matches = rows.filter(({ id, online }) => {
+    if (only && !online) return false;
+    if (!term) return true;
     const meta = stationMeta(id);
-    return (
-      (!only || online) &&
-      [id, title(id), meta.routeName, meta.inletFrom, meta.outletTo].some(
-        (name) => name.toLowerCase().replace(/[\s-]/g, '').includes(term),
-      )
+    return [id, title(id), meta.routeName, meta.inletFrom, meta.outletTo].some(
+      (name) => name.toLowerCase().replace(/[\s-]/g, '').includes(term),
     );
   });
   const links = matches.map(({ id, online }) => (
@@ -131,7 +137,7 @@ function Stations({
       </nav>
     </>
   );
-}
+});
 
 export default function IpsPage() {
   const { station } = useParams();
@@ -140,11 +146,11 @@ export default function IpsPage() {
   return <Station key={id} id={id} />;
 }
 function Station({ id }: { id: IpsStationId }) {
-  const pumps = ipsPumps(id);
+  const pumps = useMemo(() => ipsPumps(id), [id]);
   const meta = stationMeta(id);
-  const source = ipsSource(id);
+  const source = useMemo(() => ipsSource(id), [id]);
   const { signals } = source;
-  const [client] = useState(() => new QueryClient());
+  const cache = useRecordCache();
   const state = useLiveTelemetryStore((s) => s.ips[id]) ?? null;
   const connected = useLiveTelemetryStore((s) => s.wsConnected);
   const { panel, setPanel } = useDetailView();
@@ -185,11 +191,10 @@ function Station({ id }: { id: IpsStationId }) {
       rawValue === 'CLEAR'
     )
       return formatOnOff(rawValue, key.endsWith('_trip'));
+    const format =
+      key === 'flow_m3h' || key === 'level_m' ? flowLevelFormat : signalFormat;
     return (
-      value.toLocaleString('en-US', {
-        minimumFractionDigits: key === 'flow_m3h' || key === 'level_m' ? 2 : 0,
-        maximumFractionDigits: 3,
-      }) +
+      (typeof value === 'number' ? format.format(value) : String(value)) +
       ' ' +
       units(key)
     );
@@ -241,13 +246,15 @@ function Station({ id }: { id: IpsStationId }) {
       : selected === 'header2_pressure_bar'
         ? 7
         : 0;
-  const details = signals.filter((k) =>
-    focus >= 6
-      ? k.endsWith('_bar')
-      : focus
-        ? k.includes('0' + focus)
-        : !k.startsWith('p'),
-  );
+  const details = !selected
+    ? []
+    : signals.filter((k) =>
+        focus >= 6
+          ? k.endsWith('_bar')
+          : focus
+            ? k.includes('0' + focus)
+            : !k.startsWith('p'),
+      );
   if (selected && !details.includes(selected)) details.unshift(selected);
   const inletContent = (
     <>
@@ -272,6 +279,8 @@ function Station({ id }: { id: IpsStationId }) {
       )}
       <div className="ips-values">
         {keys.map((key) => {
+          const value = display(key);
+          const name = label(key);
           const Icon =
             key === 'totalizer_m3'
               ? Database
@@ -283,16 +292,19 @@ function Station({ id }: { id: IpsStationId }) {
               key={key}
               data-ips-signal={key}
               onClick={() => select(key)}
-              aria-label={label(key) + ' ' + display(key)}
+              aria-label={name + ' ' + value}
             >
               <Icon />
               <span>
-                <small>{label(key)}</small>
-                <b>{display(key)}</b>{' '}
+                <small>{name}</small>
+                <b>{value}</b>{' '}
                 {(state?.signals[key]?.status === 'STALE' ||
                   state?.signals[key]?.status === 'OFFLINE') &&
                   state.signals[key].sampledAt && (
-                    <SampleAge compact sampledAt={state.signals[key].sampledAt} />
+                    <SampleAge
+                      compact
+                      sampledAt={state.signals[key].sampledAt}
+                    />
                   )}
               </span>
             </button>
@@ -408,14 +420,13 @@ function Station({ id }: { id: IpsStationId }) {
           </>
         ) : (
           <div className="intake-page detail-content">
-            <QueryClientProvider client={client}>
-              <ProcessRecords
-                key={panel}
-                source={source}
-                panel={panel}
-                state={connected ? state : null}
-              />
-            </QueryClientProvider>
+            <ProcessRecords
+              cache={cache}
+              key={panel}
+              source={source}
+              panel={panel}
+              state={connected ? state : null}
+            />
           </div>
         )}
         <nav className="ips-stations" aria-label="IPS stations">
@@ -423,19 +434,15 @@ function Station({ id }: { id: IpsStationId }) {
             <Home />
             HOME
           </Link>
-          {Array.from({ length: 20 }, (_, i) => {
-            const name = 'IPS-' + (i === 6 ? '7.1' : i + 1);
-            const target = IPS_STATION_IDS.find((k) => title(k) === name);
-            return target ? (
-              <Link
-                key={name}
-                aria-current={id === target ? 'page' : undefined}
-                to={'/ips/' + target + viewSuffix(panel)}
-              >
-                {name}
-              </Link>
-            ) : null;
-          })}
+          {IPS_STATION_IDS.map((target) => (
+            <Link
+              key={target}
+              aria-current={id === target ? 'page' : undefined}
+              to={'/ips/' + target + viewSuffix(panel)}
+            >
+              {title(target)}
+            </Link>
+          ))}
         </nav>
       </section>
       {selected && (

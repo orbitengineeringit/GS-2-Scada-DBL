@@ -22,6 +22,11 @@ function subscribe(listener: () => void) {
   };
 }
 
+// Subscribe only the age labels. One interval serves all visible sample ages.
+export function useSampleClock() {
+  return useSyncExternalStore(subscribe, () => now, () => now);
+}
+
 export function SampleAge({
   sampledAt,
   compact = false,
@@ -29,7 +34,7 @@ export function SampleAge({
   sampledAt?: string | null;
   compact?: boolean;
 }) {
-  const current = useSyncExternalStore(subscribe, () => now, () => now);
+  const current = useSampleClock();
   if (!sampledAt) return <>—</>;
   const seconds = Math.max(
     0,

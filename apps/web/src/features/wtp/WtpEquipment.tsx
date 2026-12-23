@@ -1,14 +1,18 @@
 import { VectorParts } from './WtpVectorParts.js';
 import { Circulation } from './Circulation.js';
 import { FilterMedia } from './FilterMedia.js';
-import { ImpellerWindow, Ripples, WaterRoute } from '../process/WaterMotion.js';
+import {
+  ImpellerWindow,
+  measuringPath,
+  Ripples,
+  WaterRoute,
+} from '../process/WaterMotion.js';
 import { WELL_ART_FILL } from '../intake/wellVisual.js';
 import {
   createContext,
   useContext,
   useId,
-  useRef,
-  useState,
+  useMemo,
   type PropsWithChildren,
 } from 'react';
 import {
@@ -19,7 +23,6 @@ import {
 } from '@dbl-scada/contracts';
 import { equipmentReading, valvePosition } from './wtpReadings.js';
 import { SampleAge } from './SampleAge.js';
-import { useBrowserLayoutEffect } from '../../components/layout/useMimicFit.js';
 
 export const SceneData = createContext<{
   state: WtpLiveState | null;
@@ -266,6 +269,7 @@ export function Part({
   status,
 }: {
   name:
+    | 'rotorBlades'
     | 'pumpBody'
     | 'blowerUnit'
     | 'fanRotor'
@@ -423,6 +427,14 @@ export function Strip({
     </g>
   );
 }
+const filterFormat = new Intl.NumberFormat('en-IN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const readingFormat = new Intl.NumberFormat('en-IN', {
+  maximumFractionDigits: 2,
+});
+
 export function Readout({
   id,
   x,
@@ -457,10 +469,8 @@ export function Readout({
           : r?.status === 'FAULT'
             ? 'FAULT'
             : '—'
-      : number.toLocaleString('en-IN', {
-          minimumFractionDigits: filterReading ? 2 : 0,
-          maximumFractionDigits: 2,
-        }) + (unit ? ' ' + unit : '');
+      : (filterReading ? filterFormat : readingFormat).format(number) +
+        (unit ? ' ' + unit : '');
   const numeric =
     number !== null && unit ? value.slice(0, -unit.length - 1) : value;
   const digits = Math.min(
@@ -736,58 +746,15 @@ export function Joint({
   angle?: number;
   union?: boolean;
 }) {
-  const m = useMaterial();
+  const { prefix } = useContext(SceneData);
   return (
-    <g
+    <use
+      href={'#' + prefix + (union ? 'socket' : 'tee')}
       data-wtp-fitting={union ? 'socket' : 'tee'}
       pointerEvents="none"
       aria-hidden="true"
       transform={`translate(${x} ${y}) rotate(${angle}) scale(${size / 8})`}
-    >
-      {union ? (
-        <g>
-          <rect
-            x="-5"
-            y="-3"
-            width="10"
-            height="6"
-            rx="1"
-            fill={m('steel')}
-            stroke="#50616a"
-            strokeWidth=".65"
-          />
-          <path d="M-4.5-1.8h9M-4.5 1.6h9" stroke="#f8fbfe" strokeWidth=".7" />
-        </g>
-      ) : (
-        <>
-          <path
-            d="M-8-4H8V4H6Q4 4 4 6V9H-4V6Q-4 4-6 4H-8Z"
-            fill={m('aluminium')}
-            stroke="#53606b"
-            strokeWidth=".7"
-          />
-          <path
-            d="M-7-2H7M-6 2Q-2 2-2 7"
-            stroke="white"
-            strokeWidth="1.1"
-            opacity=".85"
-            fill="none"
-          />
-          <path
-            d="M-7-5V5M7-5V5M-5 8H5"
-            stroke="#63747c"
-            strokeWidth="2"
-            fill="none"
-          />
-          <path
-            d="M-7.35-4V4M6.65-4V4M-4 7.6H4"
-            stroke="#e8f0f4"
-            strokeWidth=".8"
-            fill="none"
-          />
-        </>
-      )}
-    </g>
+    />
   );
 }
 
@@ -816,12 +783,10 @@ export function Pipe({
           ? 'forward'
           : 'reverse';
   const finish = pipeFinishes[tone];
-  const pathRef = useRef<SVGPathElement>(null);
   const active = dir === 'forward' || dir === 'reverse';
-  const [arrow, setArrow] = useState('');
-  useBrowserLayoutEffect(() => {
-    const line = pathRef.current;
-    if (!line || !active) return;
+  const arrow = useMemo(() => {
+    if (!active || typeof document === 'undefined') return;
+    const line = measuringPath(d);
     const length = line.getTotalLength();
     if (!length) return;
     const at = length - (arrowFromEnd ?? length / 2);
@@ -830,7 +795,7 @@ export function Pipe({
     const angle =
       (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI +
       (dir === 'reverse' ? 180 : 0);
-    setArrow('translate(' + a.x + ' ' + a.y + ') rotate(' + angle + ')');
+    return 'translate(' + a.x + ' ' + a.y + ') rotate(' + angle + ')';
   }, [active, dir, d, arrowFromEnd]);
   return (
     <g
@@ -850,12 +815,7 @@ export function Pipe({
           transform="translate(1.5 3)"
         />
       )}
-      <path
-        ref={pathRef}
-        d={d}
-        stroke={embedded ? 'none' : finish.rim}
-        strokeWidth={size}
-      />
+      <path d={d} stroke={embedded ? 'none' : finish.rim} strokeWidth={size} />
       {!embedded && (
         <>
           <path d={d} stroke={finish.underside} strokeWidth={size * 0.87} />
@@ -1430,15 +1390,16 @@ export function Tank({
               height={fasciaTop}
               fill={m(brickWall ? 'masonry' : 'aluminium')}
             />
-            {!brickWall &&
-              Array.from({ length: Math.ceil(fasciaTop / 6) }, (_, i) => (
-                <path
-                  key={i}
-                  d={'M0 ' + i * 6 + 'h8'}
-                  stroke="#b4c0c3"
-                  strokeWidth=".65"
-                />
-              ))}
+            {!brickWall && (
+              <path
+                d={Array.from(
+                  { length: Math.ceil(fasciaTop / 6) },
+                  (_, i) => 'M0 ' + i * 6 + 'h8',
+                ).join('')}
+                stroke="#b4c0c3"
+                strokeWidth=".65"
+              />
+            )}
           </g>
         ))}
         {!backwash && (

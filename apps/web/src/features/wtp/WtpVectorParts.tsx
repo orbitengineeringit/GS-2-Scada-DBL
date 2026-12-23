@@ -27,6 +27,70 @@ export const VectorParts = memo(function VectorParts({
     ));
   return (
     <>
+      <g id={prefix + 'rotorBlades'}>
+        {[22, 112, 202, 292].map((a) => (
+          <g key={a} transform={`rotate(${a})`}>
+            <path
+              d="M3-3L20-9Q24-10 25-6L26 4Q21 8 4 3Z"
+              fill={steel}
+              stroke="#30485a"
+              strokeWidth=".9"
+            />
+            <path
+              d="M4 1Q15 3 25-5L26 4Q18 8 4 3Z"
+              fill="#405a69"
+              opacity=".74"
+            />
+            <path
+              d="M5-2L22-8M6 1Q17 2 24-5"
+              stroke="#f7fdff"
+              strokeWidth="1.15"
+              fill="none"
+            />
+            <path d="M7-3L8 3" stroke="#566775" strokeWidth=".95" />
+          </g>
+        ))}
+      </g>
+      <g id={prefix + 'socket'}>
+        <rect
+          x="-5"
+          y="-3"
+          width="10"
+          height="6"
+          rx="1"
+          fill={steel}
+          stroke="#50616a"
+          strokeWidth=".65"
+        />
+        <path d="M-4.5-1.8h9M-4.5 1.6h9" stroke="#f8fbfe" strokeWidth=".7" />
+      </g>
+      <g id={prefix + 'tee'}>
+        <path
+          d="M-8-4H8V4H6Q4 4 4 6V9H-4V6Q-4 4-6 4H-8Z"
+          fill={alloy}
+          stroke="#53606b"
+          strokeWidth=".7"
+        />
+        <path
+          d="M-7-2H7M-6 2Q-2 2-2 7"
+          stroke="white"
+          strokeWidth="1.1"
+          opacity=".85"
+          fill="none"
+        />
+        <path
+          d="M-7-5V5M7-5V5M-5 8H5"
+          stroke="#63747c"
+          strokeWidth="2"
+          fill="none"
+        />
+        <path
+          d="M-7.35-4V4M6.65-4V4M-4 7.6H4"
+          stroke="#e8f0f4"
+          strokeWidth=".8"
+          fill="none"
+        />
+      </g>
       <g
         id={prefix + 'motor'}
         stroke="#122538"

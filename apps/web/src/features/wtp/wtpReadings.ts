@@ -93,6 +93,9 @@ export function signalLabel(id: WtpSignalId) {
   const label = name[0].toUpperCase() + name.slice(1);
   return /_level_pct$/.test(id) ? label + ' (%)' : label;
 }
+const readingFormat = new Intl.NumberFormat('en-IN', {
+  maximumFractionDigits: 2,
+});
 export function readingText(id: WtpSignalId, sample: IntakeSignal | undefined) {
   if (!sample || !available(sample)) return '—';
   const v: unknown = sample.value;
@@ -112,8 +115,9 @@ export function readingText(id: WtpSignalId, sample: IntakeSignal | undefined) {
   }
   const unit = signalUnit(id);
   return (
-    sample.value?.toLocaleString('en-IN', { maximumFractionDigits: 2 }) +
-    (unit ? ' ' + unit : '')
+    (typeof sample.value === 'number'
+      ? readingFormat.format(sample.value)
+      : sample.value?.toString()) + (unit ? ' ' + unit : '')
   );
 }
 const groups: Record<string, string[]> = {

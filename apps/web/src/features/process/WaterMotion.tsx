@@ -43,7 +43,94 @@ export function Ripples({
   );
 }
 
-// Sample once per geometry change. Each subpath stops at its fitting or pump.
+// Measuring a path in the live document can force style/layout for the entire
+// plant after each animation starts. Use the same SVG API in a layout-free document.
+let geometryDocument: Document | undefined;
+export function measuringPath(d: string) {
+  if (!geometryDocument) {
+    const scratch = document.implementation.createHTMLDocument('');
+    const probe = scratch.createElementNS('http://www.w3.org/2000/svg', 'path');
+    probe.setAttribute('d', 'M0 0H10');
+    // Some engines require a browsing context even for detached SVG paths.
+    try {
+      geometryDocument =
+        probe.getTotalLength() > 0 && probe.getPointAtLength(5).x > 0
+          ? scratch
+          : document;
+    } catch {
+      geometryDocument = document;
+    }
+  }
+  const path = geometryDocument.createElementNS(
+    'http://www.w3.org/2000/svg',
+    'path',
+  );
+  path.setAttribute('d', d);
+  return path;
+}
+
+// Keep only immutable geometry across navigation, never elements or live state.
+// Bound the cache by path data size too, since long headers have many samples.
+type WaveFrames = { d: string }[][];
+const waves = new Map<string, { frames: WaveFrames; size: number }>();
+const maxCharacters = 3_000_000;
+let characters = 0;
+
+type Point = { x: number; y: number };
+
+// SVG walks the path from the beginning for each getPointAtLength call.
+// A straight run has equal chord and arc lengths. Split at bends, retaining
+// the original one-unit tangent probes there and the full sample density.
+export function samplePipe(
+  path: { getPointAtLength(distance: number): Point },
+  length: number,
+  count: number,
+) {
+  const samples: { t: number; x: number; y: number; angle: number }[] = [];
+  function sample(first: number, last: number, start: Point, end: Point) {
+    const from = Math.max(0, (length * first) / count - 1);
+    const to = Math.min(length, (length * last) / count + 1);
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    // Allow for SVG's single precision coordinates on the large diagrams.
+    if (
+      (dx === 0 || dy === 0) &&
+      Math.abs(Math.abs(dx || dy) - (to - from)) < 0.0005
+    ) {
+      const angle = Math.atan2(dy, dx);
+      for (let i = first; i <= last; i++) {
+        const t = (length * i) / count;
+        const u = (t - from) / (to - from);
+        samples.push({ t, x: start.x + dx * u, y: start.y + dy * u, angle });
+      }
+    } else if (last - first >= 4) {
+      const mid = (first + last) >> 1;
+      sample(
+        first,
+        mid,
+        start,
+        path.getPointAtLength((length * mid) / count + 1),
+      );
+      sample(
+        mid + 1,
+        last,
+        path.getPointAtLength((length * (mid + 1)) / count - 1),
+        end,
+      );
+    } else {
+      for (let i = first; i <= last; i++) {
+        const t = (length * i) / count;
+        const a = i === first ? start : path.getPointAtLength(t - 1);
+        const b = i === last ? end : path.getPointAtLength(t + 1);
+        const { x, y } = path.getPointAtLength(t);
+        samples.push({ t, x, y, angle: Math.atan2(b.y - a.y, b.x - a.x) });
+      }
+    }
+  }
+  sample(0, count, path.getPointAtLength(0), path.getPointAtLength(length));
+  return samples;
+}
+
 function waveFrames(
   d: string,
   width: number,
@@ -51,42 +138,50 @@ function waveFrames(
   merge: boolean,
   inletWidth?: number,
 ) {
+  const key = [width, distance, merge, inletWidth, d].join('|');
+  const cached = waves.get(key);
+  if (cached) {
+    waves.delete(key);
+    waves.set(key, cached);
+    return cached.frames;
+  }
   // Two filled bands share the sampled centreline. Keep both edges inside
   // the bore and restart at each disconnected fitting.
   const layers = [Array<string>(9).fill(''), Array<string>(9).fill('')];
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   const wavelength = Math.max(46, width * 6);
   for (const segment of d.split(/(?=M)/)) {
-    path.setAttribute('d', segment);
+    const path = measuringPath(segment);
     const length = path.getTotalLength();
     if (!length) continue;
     const count = Math.ceil(length / (inletWidth ? 3 : 5));
-    const axis = path.getPointAtLength(length).y;
+    const centerline = samplePipe(path, length, count);
+    const axis = centerline[count].y;
     // Anchor a combined bend/header wave at its downstream end.
     const origin = inletWidth ? distance - length : distance;
-    const samples = Array.from({ length: count + 1 }, (_, i) => {
-      const t = (length * i) / count;
-      const a = path.getPointAtLength(Math.max(0, t - 1));
-      const b = path.getPointAtLength(Math.min(length, t + 1));
-      const point = path.getPointAtLength(t);
+    const samples = centerline.map(({ t, x, y, angle }) => {
       // Narrow a joining stream into the header instead of ending with a flat cap.
-      const u = Math.min(1, Math.max(0, (point.y - axis) / 16));
+      const u = Math.min(1, Math.max(0, (y - axis) / 16));
       const span = inletWidth
         ? width + (inletWidth - width) * u * u * (3 - 2 * u)
         : merge
           ? width * Math.min(1, (length - t) / 30)
           : width;
-      const angle = Math.atan2(b.y - a.y, b.x - a.x);
+      const normalX = span * Math.sin(angle);
+      const normalY = span * Math.cos(angle);
       return {
         t,
         at: (offset: number) =>
-          (point.x - span * offset * Math.sin(angle)).toFixed(2) +
+          (x - normalX * offset).toFixed(2) +
           ' ' +
-          (point.y + span * offset * Math.cos(angle)).toFixed(2),
+          (y + normalY * offset).toFixed(2),
       };
     });
+    const fixedEdge = samples
+      .map(({ at }) => at(0.405))
+      .reverse()
+      .join('L');
     layers.forEach((frames, k) => {
-      for (let j = 0; j < frames.length; j++) {
+      for (let j = 0; j < frames.length - 1; j++) {
         const near: string[] = [],
           far: string[] = [];
         for (const { t, at } of samples) {
@@ -97,16 +192,36 @@ function waveFrames(
             k * 1.9;
           const swell = Math.sin(phase) + 0.22 * Math.sin(2 * phase + 0.4);
           near.push(at(k ? -0.29 + 0.09 * swell : -0.06 + 0.16 * swell));
-          far.push(at(k ? 0.035 + 0.15 * Math.sin(phase - 0.94) : 0.405));
+          if (k) far.push(at(0.035 + 0.15 * Math.sin(phase - 0.94)));
         }
-        frames[j] += 'M' + near.join('L') + 'L' + far.reverse().join('L') + 'Z';
+        frames[j] +=
+          'M' +
+          near.join('L') +
+          'L' +
+          (k ? far.reverse().join('L') : fixedEdge) +
+          'Z';
       }
+      // The ninth keyframe closes the same full revolution.
+      frames[frames.length - 1] = frames[0];
     });
     distance += length;
   }
-  return layers.map((frames) =>
+  const frames = layers.map((frames) =>
     frames.map((line) => ({ d: 'path("' + line + '")' })),
   );
+  const size = frames
+    .flat()
+    .reduce((n, frame) => n + frame.d.length, key.length);
+  if (size <= maxCharacters) {
+    for (const [oldKey, old] of waves) {
+      if (characters + size <= maxCharacters && waves.size < 256) break;
+      waves.delete(oldKey);
+      characters -= old.size;
+    }
+    waves.set(key, { frames, size });
+    characters += size;
+  }
+  return frames;
 }
 
 function Wave({
@@ -134,13 +249,16 @@ function Wave({
     if (!el || !el.animate || !window.matchMedia) return;
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
     let animations: Animation[] = [];
+    let pending: number | undefined;
     function stop() {
+      if (pending !== undefined) window.cancelIdleCallback(pending);
+      pending = undefined;
       animations.forEach((animation) => animation.cancel());
       animations = [];
     }
-    function update() {
-      stop();
-      if (media.matches || !el) return;
+    function start() {
+      pending = undefined;
+      if (media.matches || !el?.isConnected) return;
       animations = waveFrames(d, size, distance, merge, inletWidth).map(
         (frames, i) => {
           const animation = el.children[i].animate(frames, {
@@ -152,6 +270,17 @@ function Wave({
           return animation;
         },
       );
+    }
+    function update() {
+      stop();
+      if (media.matches) return;
+      // The filled route and current reading paint first. Yield expensive
+      // sampling to idle time and cancel on stop, stale data or navigation.
+      if (window.requestIdleCallback) {
+        pending = window.requestIdleCallback(start, { timeout: 300 });
+      } else {
+        start();
+      }
     }
     update();
     media.addEventListener('change', update);
@@ -220,19 +349,19 @@ export function WaterRoute({
           ? 'Illustrative pipe fill'
           : evidence === 'backwash'
             ? 'Backwash path open · valve feedback, flow not metered'
-          : evidence === 'process'
-            ? 'Illustrative treatment route · no individual branch flow measurement'
-            : evidence === 'simulation'
-              ? 'Filter simulation'
-              : evidence === 'impeller'
-                ? 'Illustrative impeller flow'
-                : evidence === 'level'
-                  ? 'Illustrative outlet · falling tank level'
-                  : evidence === 'meter'
-                    ? 'Measured flow'
-                    : evidence === 'filter'
-                      ? 'Filter discharge · positive ROF'
-                      : 'Pump RUN · illustrative route, not measured flow'}
+            : evidence === 'process'
+              ? 'Illustrative treatment route · no individual branch flow measurement'
+              : evidence === 'simulation'
+                ? 'Filter simulation'
+                : evidence === 'impeller'
+                  ? 'Illustrative impeller flow'
+                  : evidence === 'level'
+                    ? 'Illustrative outlet · falling tank level'
+                    : evidence === 'meter'
+                      ? 'Measured flow'
+                      : evidence === 'filter'
+                        ? 'Filter discharge · positive ROF'
+                        : 'Pump RUN · illustrative route, not measured flow'}
       </title>
       {!waveOnly && (
         <>

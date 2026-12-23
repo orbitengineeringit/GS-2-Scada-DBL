@@ -5,6 +5,8 @@ import { useAuth } from '../../context/AuthContext.js';
 import { useTheme } from '../../context/ThemeContext.js';
 import { processSections } from './processSections.js';
 import './processHeader.css';
+import orbitMark from '../../assets/orbit-header.webp';
+import dblMark from '../../assets/dbl-mark.webp';
 import { useLiveTelemetryStore } from '../../features/live/useLiveTelemetry.js';
 import {
   Home,
@@ -19,7 +21,7 @@ import {
 
 const DblLogoIcon: React.FC<{ className?: string }> = ({ className = 'w-8 h-8' }) => (
   <img
-    src="/assets/dbl-swirl-logo.png"
+    src={dblMark}
     alt="DBL Logo"
     className={`object-contain flex-shrink-0 ${className}`}
   />
@@ -173,7 +175,7 @@ export const AppHeader: React.FC = () => {
                     key={link.to}
                     to={scope.link(link.to)}
                     className={() =>
-                      `flex items-center gap-2 min-h-[44px] px-3 xl:px-4 py-2 text-xs xl:text-[13.5px] transition-all rounded-xl cursor-pointer whitespace-nowrap ${
+                      `flex items-center gap-2 min-h-[44px] px-3 xl:px-4 py-2 text-xs xl:text-[13.5px] rounded-xl cursor-pointer whitespace-nowrap ${
                         isMatch
                           ? 'bg-[#e0f2fe] text-[#0284c7] dark:bg-blue-900/50 dark:text-blue-300 font-bold shadow-2xs'
                           : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 font-medium'
@@ -193,7 +195,13 @@ export const AppHeader: React.FC = () => {
             </nav>
 
             <div className="orbit-credit flex items-center gap-2 shrink-0 text-slate-500 dark:text-slate-300">
-  <img src="/assets/orbit-engineering-solutions.png" alt="Orbit" width="40" height="40" />
+  <img
+    src={orbitMark}
+    srcSet={`${orbitMark} 4x, /assets/orbit-engineering-solutions.png 25x`}
+    alt="Orbit"
+    width="40"
+    height="40"
+  />
   <span>Powered By <strong className="text-slate-800 dark:text-slate-100">Orbit Engineering Solutions</strong></span>
 </div>
 

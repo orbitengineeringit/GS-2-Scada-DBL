@@ -11,6 +11,34 @@ export default defineConfig({
   },
   build: {
     sourcemap: false,
+    // Keep the small masthead and login ribbon in the first paint. These are
+    // lossless derivatives. The full background photo is requested separately.
+    assetsInlineLimit(file) {
+      if (/\/(dbl-mark|orbit-login|login-wave)\.webp$/.test(file)) return true;
+    },
+    rollupOptions: {
+      output: {
+        // Avoid a separate RTT for every small shared icon or station helper.
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          if (
+            /\/node_modules\/(react|react-dom|react-router(-dom)?|@remix-run\/router|scheduler|lucide-react)\//.test(
+              id,
+            )
+          )
+            return 'ui';
+          if (
+            id.includes('/packages/contracts/') ||
+            id.includes('/features/live/') ||
+            /\/(ohtMetadata|usePlantScope|ipsSource|readings|tokens)\.[tj]sx?$/.test(
+              id,
+            ) ||
+            /\/tank-(flow|no-flow|gallery)\.webp$/.test(id)
+          )
+            return 'stations';
+        },
+      },
+    },
   },
   server: {
     port: 5173,

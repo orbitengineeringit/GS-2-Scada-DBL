@@ -1,50 +1,37 @@
-import React, { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+} from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.js';
 import { ThemeProvider } from './context/ThemeContext.js';
-import { AppLayout } from './components/layout/AppLayout.js';
 import { LoginPage } from './pages/LoginPage.js';
-import { DashboardPage } from './pages/DashboardPage.js';
-import { OHTGridPage } from './pages/OHTGridPage.js';
-const IpsPage = lazy(() => import('./features/ips/IpsPage.js'));
-
-const IntakePage = lazy(() =>
-  import('./features/intake/IntakePage.js').then((m) => ({ default: m.IntakePage }))
-);
-const WtpPage = lazy(() =>
-  import('./features/wtp/WtpPage.js').then((module) => ({ default: module.WtpPage }))
-);
-
-const OHTDetailPage = lazy(() =>
-  import('./pages/OHTDetailPage.js').then((m) => ({ default: m.OHTDetailPage }))
-);
-const AlarmsPage = lazy(() =>
-  import('./pages/AlarmsPage.js').then((m) => ({ default: m.AlarmsPage }))
-);
-const HistoryPage = lazy(() =>
-  import('./pages/HistoryPage.js').then((m) => ({ default: m.HistoryPage }))
-);
-
-const RouteLoadingFallback: React.FC<{ message?: string }> = ({
-  message = 'Loading SCADA view...',
-}) => (
-  <div
-    role="status"
-    aria-live="polite"
-    className="min-h-[50dvh] flex items-center justify-center p-6"
-  >
-    <div className="flex flex-col items-center gap-3">
-      <div className="w-8 h-8 border-3 border-scada-primary/30 border-t-scada-primary rounded-full animate-spin" />
-      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 font-mono">
-        {message}
-      </span>
-    </div>
-  </div>
-);
+import { ViewBoundary } from './components/layout/ViewBoundary.js';
+import {
+  AppLayout,
+  DashboardPage,
+  IntakePage,
+  WtpPage,
+  IpsPage,
+  OHTGridPage,
+  OHTDetailPage,
+  AlarmsPage,
+  HistoryPage,
+  pageFor,
+} from './lib/views.js';
 
 // Route Guard checking server session authentication
 const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, isLoading } = useAuth();
+
+  const { pathname } = useLocation();
+  // Direct links should request the view and the authenticated layout in parallel.
+  useEffect(() => {
+    if (isAuthenticated) void pageFor(pathname)?.warm();
+  }, [isAuthenticated, pathname]);
 
   if (isLoading) {
     return (
@@ -84,53 +71,25 @@ export const App: React.FC = () => {
               path="/"
               element={
                 <RequireAuth>
-                  <AppLayout />
+                  <ViewBoundary>
+                    <AppLayout />
+                  </ViewBoundary>
                 </RequireAuth>
               }
             >
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="dashboard" element={<DashboardPage />} />
-              <Route path="intake" element={
-                <Suspense fallback={<RouteLoadingFallback message="Loading intake process..." />}>
-                  <IntakePage />
-                </Suspense>
-              } />
-              <Route path="wtp" element={
-                <Suspense fallback={<RouteLoadingFallback message="Loading water treatment plant..." />}>
-                  <WtpPage />
-                </Suspense>
-              } />
-              <Route path="ips" element={<Navigate to="/ips/IPS-01" replace />} />
-              <Route path="ips/:station" element={
-                <Suspense fallback={<RouteLoadingFallback message="Loading IPS..." />}>
-                  <IpsPage />
-                </Suspense>
-              } />
+              <Route path="intake" element={<IntakePage />} />
+              <Route path="wtp" element={<WtpPage />} />
+              <Route
+                path="ips"
+                element={<Navigate to="/ips/IPS-01" replace />}
+              />
+              <Route path="ips/:station" element={<IpsPage />} />
               <Route path="oht" element={<OHTGridPage />} />
-              <Route
-                path="oht/:ohtId"
-                element={
-                  <Suspense fallback={<RouteLoadingFallback message="Loading OHT process..." />}>
-                    <OHTDetailPage />
-                  </Suspense>
-                }
-              />
-              <Route
-                path="alarms"
-                element={
-                  <Suspense fallback={<RouteLoadingFallback message="Loading alarm console..." />}>
-                    <AlarmsPage />
-                  </Suspense>
-                }
-              />
-              <Route
-                path="history"
-                element={
-                  <Suspense fallback={<RouteLoadingFallback message="Loading historical records..." />}>
-                    <HistoryPage />
-                  </Suspense>
-                }
-              />
+              <Route path="oht/:ohtId" element={<OHTDetailPage />} />
+              <Route path="alarms" element={<AlarmsPage />} />
+              <Route path="history" element={<HistoryPage />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Route>
           </Routes>
