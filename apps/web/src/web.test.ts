@@ -78,9 +78,9 @@ describe('SCADA UI Engineering Verification', () => {
     expect(tokensStr).not.toContain('mandla');
   });
 
-  it('A04: Exactly 19 OHTs configured for UI grid', () => {
-    expect(CONFIGURED_OHTS).toHaveLength(19);
-    expect(OHT_IDS).toHaveLength(19);
+  it('A04: Exactly 23 OHTs configured for UI grid', () => {
+    expect(CONFIGURED_OHTS).toHaveLength(23);
+    expect(OHT_IDS).toHaveLength(23);
     expect(CONFIGURED_OHTS.map((o) => o.id)).toEqual([
       'OHT-01',
       'OHT-02',
@@ -101,6 +101,10 @@ describe('SCADA UI Engineering Verification', () => {
       'OHT-17',
       'OHT-18',
       'OHT-19',
+      'OHT-20',
+      'OHT-21',
+      'OHT-22',
+      'OHT-23',
     ]);
   });
 
@@ -1883,7 +1887,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(oht04Html).not.toContain('Stopped');
   });
 
-  it('Google Maps Location Links: exact OHT-01..OHT-19 URLs and multicolor pin SVG SSR', async () => {
+  it('Google Maps Location Links: exact OHT-01..OHT-23 URLs and multicolor pin SVG SSR', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const fs = await import('node:fs');
@@ -1915,9 +1919,13 @@ describe('SCADA UI Engineering Verification', () => {
       { id: 'OHT-17', name: 'OHT N09 Devran', lat: 24.389512, lng: 75.388214 },
       { id: 'OHT-18', name: 'OHT N11 Bhagori', lat: 24.45327, lng: 75.35654 },
       { id: 'OHT-19', name: 'OHT S24 Vishanya', lat: 24.347082, lng: 75.05651 },
+      { id: 'OHT-20', name: 'OHT N62-1 Rewali', lat: 24.461282, lng: 74.972202 },
+      { id: 'OHT-21', name: 'OHT N62-2 Piplon', lat: 24.475214, lng: 74.979919 },
+      { id: 'OHT-22', name: 'OHT N64 Girdoda', lat: 24.459778, lng: 74.94631 },
+      { id: 'OHT-23', name: 'OHT N54 Boradiyakala', lat: 24.4598, lng: 74.94595 },
     ] as const;
 
-    expect(expectedCoords).toHaveLength(19);
+    expect(expectedCoords).toHaveLength(23);
 
     for (const item of expectedCoords) {
       const expectedUrl = `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`;

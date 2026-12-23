@@ -371,7 +371,7 @@ export const OHTGridPage: React.FC = () => {
       stale,
       low,
       offline,
-      total: tanks.length || 19,
+      total: tanks.length || 23,
     };
   }, [tanks]);
 
@@ -397,7 +397,7 @@ export const OHTGridPage: React.FC = () => {
     };
   }, [statusCounts]);
 
-  const sortLabel = GRID_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? 'Default (OHT-01..19)';
+  const sortLabel = GRID_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? 'Default (OHT-01..23)';
 
   return (
     <div className="space-y-4 pb-6 min-w-0">
@@ -837,7 +837,7 @@ export const OHTGridPage: React.FC = () => {
       )}
 
       {/* ======================================================== */}
-      {/* 3. 19 OHT CARDS GRID (1 / 2 / 3 / 4 Columns Fluid)        */}
+      {/* 3. 23 OHT CARDS GRID (1 / 2 / 3 / 4 Columns Fluid)        */}
       {/* ======================================================== */}
       {filteredTanks.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center">
@@ -1150,7 +1150,7 @@ export const OHTGridPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Analytics Card 3: Live Flow Summary (OHT-01..19) */}
+        {/* Analytics Card 3: Live Flow Summary (OHT-01..23) */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center min-w-0">
@@ -1170,7 +1170,7 @@ export const OHTGridPage: React.FC = () => {
                   const maxKld = Math.max(100, ...flowTanks.map((t) => t.flowKld ?? 0));
                   const step = flowTanks.length > 1 ? 244 / (flowTanks.length - 1) : 0;
                   const barWidth =
-                    flowTanks.length > 1 ? Math.min(12, Math.max(8, step * 0.62)) : 12;
+                    flowTanks.length > 1 ? Math.min(12, Math.max(6, step * 0.62)) : 12;
                   return flowTanks.map((t, i) => {
                     const x = 34 + i * step;
                     const h = t.flowKld !== null ? Math.max(2, (t.flowKld / maxKld) * 85) : 0;
