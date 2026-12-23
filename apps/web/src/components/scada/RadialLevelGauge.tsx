@@ -26,13 +26,12 @@ export const RadialLevelGauge: React.FC<RadialLevelGaugeProps> = ({
   const valid = value !== null && value !== undefined && Number.isFinite(value);
   const clamped = valid ? Math.max(0, Math.min(100, value!)) : 0;
 
+  const displayStatus = status === 'STALE' ? 'LIVE' : status;
   let strokeColor = '#0284c7';
-  if (!valid || status === 'OFFLINE') {
+  if (!valid || displayStatus === 'OFFLINE') {
     strokeColor = '#94a3b8'; // Slate 400
-  } else if (status === 'FAULT') {
+  } else if (displayStatus === 'FAULT') {
     strokeColor = '#ef4444'; // Red 500
-  } else if (status === 'STALE') {
-    strokeColor = '#f59e0b'; // Amber 500
   } else if (clamped < 64) {
     strokeColor = '#ef4444'; // Red 500
   } else if (clamped < 70) {
@@ -41,7 +40,7 @@ export const RadialLevelGauge: React.FC<RadialLevelGaugeProps> = ({
     strokeColor = '#0284c7'; // Sky/Blue 600 (>= 70%)
   }
 
-  const ariaValueText = valid ? `${clamped.toFixed(1)}% (${status})` : `Unavailable (${status})`;
+  const ariaValueText = valid ? `${clamped.toFixed(1)}% (${displayStatus})` : `Unavailable (${displayStatus})`;
 
   if (mode === 'arc') {
     // Horseshoe 240-degree arc mode

@@ -144,11 +144,6 @@ function decorateTankCard(item: OhtGridCardItem): DecoratedTankCard {
   if (item.isOffline) {
     badgeText = 'OFFLINE';
     ringColor = '#94a3b8';
-  } else if (item.isStale) {
-    badgeText = 'STALE';
-    ringColor = '#f97316';
-    badgeClass = 'bg-[#ffedd5] text-[#c2410c] dark:bg-orange-950/60 dark:text-orange-300';
-    dotClass = 'bg-[#f97316]';
   } else if (item.isDemo) {
     badgeText = 'DEMO';
     ringColor = item.levelVal !== null && item.levelVal < 25 ? '#ef4444' : '#8b5cf6';
@@ -244,7 +239,7 @@ export const OHTGridPage: React.FC = () => {
 
   const {
     avgLevel, avgFlow, totalFlow, validLevelCount, liveCount, demoCount,
-    staleCount, offlineCount, alarmTankCount,
+    offlineCount, alarmTankCount,
   } = useMemo(() => summarizeGrid(tanks), [tanks]);
   const statusOptions = demoCount || statusFilter === 'Demo'
     ? [...GRID_STATUS_OPTIONS, 'Demo' as const]
@@ -285,7 +280,7 @@ export const OHTGridPage: React.FC = () => {
     let over90 = 0;
 
     tanks.forEach((t) => {
-      if (t.isStale || t.isOffline || t.levelPctRaw === null) return;
+      if (t.isOffline || t.levelPctRaw === null) return;
       if (t.levelPctRaw < 25) under25++;
       else if (t.levelPctRaw < 60) from25to60++;
       else if (t.levelPctRaw < 90) from60to90++;
@@ -306,13 +301,11 @@ export const OHTGridPage: React.FC = () => {
   // Status donut analytics counts
   const statusCounts = useMemo(() => {
     let live = 0;
-    let stale = 0;
     let low = 0;
     let offline = 0;
 
     tanks.forEach((t) => {
       if (t.isOffline) offline++;
-      else if (t.isStale) stale++;
       else if (t.isDemo) return;
       else if (t.levelPctRaw !== null && t.levelPctRaw < 25) low++;
       else live++;
@@ -320,7 +313,6 @@ export const OHTGridPage: React.FC = () => {
 
     return {
       live,
-      stale,
       low,
       offline,
       demo: demoCount,
@@ -333,7 +325,6 @@ export const OHTGridPage: React.FC = () => {
     const c = 238.76;
     const total = statusCounts.total;
     const n = (statusCounts.live / total) * c;
-    const m = (statusCounts.stale / total) * c;
     const l = (statusCounts.low / total) * c;
     const o = (statusCounts.offline / total) * c;
 
@@ -341,14 +332,12 @@ export const OHTGridPage: React.FC = () => {
       circumference: c,
       liveLen: n,
       liveOffset: 0,
-      staleLen: m,
-      staleOffset: -n,
       lowLen: l,
-      lowOffset: -(n + m),
+      lowOffset: -n,
       offlineLen: o,
-      offlineOffset: -(n + m + l),
+      offlineOffset: -(n + l),
       demoLen: (statusCounts.demo / total) * c,
-      demoOffset: -(n + m + l + o),
+      demoOffset: -(n + l + o),
     };
   }, [statusCounts]);
 
@@ -460,7 +449,7 @@ export const OHTGridPage: React.FC = () => {
               <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
                 {liveCount === tanks.length
                   ? `All ${tanks.length} OHTs Online`
-                  : `${demoCount ? demoCount + ' Demo · ' : ''}${staleCount} Stale · ${offlineCount} Offline`}
+                  : `${demoCount ? demoCount + ' Demo · ' : ''}${offlineCount} Offline`}
               </div>
             </div>
           </div>
@@ -576,8 +565,6 @@ export const OHTGridPage: React.FC = () => {
                   ? tanks.length
                   : opt === 'Live'
                   ? liveCount
-                  : opt === 'Stale'
-                  ? staleCount
                   : opt === 'Offline'
                   ? offlineCount
                   : opt === 'Demo'
@@ -1038,18 +1025,6 @@ export const OHTGridPage: React.FC = () => {
                     strokeDashoffset={donutSegments.liveOffset}
                   />
                 )}
-                {donutSegments.staleLen > 0 && (
-                  <circle
-                    cx="56"
-                    cy="56"
-                    r="38"
-                    fill="none"
-                    stroke="#f97316"
-                    strokeWidth="15"
-                    strokeDasharray={`${donutSegments.staleLen} ${donutSegments.circumference}`}
-                    strokeDashoffset={donutSegments.staleOffset}
-                  />
-                )}
                 {donutSegments.lowLen > 0 && (
                   <circle
                     cx="56"
@@ -1101,13 +1076,6 @@ export const OHTGridPage: React.FC = () => {
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0" />
-                <span className="text-slate-600 dark:text-slate-300 font-medium">Stale</span>
-                <span className="font-bold text-slate-900 dark:text-white ml-auto tabular-nums">
-                  {statusCounts.stale} ({Math.round((statusCounts.stale / statusCounts.total) * 100)}%)
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
                 <span className="text-slate-600 dark:text-slate-300 font-medium">Low (&lt;25%)</span>
                 <span className="font-bold text-slate-900 dark:text-white ml-auto tabular-nums">
@@ -1141,7 +1109,7 @@ export const OHTGridPage: React.FC = () => {
               <svg viewBox="0 0 300 130" className="w-full h-full overflow-visible select-none">
                 <line x1="30" y1="105" x2="292" y2="105" stroke="#e2e8f0" className="dark:stroke-slate-800" />
                 {(() => {
-                  const flowTanks = tanks.filter((t) => t.hasFlowMeter && !t.isStale && !t.isOffline);
+                  const flowTanks = tanks.filter((t) => t.hasFlowMeter && !t.isOffline);
                   const maxKld = Math.max(100, ...flowTanks.map((t) => t.flowKld ?? 0));
                   const step = flowTanks.length > 1 ? 244 / (flowTanks.length - 1) : 0;
                   const barWidth =

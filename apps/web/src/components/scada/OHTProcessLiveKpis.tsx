@@ -92,13 +92,6 @@ export function getQualityBadge(
         'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700',
     };
   }
-  if (ohtStatus === 'STALE') {
-    return {
-      label: 'Stale',
-      className:
-        'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60',
-    };
-  }
   if (ohtStatus === 'FAULT' || quality === 'bad') {
     return {
       label: 'Fault',

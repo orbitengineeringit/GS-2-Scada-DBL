@@ -193,7 +193,7 @@ describe('Intake incomer helpers', () => {
 
     state.signals.incom1_voltage_v = fresh(6433.6, 'STALE');
     expect(incomerVisualState(state, inc1)).toMatchObject({
-      mode: 'STALE',
+      mode: 'OFFLINE',
       energized: false,
       loaded: false,
     });
@@ -298,7 +298,7 @@ describe('Intake incomer helpers', () => {
     });
     expect(plantStatus(live29, true)).toBe('LIVE');
 
-    // STALE, OFFLINE, FAULT, and non-missing UNKNOWN on optional tags must still degrade status
+    // Aged STALE signals stay treated as LIVE (no STALE UI state); OFFLINE/FAULT/bad UNKNOWN still degrade status
     const staleInc = baseState();
     staleInc.signals.incom1_voltage_v = fresh(6433.6, 'STALE', 'good');
     expect(getStationStatusSummary(staleInc)).toMatchObject({
@@ -306,7 +306,7 @@ describe('Intake incomer helpers', () => {
       liveCount: 19,
       staleCount: 1,
     });
-    expect(plantStatus(staleInc, true)).toBe('PARTIAL');
+    expect(plantStatus(staleInc, true)).toBe('LIVE');
 
     const offlinePf = baseState();
     offlinePf.signals.pump2_pf = fresh(null, 'OFFLINE', 'missing');
@@ -429,8 +429,9 @@ describe('IntakeIncomersPanel', () => {
     const html = renderToStaticMarkup(
       <IntakeIncomersPanel state={state} now={NOW} onSelect={() => {}} />,
     );
-    expect(html).toContain('data-incomer-mode="STALE"');
+    expect(html).toContain('data-incomer-mode="OFFLINE"');
     expect(html).toContain('data-incomer-mode="FAULT"');
+    expect(html).not.toContain('STALE');
     expect(html).not.toContain('data-bus-pulse=');
     expect(html).not.toContain('6,433.6');
     expect(html).not.toContain('90,000');
@@ -601,7 +602,7 @@ describe('PumpElectricalGrid', () => {
       <PumpElectricalGrid state={state} onSelect={() => {}} />,
     );
     expect(faultHtml).toContain('data-status="FAULT">FAULT');
-    expect(faultHtml).toContain('data-status="STALE">STALE');
+    expect(faultHtml).not.toContain('STALE');
     assertCleanClientCopy(faultHtml);
   });
 });

@@ -221,16 +221,13 @@ export function incomerVisualState(
   ) {
     return { mode: 'FAULT', label: 'FAULT', energized: false, loaded: false };
   }
-  if (voltage?.status === 'OFFLINE') {
+  if (voltage?.status === 'OFFLINE' || voltage?.status === 'STALE') {
     return {
       mode: 'OFFLINE',
       label: 'OFFLINE',
       energized: false,
       loaded: false,
     };
-  }
-  if (voltage?.status === 'STALE') {
-    return { mode: 'STALE', label: 'STALE', energized: false, loaded: false };
   }
   if (isAwaitingPoll(voltage)) {
     return {
@@ -261,11 +258,10 @@ export function incomerMetricStatus(reading: Reading): string {
     return 'FAULT';
   }
   if (reading.status === 'OFFLINE') return 'OFFLINE';
-  if (reading.status === 'STALE') return 'STALE';
   if (isAwaitingPoll(reading)) return 'Awaiting poll';
   if (reading.status === 'DEMO' && available(reading)) return 'DEMO';
-  if (reading.status === 'LIVE' && available(reading)) return 'LIVE';
-  return 'PENDING';
+  if ((reading.status === 'LIVE' || reading.status === 'STALE') && available(reading)) return 'LIVE';
+  return reading.status === 'STALE' ? 'OFFLINE' : 'PENDING';
 }
 
 export function incomerSummaryText(

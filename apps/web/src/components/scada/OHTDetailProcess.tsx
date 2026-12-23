@@ -72,13 +72,6 @@ function getQualityPill(quality: SensorQuality | undefined, status: OhtLiveState
         'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
     };
   }
-  if (status === 'STALE') {
-    return {
-      label: 'Stale',
-      className:
-        'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800',
-    };
-  }
   return {
     label: status === 'DEMO' ? 'Demo' : 'Live',
     className:
@@ -198,7 +191,8 @@ export const OHTDetailProcess = React.memo(function OHTDetailProcess({
 }: OHTDetailProcessProps) {
   const dark = useTheme().theme === 'dark';
   const uniqueId = useId().replace(/:/g, '');
-  const { metrics, status } = state;
+  const { metrics } = state;
+  const status = state.status === 'STALE' ? 'LIVE' : state.status;
   const storePipeFlow = useOhtPipeFlowState(metadata.id as OhtId);
   const pipeFlow = pipeFlowProp ?? storePipeFlow;
 
@@ -526,15 +520,12 @@ export const OHTDetailProcess = React.memo(function OHTDetailProcess({
       ? 'LIVE'
       : status === 'DEMO'
       ? 'DEMO'
-      : status === 'STALE'
-      ? 'STALE'
       : status === 'FAULT'
       ? 'FAULT'
       : 'OFFLINE';
 
   const statusDarkTone = {
     LIVE: 'dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
-    STALE: 'dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
     FAULT: 'dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800',
     DEMO: 'dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800',
     OFFLINE: 'dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
@@ -789,8 +780,6 @@ export const OHTDetailProcess = React.memo(function OHTDetailProcess({
                 className={`shrink-0 px-2.5 py-0.5 text-[11px] font-bold uppercase rounded-md border ${
                   status === 'LIVE'
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
-                    : status === 'STALE'
-                    ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
                     : status === 'FAULT'
                     ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
                     : status === 'DEMO'
@@ -811,8 +800,6 @@ export const OHTDetailProcess = React.memo(function OHTDetailProcess({
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold border ${
                 status === 'LIVE'
                   ? 'bg-[#dcfce7] text-[#15803d] border-[#bbf7d0] dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
-                  : status === 'STALE'
-                  ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
                   : status === 'FAULT'
                   ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
                   : status === 'DEMO'
@@ -824,8 +811,6 @@ export const OHTDetailProcess = React.memo(function OHTDetailProcess({
                 className={`w-2 h-2 rounded-full ${
                   status === 'LIVE'
                     ? 'bg-[#16a34a]'
-                    : status === 'STALE'
-                    ? 'bg-amber-500'
                     : status === 'FAULT'
                     ? 'bg-rose-500'
                     : status === 'DEMO'
@@ -837,8 +822,6 @@ export const OHTDetailProcess = React.memo(function OHTDetailProcess({
                 ? 'Online (Live)'
                 : status === 'DEMO'
                 ? 'Demo Mode'
-                : status === 'STALE'
-                ? 'Stale'
                 : status === 'FAULT'
                 ? 'Fault'
                 : 'Offline'}
@@ -1137,8 +1120,6 @@ export const OHTDetailProcess = React.memo(function OHTDetailProcess({
               className={`shrink-0 px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-md border ${statusDarkTone} ${
                 status === 'LIVE'
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : status === 'STALE'
-                  ? 'bg-amber-50 text-amber-700 border-amber-200'
                   : status === 'FAULT'
                   ? 'bg-rose-50 text-rose-700 border-rose-200'
                   : status === 'DEMO'
@@ -1165,8 +1146,6 @@ export const OHTDetailProcess = React.memo(function OHTDetailProcess({
             className={`inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full text-[12px] font-semibold border ${statusDarkTone} ${
               status === 'LIVE'
                 ? 'bg-[#dcfce7] text-[#16a34a] border-[#bbf7d0]'
-                : status === 'STALE'
-                ? 'bg-amber-50 text-amber-700 border-amber-200'
                 : status === 'FAULT'
                 ? 'bg-rose-50 text-rose-700 border-rose-200'
                 : status === 'DEMO'
@@ -1178,8 +1157,6 @@ export const OHTDetailProcess = React.memo(function OHTDetailProcess({
               className={`w-1.5 h-1.5 rounded-full ${
                 status === 'LIVE'
                   ? 'bg-[#16a34a]'
-                  : status === 'STALE'
-                  ? 'bg-amber-500'
                   : status === 'FAULT'
                   ? 'bg-rose-500'
                   : status === 'DEMO'
@@ -1191,8 +1168,6 @@ export const OHTDetailProcess = React.memo(function OHTDetailProcess({
               ? 'Online (Live)'
               : status === 'DEMO'
               ? 'Demo Mode'
-              : status === 'STALE'
-              ? 'Stale'
               : status === 'FAULT'
               ? 'Fault'
               : 'Offline'}

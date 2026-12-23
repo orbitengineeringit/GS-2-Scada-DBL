@@ -236,7 +236,6 @@ export function formatStationStatusNote(
   }
   const parts = [`${summary.liveCount}/${summary.mappedCount} live`];
   if (summary.faultCount > 0) parts.push(`${summary.faultCount} fault`);
-  if (summary.staleCount > 0) parts.push(`${summary.staleCount} stale`);
   if (summary.offlineCount > 0) parts.push(`${summary.offlineCount} offline`);
   if (summary.unavailableCount > 0)
     parts.push(`${summary.unavailableCount} unavailable`);
@@ -268,22 +267,14 @@ export function plantStatus(
   const summary = getStationStatusSummary(state);
   if (!summary.mappedCount) return 'UNMAPPED';
   if (!connected) {
-    return summary.offlineCount === summary.mappedCount ? 'OFFLINE' : 'STALE';
-  }
-  if (summary.liveCount === summary.mappedCount) return 'LIVE';
-  if (summary.liveCount > 0) return 'PARTIAL';
-  if (summary.offlineCount === summary.mappedCount) return 'OFFLINE';
-  if (summary.staleCount === summary.mappedCount) return 'STALE';
-  if (summary.faultCount === summary.mappedCount) return 'FAULT';
-  if (
-    summary.offlineCount >= summary.staleCount &&
-    summary.offlineCount >= summary.faultCount &&
-    summary.offlineCount > 0
-  ) {
     return 'OFFLINE';
   }
-  if (summary.staleCount >= summary.faultCount && summary.staleCount > 0) {
-    return 'STALE';
+  if (summary.liveCount + summary.staleCount === summary.mappedCount) return 'LIVE';
+  if (summary.liveCount + summary.staleCount > 0) return 'PARTIAL';
+  if (summary.offlineCount === summary.mappedCount) return 'OFFLINE';
+  if (summary.faultCount === summary.mappedCount) return 'FAULT';
+  if (summary.offlineCount >= summary.faultCount && summary.offlineCount > 0) {
+    return 'OFFLINE';
   }
   if (summary.faultCount > 0) return 'FAULT';
   return 'UNKNOWN';

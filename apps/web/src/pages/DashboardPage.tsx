@@ -65,7 +65,7 @@ function OhtOverview() {
             ? 'PARTIAL'
             : 'OFFLINE';
 
-  // Group tanks by level brackets strictly from live/demo valid telemetry (excluding STALE/OFFLINE)
+  // Group tanks by level brackets strictly from live/demo valid telemetry (excluding OFFLINE)
   const { highTanks, midHighTanks, midLowTanks, lowTanks, offlineTanks } =
     useMemo(() => {
       let high = 0;
@@ -78,7 +78,9 @@ function OhtOverview() {
         const s = ohtsState[id];
         const lvl = s?.metrics?.level_pct;
         const isLiveOrDemo =
-          wsConnected && s && (s.status === 'LIVE' || s.status === 'DEMO');
+          wsConnected &&
+          s &&
+          (s.status === 'LIVE' || s.status === 'STALE' || s.status === 'DEMO');
         const isQualityOk = s?.quality?.level_pct === 'good';
         if (
           isLiveOrDemo &&
@@ -472,7 +474,7 @@ function OhtOverview() {
               <div className="flex items-center justify-between gap-3">
                 <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
                   <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600" />
-                  Offline / Stale
+                  Offline
                 </span>
                 <span className="font-bold text-slate-600 dark:text-slate-300 tabular-nums">
                   {offlineTanks}

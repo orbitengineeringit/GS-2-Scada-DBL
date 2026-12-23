@@ -33,14 +33,11 @@ interface MultiProps {
 type OhtAssetSelectorProps = SingleProps | MultiProps;
 
 function getStatusDotClass(status: string, isSelected: boolean): string {
-  if (status === 'LIVE') {
+  if (status === 'LIVE' || status === 'STALE') {
     return isSelected ? 'bg-emerald-300 ring-2 ring-white/40' : 'bg-emerald-500';
   }
   if (status === 'DEMO') {
     return isSelected ? 'bg-purple-200 ring-2 ring-white/40' : 'bg-purple-500';
-  }
-  if (status === 'STALE') {
-    return isSelected ? 'bg-amber-300' : 'bg-amber-500';
   }
   return isSelected ? 'bg-slate-200' : 'bg-slate-400';
 }

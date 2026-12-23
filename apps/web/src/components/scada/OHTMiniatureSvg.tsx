@@ -24,8 +24,6 @@ export const OHTMiniatureSvg: React.FC<OHTMiniatureSvgProps> = ({
   let waterColor = '#0669D4';
   if (!valid || status === 'OFFLINE') {
     waterColor = '#94A3B8';
-  } else if (status === 'STALE') {
-    waterColor = '#64748B';
   } else if (status === 'FAULT') {
     waterColor = '#EA4D4D';
   } else if (status === 'DEMO') {

@@ -462,13 +462,11 @@ export function Readout({
     (r?.status === 'STALE' || r?.status === 'OFFLINE') && r.sampledAt;
   const value =
     number === null
-      ? r?.status === 'STALE'
-        ? 'STALE'
-        : r?.status === 'OFFLINE'
-          ? 'OFFLINE'
-          : r?.status === 'FAULT'
-            ? 'FAULT'
-            : '—'
+      ? r?.status === 'OFFLINE'
+        ? 'OFFLINE'
+        : r?.status === 'FAULT'
+          ? 'FAULT'
+          : '—'
       : (filterReading ? filterFormat : readingFormat).format(number) +
         (unit ? ' ' + unit : '');
   const numeric =

@@ -3,6 +3,8 @@ export function displayStatus(value?: string | null): string {
   switch (value?.trim().toUpperCase()) {
     case 'PARTIAL':
       return 'Data available';
+    case 'STALE':
+      return 'LIVE';
     case 'WAITING':
       return 'Connecting…';
     case 'UNMAPPED':

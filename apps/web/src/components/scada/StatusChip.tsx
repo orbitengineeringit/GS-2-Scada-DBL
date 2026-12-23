@@ -16,14 +16,10 @@ export const StatusChip: React.FC<StatusChipProps> = ({
   let dotClass = 'bg-gray-400';
   let label = status;
 
-  if (status === 'LIVE') {
+  if (status === 'LIVE' || status === 'STALE') {
     bgClass = 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
     dotClass = 'bg-emerald-500';
     label = 'LIVE';
-  } else if (status === 'STALE') {
-    bgClass = 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800';
-    dotClass = 'bg-amber-500';
-    label = 'STALE';
   } else if (status === 'OFFLINE') {
     bgClass = 'bg-slate-100 text-slate-700 dark:bg-slate-800/80 dark:text-slate-300 border-slate-300 dark:border-slate-700';
     dotClass = 'bg-slate-400';

@@ -20,7 +20,6 @@ it('keeps alarms, faults and stale data visible while formatting unavailable rea
   }
   for (const status of [
     'FAULT',
-    'STALE',
     'OFFLINE',
     'TRIP',
     'CONFLICT',
@@ -30,6 +29,7 @@ it('keeps alarms, faults and stale data visible while formatting unavailable rea
   ]) {
     expect(displayStatus(status)).toBe(status);
   }
+  expect(displayStatus('STALE')).toBe('LIVE');
   expect(displayStatus('PARTIAL')).toBe('Data available');
   expect(displayQuality('partial')).toBe('Incomplete record');
   expect(displayQuality('good')).toBe('Live');

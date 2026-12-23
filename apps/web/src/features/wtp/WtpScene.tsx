@@ -681,10 +681,9 @@ function IntakeBank({ children }: React.PropsWithChildren) {
     }
   const intakeStatus =
     state && intake && !intake.isDemo ? plantStatus(intake, true) : null;
-  const intakeStaleOrOffline =
-    intakeStatus === "STALE" || intakeStatus === "OFFLINE";
+  const intakeStaleOrOffline = intakeStatus === "OFFLINE";
   const intakeBankTitle = intakeStaleOrOffline
-    ? `Intake Well — ${intakeStatus}`
+    ? "Intake Well — OFFLINE"
     : undefined;
   return (
     <SceneData.Provider

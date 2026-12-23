@@ -417,7 +417,7 @@ describe('plantStatus and station summary accuracy', () => {
         ['d', 'FAULT'],
       ]),
     };
-    expect(plantStatus(staleStation, true)).toBe('STALE');
+    expect(plantStatus(staleStation, true)).toBe('PARTIAL');
 
     const faultStation = {
       isDemo: false,
@@ -429,7 +429,7 @@ describe('plantStatus and station summary accuracy', () => {
     expect(plantStatus(faultStation, true)).toBe('FAULT');
   });
 
-  it('returns STALE (not OFFLINE) when WS disconnects while last-known active state is retained', () => {
+  it('returns OFFLINE (never STALE) when WS disconnects', () => {
     const active = {
       isDemo: false,
       signals: makeSignals([
@@ -437,7 +437,7 @@ describe('plantStatus and station summary accuracy', () => {
         ['b', 'LIVE'],
       ]),
     };
-    expect(plantStatus(active, false)).toBe('STALE');
+    expect(plantStatus(active, false)).toBe('OFFLINE');
 
     const allOffline = {
       isDemo: false,
@@ -494,7 +494,7 @@ describe('no Visu+ Off wording and IPS OFFLINE sample age', () => {
       offlineCount: 4,
     };
     expect(formatStationStatusLabel('STALE', staleSummary, 'Online (Live)')).toBe(
-      'STALE',
+      'LIVE',
     );
     expect(formatStationStatusLabel('OFFLINE', offlineSummary, 'LIVE')).toBe(
       'OFFLINE',

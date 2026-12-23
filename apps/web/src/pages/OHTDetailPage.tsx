@@ -215,9 +215,10 @@ export function OHTDetailPage() {
             filteredSwitcherOhts.map((meta) => {
               const isActive = meta.id === validOhtId;
               const label = getOhtPrimaryName(meta);
-              const ohtStatus = connected
+              const rawOhtStatus = connected
                 ? (ohtsLiveMap[meta.id]?.status ?? 'OFFLINE')
                 : 'OFFLINE';
+              const ohtStatus = rawOhtStatus === 'STALE' ? 'LIVE' : rawOhtStatus;
               const statusDotClass =
                 ohtStatus === 'LIVE'
                   ? isActive
@@ -227,13 +228,9 @@ export function OHTDetailPage() {
                     ? isActive
                       ? 'bg-purple-200 ring-2 ring-white/40'
                       : 'bg-purple-500'
-                    : ohtStatus === 'STALE'
-                      ? isActive
-                        ? 'bg-amber-300'
-                        : 'bg-amber-500'
-                      : isActive
-                        ? 'bg-slate-200'
-                        : 'bg-slate-400';
+                    : isActive
+                      ? 'bg-slate-200'
+                      : 'bg-slate-400';
 
               return (
                 <button

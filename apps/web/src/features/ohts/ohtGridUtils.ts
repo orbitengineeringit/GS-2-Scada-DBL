@@ -22,7 +22,6 @@ export type GridSortOption =
 export const GRID_STATUS_OPTIONS: readonly GridStatusFilter[] = [
   'All',
   'Live',
-  'Stale',
   'Offline',
   'Has Alarms',
 ];
@@ -155,9 +154,10 @@ export function buildOhtGridItem(
   meta: OhtMetadata,
   live: OhtLiveState | undefined
 ): OhtGridCardItem {
-  const status: OhtLiveState['status'] = live?.status ?? 'OFFLINE';
+  const rawStatus: OhtLiveState['status'] = live?.status ?? 'OFFLINE';
+  const status: OhtLiveState['status'] = rawStatus === 'STALE' ? 'LIVE' : rawStatus;
   const isLive = status === 'LIVE' && !live?.isDemo;
-  const isStale = status === 'STALE';
+  const isStale = false;
   const isOffline = status === 'OFFLINE' || status === 'FAULT';
   const isDemo = status === 'DEMO' || Boolean(live?.isDemo);
 

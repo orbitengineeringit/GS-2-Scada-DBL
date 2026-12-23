@@ -613,24 +613,22 @@ describe('SCADA UI Engineering Verification', () => {
     const stale = buildOhtGridItem(metas[0], makeLive('OHT-01', { status: 'STALE', flow: 100, level: 80 }));
     const missing = buildOhtGridItem(metas[1], makeLive('OHT-02', { status: 'LIVE', level: 0 }));
     const zero = buildOhtGridItem(metas[0], makeLive('OHT-01', { status: 'LIVE', flow: 0 }));
+    expect(stale.status).toBe('LIVE');
+    expect(stale.isLive).toBe(true);
+    expect(stale.isStale).toBe(false);
     expect(summarizeGrid([stale, missing])).toMatchObject({
-      avgLevel: 0, validLevelCount: 1, avgFlow: null, totalFlow: '—', offlineCount: 0, staleCount: 1,
+      avgLevel: 40, validLevelCount: 2, avgFlow: 2400, totalFlow: '2,400', offlineCount: 0, staleCount: 0,
     });
     expect(summarizeGrid([zero, missing])).toMatchObject({ avgFlow: 0, totalFlow: '0' });
     expect(summarizeGrid([items[0], missing])).toMatchObject({ avgFlow: 437 });
     expect(summarizeGrid([zero, items[1]])).toMatchObject({ avgFlow: 462, totalFlow: '924' });
 
-    // Status filters
+    // Status filters (STALE normalized to LIVE so no Stale chip/filter is exposed)
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, statusFilter: 'Live' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-02', 'OHT-05', 'OHT-06', 'OHT-09']);
-    expect(
-      filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, statusFilter: 'Stale' }).map(
-        (x) => x.id
-      )
-    ).toEqual(['OHT-03']);
+    ).toEqual(['OHT-01', 'OHT-02', 'OHT-03', 'OHT-05', 'OHT-06', 'OHT-09']);
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, statusFilter: 'Offline' }).map(
         (x) => x.id
@@ -680,7 +678,7 @@ describe('SCADA UI Engineering Verification', () => {
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'live-first' }).map(
         (x) => x.id
       )
-    ).toEqual(['OHT-01', 'OHT-02', 'OHT-06', 'OHT-05', 'OHT-09', 'OHT-03', 'OHT-04']);
+    ).toEqual(['OHT-03', 'OHT-01', 'OHT-02', 'OHT-06', 'OHT-05', 'OHT-09', 'OHT-04']);
 
     expect(
       filterAndSortOhtGridItems(items, { ...DEFAULT_GRID_FILTERS, sortBy: 'name-asc' }).map(
@@ -760,7 +758,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(offlineBadge.label).toBe('Offline');
     expect(offlineBadge.className).toContain('bg-slate-100');
 
-    expect(getQualityBadge('good', 'STALE').label).toBe('Stale');
+    expect(getQualityBadge('good', 'STALE').label).toBe('Live');
     expect(getQualityBadge('good', 'DEMO').label).toBe('Demo');
 
     // 4. Calibrated UI readouts (% and KL for Level; m³/h for Flow; mg/L for Chlorine — no meters for water level)
