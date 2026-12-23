@@ -46,10 +46,8 @@ export const alarmRoutes: FastifyPluginAsync = async (fastify) => {
       });
     }
 
-    if (
-      (parsedFilter.data.from && Number.isNaN(Date.parse(parsedFilter.data.from))) ||
-      (parsedFilter.data.to && Number.isNaN(Date.parse(parsedFilter.data.to)))
-    ) {
+    const { from, to } = parsedFilter.data;
+    if (from && to && Date.parse(from) > Date.parse(to)) {
       return reply.status(400).send({
         code: 'INVALID_ALARM_FILTER',
         message: 'Invalid date range bounds in alarm filter',

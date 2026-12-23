@@ -1,5 +1,13 @@
 # Decisions Register — Open for project review
 
+### Pump Run Hours from recorded feedback
+
+The requested elapsed time is calculated on demand from each station's mapped pump RUN observations. Use `sampled_at`, good-quality ON/OFF values (including legacy booleans) and their actual transitions. Count only observed OFF to ON starts. Integrate the previous valid state until the next observation, clip intervals to the selected IST dates and daily hours, and assign the start to its actual transition time. Include the final selected minute. Look on both sides of the filter boundary for continuous coverage. Repeated timestamps use the first stored record, matching the table key.
+
+The reporting assumption for continuity is the configured process persistence interval plus a 15-second tolerance for three nominal five-second updates. With the default production settings, a gap longer than 75 seconds excludes the entire interval. Memory and simulation store every sample and use 15 seconds. Bad, missing and uncertain feedback breaks continuity. An open interval can reach the report cutoff only with fresh, matching live feedback or a subsequent observation confirming continuity. Periods with no verified time show blanks for durations, with the uncovered time in Data gap. This does not change alarm, freshness or persistence settings.
+
+The result depends on what reached the archive. Brief interruptions or a complete start/stop between observations may be invisible. Compare a known shift to site logs before relying on the totals for maintenance. A separate PLC hour meter can be reconciled later if available. No counters, pump controls or new MQTT tags are introduced.
+
 These parameters cannot safely be inferred from screenshots and must be approved by field/project engineering before production.
 
 | ID | Status | Question | Safe development default |

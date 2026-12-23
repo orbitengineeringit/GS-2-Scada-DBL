@@ -298,10 +298,20 @@ class AlarmEngine {
     ohtId?: OhtId;
     severity?: AlarmPriority;
     state?: 'ALL' | 'ACTIVE' | 'UNACK' | 'ACK' | 'CLEARED';
+    from?: string;
+    to?: string;
     limit?: number;
   }): AlarmEvent[] {
     let list = this.events;
 
+    if (filter?.from || filter?.to) {
+      const start = filter.from ? Date.parse(filter.from) : -Infinity;
+      const end = filter.to ? Date.parse(filter.to) : Infinity;
+      list = list.filter((event) => {
+        const raised = Date.parse(event.raisedAt);
+        return raised >= start && raised < end;
+      });
+    }
     if (filter?.ohtId) {
       list = list.filter((e) => e.ohtId === filter.ohtId);
     }

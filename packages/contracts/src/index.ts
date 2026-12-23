@@ -10,3 +10,4 @@ export * from './wtp.js';
 export * from './ips.js';
 export * from './processLabels.js';
 export * from './reportEmail.js';
+export * from './pumpHours.js';

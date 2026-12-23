@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { HistoryQuerySchema } from './history.js';
+import { HistoryQueryFields, matchesHistoryCursor } from './history.js';
 
 export const ExportFormatSchema = z.enum(['xlsx', 'csv']);
 export type ExportFormat = z.infer<typeof ExportFormatSchema>;
@@ -12,8 +12,11 @@ export const ExportJobStatusSchema = z.enum([
 ]);
 export type ExportJobStatus = z.infer<typeof ExportJobStatusSchema>;
 
-export const ExportHistoryQuerySchema = HistoryQuerySchema.extend({
+export const ExportHistoryQuerySchema = HistoryQueryFields.extend({
   limit: z.coerce.number().int().min(1).max(10000).optional(),
+}).refine(matchesHistoryCursor, {
+  message: 'Invalid pagination cursor for this order',
+  path: ['cursor'],
 });
 export type ExportHistoryQuery = z.infer<typeof ExportHistoryQuerySchema>;
 

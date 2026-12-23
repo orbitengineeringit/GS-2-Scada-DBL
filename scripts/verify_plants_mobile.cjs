@@ -82,6 +82,8 @@ async function check() {
             id + ' dialog ' + width + ' ' + i,
           );
           if (id === 'wtp' && width === 360) {
+            const readings = dialog.getByRole('button', { name: 'Readings', exact: true });
+            if (await readings.isVisible()) await readings.tap();
             await dialog
               .locator('.wtp-zone-readings button')
               .last()

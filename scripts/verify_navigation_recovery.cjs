@@ -217,11 +217,12 @@ async function verify(browser, origin) {
     await page.locator('.process-report').waitFor();
     assert.equal(clientLoads(), 1, 'Load the record provider only once');
     const report = page.locator('.process-report');
+    await report.getByRole('button',{name:'Filters',exact:true}).click();
     const group = report
       .locator('button[aria-pressed]')
       .filter({ hasText: /\d+ signals/ })
       .first();
-    const all = report.getByRole('button', { name: /^All Assets/ });
+    const all = report.locator('div.grid > button[aria-pressed]').filter({ hasText: /^All Assets$/ });
     await group.click();
     assert.equal(await group.getAttribute('aria-pressed'), 'true');
     assert.equal(await all.getAttribute('aria-pressed'), 'false');

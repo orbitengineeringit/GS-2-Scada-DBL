@@ -48,6 +48,7 @@ function getStatusDotClass(status: string, isSelected: boolean): string {
 export const OhtAssetSelector: React.FC<OhtAssetSelectorProps> = (props) => {
   const rawMetadataList = useOhtMetadataList();
   const ohtsLiveMap = useLiveTelemetryStore((s) => s.ohts);
+  const connected = useLiveTelemetryStore((s) => s.wsConnected);
   const [filterMode, setFilterMode] = useState<'all' | 'live'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -57,18 +58,18 @@ export const OhtAssetSelector: React.FC<OhtAssetSelectorProps> = (props) => {
   }, [rawMetadataList, props.excludeNonFlowOhts]);
 
   const liveIds = useMemo(() => {
+    if (!connected) return [];
     return ohtMetadataList
       .filter((m) => {
         const st = ohtsLiveMap[m.id]?.status;
-        return st === 'LIVE' || st === 'DEMO';
+        return st === 'LIVE' && !ohtsLiveMap[m.id]?.isDemo;
       })
       .map((m) => m.id);
-  }, [ohtMetadataList, ohtsLiveMap]);
+  }, [ohtMetadataList, ohtsLiveMap, connected]);
 
   const filteredOhts = useMemo<readonly OhtMetadata[]>(() => {
     return ohtMetadataList.filter((m) => {
-      const st = ohtsLiveMap[m.id]?.status;
-      if (filterMode === 'live' && st !== 'LIVE' && st !== 'DEMO') {
+      if (filterMode === 'live' && !liveIds.includes(m.id)) {
         return false;
       }
       if (searchQuery.trim()) {
@@ -85,7 +86,7 @@ export const OhtAssetSelector: React.FC<OhtAssetSelectorProps> = (props) => {
       }
       return true;
     });
-  }, [ohtMetadataList, ohtsLiveMap, filterMode, searchQuery]);
+  }, [ohtMetadataList, liveIds, filterMode, searchQuery]);
 
   return (
     <div className="space-y-2.5">
@@ -207,7 +208,7 @@ export const OhtAssetSelector: React.FC<OhtAssetSelectorProps> = (props) => {
           </div>
         ) : (
           filteredOhts.map((oht) => {
-            const ohtStatus = ohtsLiveMap[oht.id]?.status ?? 'OFFLINE';
+            const ohtStatus = connected ? (ohtsLiveMap[oht.id]?.status ?? 'OFFLINE') : 'OFFLINE';
             const isSelected =
               props.mode === 'single'
                 ? props.selectedId === oht.id

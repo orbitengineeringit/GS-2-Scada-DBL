@@ -99,7 +99,12 @@ export function PlantPicker({ panel }: { panel: Panel | 'dashboard' }) {
   const { plant, station, select, label, link, oht } = usePlantScope();
   const linkLabel = plant === '/ips' ? title(station) : label;
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:bg-slate-900 dark:border-slate-700">
+    <div
+      className={
+        (panel === 'history' ? 'report-sources ' : '') +
+        'mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:bg-slate-900 dark:border-slate-700'
+      }
+    >
       <div
         role="group"
         aria-label={
@@ -161,7 +166,7 @@ export function PlantPicker({ panel }: { panel: Panel | 'dashboard' }) {
         }
       >
         <span className="hidden sm:inline">{linkLabel}</span>{' '}
-        {panel === 'dashboard' ? 'Reports' : 'Overview'}{' '}
+        <span>{panel === 'dashboard' ? 'Reports' : 'Overview'}</span>{' '}
         <ArrowUpRight size={16} />
       </Link>
     </div>

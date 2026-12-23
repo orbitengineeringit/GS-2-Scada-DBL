@@ -1,16 +1,23 @@
 import ExcelJS from 'exceljs';
 import { PassThrough } from 'node:stream';
 import {
-  formatProcessDisplayValue,
   formatProcessSignalLabel,
   processSignalUnit,
-  type IntakeRecord,
 } from '@dbl-scada/contracts';
 import { sanitizeSpreadsheetText } from './exportWorker.js';
+import {
+  describeColumn,
+  displayReading,
+  istTime,
+  processTable,
+  type Observation,
+  type TableInfo,
+} from './processTable.js';
 
 export function processWorkbook(
-  rows: AsyncIterable<Omit<IntakeRecord, 'signal'> & { signal: string }>,
-  filters: Record<string, string>,
+  rows: AsyncIterable<Observation>,
+  filters: Record<string, string> & TableInfo,
+  wideSignals?: readonly string[],
 ) {
   const stream = new PassThrough();
   const plant = filters.plant ?? '';
@@ -19,9 +26,14 @@ export function processWorkbook(
       stream,
       useStyles: true,
     });
-    function sheet(name: string, columns: string[], widths: number[]) {
+    function sheet(
+      name: string,
+      columns: string[],
+      widths: number[],
+      freezeTime = false,
+    ) {
       const ws = book.addWorksheet(name, {
-        views: [{ state: 'frozen', ySplit: 1 }],
+        views: [{ state: 'frozen', ySplit: 1, xSplit: freezeTime ? 1 : 0 }],
       });
       ws.columns = columns.map((header, i) => ({ header, width: widths[i] }));
       const row = ws.getRow(1);
@@ -36,6 +48,15 @@ export function processWorkbook(
       return ws;
     }
     const summary = sheet('Summary', ['Filter', 'Selection'], [22, 75]);
+    if (wideSignals) {
+      summary.addRow(['Project', 'DBL Gandhisagar WebSCADA']).commit();
+      summary
+        .addRow(['Generated (IST)', istTime(new Date().toISOString())])
+        .commit();
+      summary
+        .addRow(['Readings', '— indicates a missing or unavailable reading.'])
+        .commit();
+    }
     for (const [key, value] of Object.entries(filters)) {
       if (key.toLowerCase() === 'quality') continue;
       summary.addRow([key, sanitizeSpreadsheetText(value)]).commit();
@@ -52,25 +73,49 @@ export function processWorkbook(
       ])
       .commit();
     summary.commit();
-    const signals = new Set<string>();
+    const signals = new Set<string>(wideSignals);
+    const table = wideSignals && processTable(rows, wideSignals, filters);
     let index = 1,
       count = 0;
     const newData = () =>
       sheet(
         index === 1 ? 'Data' : 'Data ' + index,
-        [
-          'Time (IST)',
-          'Signal',
-          'Value',
-          'Unit',
-          'Time (UTC)',
-          'Plant',
-          'Source',
-        ],
-        [29, 40, 20, 14, 30, 16, 24],
+        table
+          ? table.headers.map(sanitizeSpreadsheetText)
+          : [
+              'Time (IST)',
+              'Signal',
+              'Value',
+              'Unit',
+              'Time (UTC)',
+              'Plant',
+              'Source',
+            ],
+        table
+          ? table.headers.map((label, i) =>
+              i === 0 || label === 'Time (UTC)'
+                ? 29
+                : Math.max(20, label.length + 4),
+            )
+          : [29, 40, 20, 14, 30, 16, 24],
+        !!table,
       );
+    async function* longRows() {
+      for await (const r of rows) {
+        signals.add(r.signal);
+        yield [
+          istTime(r.sampledAt),
+          sanitizeSpreadsheetText(formatProcessSignalLabel(plant, r.signal)),
+          displayReading(r),
+          processSignalUnit(r.signal),
+          r.sampledAt,
+          sanitizeSpreadsheetText(filters.plant),
+          sanitizeSpreadsheetText(filters.source),
+        ];
+      }
+    }
     let data = newData();
-    for await (const r of rows) {
+    for await (const values of table?.rows ?? longRows()) {
       if (stream.destroyed) return;
       if (count === 1000000) {
         data.commit();
@@ -78,27 +123,19 @@ export function processWorkbook(
         count = 0;
         data = newData();
       }
-      signals.add(r.signal);
-      const cellValue =
-        typeof r.value === 'boolean' || r.value === 'ON' || r.value === 'OFF'
-          ? formatProcessDisplayValue(r.value, '', r.signal)
-          : typeof r.value === 'number' && Number.isFinite(r.value)
-            ? r.value
-            : '—';
-      data
-        .addRow([
-          new Date(Date.parse(r.sampledAt) + 19800000)
-            .toISOString()
-            .slice(0, -1)
-            .replace('T', ' '),
-          sanitizeSpreadsheetText(formatProcessSignalLabel(plant, r.signal)),
-          cellValue,
-          processSignalUnit(r.signal),
-          r.sampledAt,
-          sanitizeSpreadsheetText(filters.plant),
-          sanitizeSpreadsheetText(filters.source),
-        ])
-        .commit();
+      const row = data.addRow(
+        values.map((v) =>
+          typeof v === 'string' ? sanitizeSpreadsheetText(v) : v,
+        ),
+      );
+      if (table && count % 2) {
+        row.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FFEEF6FF' },
+        };
+      }
+      row.commit();
       count++;
     }
     data.commit();
@@ -111,12 +148,7 @@ export function processWorkbook(
       definitions
         .addRow([
           sanitizeSpreadsheetText(formatProcessSignalLabel(plant, id)),
-          processSignalUnit(id) ||
-            (id.endsWith('_trip')
-              ? 'TRIP / CLEAR'
-              : id.endsWith('_run')
-                ? 'ON / OFF'
-                : 'Unitless'),
+          describeColumn(plant, id).unit,
         ])
         .commit();
     definitions.commit();

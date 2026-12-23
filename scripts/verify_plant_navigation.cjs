@@ -113,7 +113,7 @@ async function run() {
       await nav('history');
       await selectPlant('Intake');
       await p.getByLabel('Signal', { exact: true }).selectOption('flow_m3h');
-      await p.getByText('0 m³/h', { exact: true }).first().waitFor();
+      await p.locator('.report-grid tbody td').filter({hasText:/^0$/}).first().waitFor();
       console.log(
         'MQTT asserted, filtered history, conflict, bad quality, unmapped and valid zero passed',
       );
@@ -152,7 +152,8 @@ async function run() {
       const rows = csvLines.slice(1);
       assert.ok(
         rows.length &&
-          rows.every((r) => r.includes(',Flow,') && r.includes(',DEMO,IPS-07.1')),
+          csvLines[0].includes('Flow (m³/h)') &&
+          rows.every((r) => r.includes(',IPS-07.1,DEMO / SIMULATION')),
       );
       await snap('ips-report');
       await nav('alarms');
@@ -170,8 +171,9 @@ async function run() {
       await p.locator('.process-report tbody tr').first().waitFor();
       assert.ok((await signal.locator('optgroup').count()) > 6);
       await snap('wtp-report');
+      await p.getByRole('button',{name:'Filters',exact:true}).click();
       await p.getByRole('button', { name: /^custom$/i }).click();
-      await p.locator('input[type=date]').first().fill('2020-01-01');
+      await p.locator('input[type=date]').first().fill('2000-01-01');
       await p.getByText(/valid range/).waitFor();
       await p.keyboard.press('Escape');
       await nav('alarms');

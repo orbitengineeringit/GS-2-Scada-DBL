@@ -1473,7 +1473,16 @@ async function main() {
   if (report.failures.length) throw new Error(report.failures.join('\n'));
   console.log('Intake browser acceptance passed. Evidence:', output);
 }
-module.exports = { launchStack, login, until, noOverflow, devices, playwright };
+// Exercise the visible form with the same ephemeral local credentials, without
+// exporting those credentials to callers or saving them to a test artifact.
+async function submitLocalLogin(page) {
+  assert.equal(new URL(page.url()).hostname, '127.0.0.1');
+  await page.locator('#username-input').fill(username);
+  await page.locator('#password-input').fill(password);
+  await page.locator('#login-card button[type=submit]').click();
+}
+
+module.exports = { launchStack, login, submitLocalLogin, until, noOverflow, devices, playwright };
 if (require.main === module)
   main().catch((error) => {
     console.error(error.message);

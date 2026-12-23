@@ -517,6 +517,25 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect((await summaryFor('OHT-01')).json().unacknowledgedCount).toBe(0);
     expect((await summaryFor('IPS-01')).statusCode).toBe(400);
 
+    // The recent feed uses inclusive start and exclusive end, as in reports.
+    const raised = Date.parse(alarm.raisedAt);
+    const windowFor = (start: number, end: number) => {
+      const query = new URLSearchParams({
+        ohtId: 'OHT-02',
+        from: new Date(raised + start).toISOString(),
+        to: new Date(raised + end).toISOString(),
+      });
+      return server.inject({
+        method: 'GET',
+        url: '/api/v1/alarms?' + query,
+        headers: { cookie: authCookie },
+      });
+    };
+    expect((await windowFor(0, 1)).json()).toContainEqual(expect.objectContaining({ id: alarm.id }));
+    expect((await windowFor(-1, 0)).json()).toEqual([]);
+    expect((await windowFor(1, 2)).json()).toEqual([]);
+    expect((await windowFor(1, 0)).statusCode).toBe(400);
+
     // Acknowledge alarm
     const acked = alarmEngine.acknowledgeAlarm(alarm.id, 'operator_test', 'Investigating pump flow');
     expect(acked).not.toBeNull();

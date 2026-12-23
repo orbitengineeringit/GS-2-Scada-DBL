@@ -2,7 +2,7 @@ import { ScadaSelect } from '../components/ScadaSelect.js';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import tankPhoto from '../assets/tank-gallery.webp';
-import { useLiveTelemetryStore, useFleetSummary } from '../features/live/useLiveTelemetry.js';
+import { useLiveTelemetryStore } from '../features/live/useLiveTelemetry.js';
 import { useOhtMetadataList } from '../features/ohts/ohtMetadata.js';
 import {
   buildOhtGridItem,
@@ -10,6 +10,7 @@ import {
   DEFAULT_GRID_FILTERS,
   extractDynamicZones,
   filterAndSortOhtGridItems,
+  summarizeGrid,
   GRID_LEVEL_BAND_OPTIONS,
   GRID_SORT_OPTIONS,
   GRID_STATUS_OPTIONS,
@@ -177,8 +178,8 @@ function decorateTankCard(item: OhtGridCardItem): DecoratedTankCard {
 }
 
 export const OHTGridPage: React.FC = () => {
-  const summary = useFleetSummary();
   const ohtsLiveState = useLiveTelemetryStore((state) => state.ohts);
+  const connected = useLiveTelemetryStore((state) => state.wsConnected);
   const ohtMetadataList = useOhtMetadataList();
 
   // Search, Filter & Sort state
@@ -229,75 +230,17 @@ export const OHTGridPage: React.FC = () => {
 
   const tanks = useMemo<DecoratedTankCard[]>(() => {
     return ohtMetadataList.map((meta) =>
-      decorateTankCard(buildOhtGridItem(meta, ohtsLiveState[meta.id]))
+      decorateTankCard(buildOhtGridItem(meta, connected ? ohtsLiveState[meta.id] : undefined))
     );
-  }, [ohtMetadataList, ohtsLiveState]);
+  }, [ohtMetadataList, ohtsLiveState, connected]);
 
-  const { avgLevel, avgFlow, totalFlow, onlineCountNum, onlineUnits, liveCount, staleCount, alarmTankCount } =
-    useMemo(() => {
-      const totalCount = tanks.length;
-      let sumLevel = 0;
-      let validLevelCount = 0;
-      let sumFlow = 0;
-      let validFlowCount = 0;
-      let flowOnlineCount = 0;
-      let onlineCount = 0;
-      let live = 0;
-      let stale = 0;
-      let withAlarms = 0;
-
-      tanks.forEach((t) => {
-        if (!t.isOffline) {
-          onlineCount++;
-          if (t.hasFlowMeter) flowOnlineCount++;
-        }
-        if (t.isLive) live++;
-        if (t.isStale) stale++;
-        if (t.activeAlarmsCount > 0) withAlarms++;
-        if (t.levelVal !== null) {
-          sumLevel += t.levelVal;
-          validLevelCount++;
-        }
-        if (t.hasFlowMeter && t.flowKld !== null) {
-          sumFlow += t.flowKld;
-          validFlowCount++;
-        }
-      });
-
-      const finalAvgLevel: number | null =
-        summary.fleetAverageLevelPct !== null && Number.isFinite(summary.fleetAverageLevelPct)
-          ? Math.round(summary.fleetAverageLevelPct)
-          : validLevelCount > 0
-          ? Math.round(sumLevel / validLevelCount)
-          : null;
-
-      const finalAvgFlow: number | null =
-        summary.totalInstantaneousFlow > 0 && flowOnlineCount > 0
-          ? Math.round((summary.totalInstantaneousFlow * 24) / flowOnlineCount)
-          : validFlowCount > 0
-          ? Math.round(sumFlow / validFlowCount)
-          : null;
-
-      const finalTotalFlow =
-        summary.totalInstantaneousFlow > 0
-          ? Math.round(summary.totalInstantaneousFlow * 24).toLocaleString('en-IN')
-          : validFlowCount > 0
-          ? sumFlow.toLocaleString('en-IN')
-          : '—';
-
-      const finalOnline = summary.onlineCount > 0 ? summary.onlineCount : onlineCount;
-
-      return {
-        avgLevel: finalAvgLevel,
-        avgFlow: finalAvgFlow,
-        totalFlow: finalTotalFlow,
-        onlineCountNum: finalOnline,
-        onlineUnits: `${finalOnline} / ${totalCount}`,
-        liveCount: live,
-        staleCount: stale,
-        alarmTankCount: withAlarms,
-      };
-    }, [tanks, summary]);
+  const {
+    avgLevel, avgFlow, totalFlow, validLevelCount, liveCount, demoCount,
+    staleCount, offlineCount, alarmTankCount,
+  } = useMemo(() => summarizeGrid(tanks), [tanks]);
+  const statusOptions = demoCount || statusFilter === 'Demo'
+    ? [...GRID_STATUS_OPTIONS, 'Demo' as const]
+    : GRID_STATUS_OPTIONS;
 
   const filterState = useMemo(
     () => ({
@@ -334,7 +277,7 @@ export const OHTGridPage: React.FC = () => {
     let over90 = 0;
 
     tanks.forEach((t) => {
-      if (t.levelPctRaw === null) return;
+      if (t.isStale || t.isOffline || t.levelPctRaw === null) return;
       if (t.levelPctRaw < 25) under25++;
       else if (t.levelPctRaw < 60) from25to60++;
       else if (t.levelPctRaw < 90) from60to90++;
@@ -362,6 +305,7 @@ export const OHTGridPage: React.FC = () => {
     tanks.forEach((t) => {
       if (t.isOffline) offline++;
       else if (t.isStale) stale++;
+      else if (t.isDemo) return;
       else if (t.levelPctRaw !== null && t.levelPctRaw < 25) low++;
       else live++;
     });
@@ -371,9 +315,10 @@ export const OHTGridPage: React.FC = () => {
       stale,
       low,
       offline,
-      total: tanks.length || 23,
+      demo: demoCount,
+      total: tanks.length,
     };
-  }, [tanks]);
+  }, [tanks, demoCount]);
 
   // Dynamic SVG donut segments
   const donutSegments = useMemo(() => {
@@ -394,6 +339,8 @@ export const OHTGridPage: React.FC = () => {
       lowOffset: -(n + m),
       offlineLen: o,
       offlineOffset: -(n + m + l),
+      demoLen: (statusCounts.demo / total) * c,
+      demoOffset: -(n + m + l + o),
     };
   }, [statusCounts]);
 
@@ -410,7 +357,7 @@ export const OHTGridPage: React.FC = () => {
             OHT Network Overview
           </h1>
           <p className="text-xs sm:text-[13px] font-semibold text-slate-700 dark:text-slate-300 mt-1">
-            All {tanks.length} Overhead Tanks and their live summary
+            All {tanks.length} Overhead Tanks · {demoCount ? 'DEMO / SIMULATION' : 'Fleet summary'}
           </p>
           <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
             Real-time monitoring across Gandhisagar Package, Dist. Neemuch (M.P.)
@@ -465,7 +412,7 @@ export const OHTGridPage: React.FC = () => {
                 {avgLevel !== null ? `${avgLevel}%` : '—'}
               </div>
               <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate">
-                {summary.validLevelCount}/{tanks.length} valid tanks
+                {validLevelCount}/{tanks.length} valid tanks
               </div>
             </div>
           </div>
@@ -500,12 +447,12 @@ export const OHTGridPage: React.FC = () => {
             </div>
             <div className="mt-2 min-w-0">
               <div className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white leading-tight tabular-nums">
-                {onlineUnits}
+                {liveCount} / {tanks.length}
               </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate">
-                {onlineCountNum === tanks.length
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                {liveCount === tanks.length
                   ? `All ${tanks.length} OHTs Online`
-                  : `${liveCount} Live · ${staleCount} Stale · ${tanks.length - onlineCountNum} Offline`}
+                  : `${demoCount ? demoCount + ' Demo · ' : ''}${staleCount} Stale · ${offlineCount} Offline`}
               </div>
             </div>
           </div>
@@ -532,7 +479,7 @@ export const OHTGridPage: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search OHT ID, name, or zone..."
+                placeholder="Search OHTs"
                 className="w-full min-h-[44px] pl-10 pr-10 py-2 text-xs rounded-xl border border-slate-200/90 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all"
               />
               {searchQuery && (
@@ -571,7 +518,7 @@ export const OHTGridPage: React.FC = () => {
             <div className="relative flex items-center">
               <Filter aria-hidden size={15} className="absolute left-3 pointer-events-none text-slate-400"/>
               <ScadaSelect className="scada-grid-filter" aria-label="Status" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as GridStatusFilter)} data-filtered={statusFilter!=='All'}>
-                {GRID_STATUS_OPTIONS.map(value=><option key={value} value={value}>Status · {value}</option>)}
+                {statusOptions.map(value=><option key={value} value={value}>Status · {value}</option>)}
               </ScadaSelect>
             </div>
             <div className="relative flex items-center">
@@ -614,7 +561,7 @@ export const OHTGridPage: React.FC = () => {
         {/* Quick Status Chips + Shown Count + Reset Filters Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-1.5">
-            {GRID_STATUS_OPTIONS.map((opt) => {
+            {statusOptions.map((opt) => {
               const active = statusFilter === opt;
               const badgeCount =
                 opt === 'All'
@@ -624,7 +571,9 @@ export const OHTGridPage: React.FC = () => {
                   : opt === 'Stale'
                   ? staleCount
                   : opt === 'Offline'
-                  ? tanks.length - liveCount - staleCount
+                  ? offlineCount
+                  : opt === 'Demo'
+                  ? demoCount
                   : alarmTankCount;
               return (
                 <button
@@ -722,7 +671,7 @@ export const OHTGridPage: React.FC = () => {
                   Status
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  {GRID_STATUS_OPTIONS.map((opt) => (
+                  {statusOptions.map((opt) => (
                     <button
                       key={opt}
                       type="button"
@@ -978,7 +927,7 @@ export const OHTGridPage: React.FC = () => {
           <div className="flex items-center mb-3">
             <span className="w-1 h-3.5 bg-blue-600 rounded-full inline-block mr-2" />
             <h2 className="text-xs sm:text-[13px] font-bold text-slate-800 dark:text-slate-100">
-              Level Distribution ({tanks.length} OHTs)
+              Level Distribution ({validLevelCount} OHTs)
             </h2>
           </div>
 
@@ -1058,6 +1007,11 @@ export const OHTGridPage: React.FC = () => {
                   strokeWidth="15"
                   className="dark:stroke-slate-800"
                 />
+                {donutSegments.demoLen > 0 && (
+                  <circle cx="56" cy="56" r="38" fill="none" stroke="#8b5cf6" strokeWidth="15"
+                    strokeDasharray={`${donutSegments.demoLen} ${donutSegments.circumference}`}
+                    strokeDashoffset={donutSegments.demoOffset} />
+                )}
                 {donutSegments.liveLen > 0 && (
                   <circle
                     cx="56"
@@ -1118,9 +1072,16 @@ export const OHTGridPage: React.FC = () => {
             </div>
 
             <div className="space-y-1.5 text-xs min-w-[140px]">
+              {demoCount > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-violet-500 shrink-0" />
+                  <span>Demo</span>
+                  <span className="font-bold ml-auto tabular-nums">{demoCount}</span>
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                <span className="text-slate-600 dark:text-slate-300 font-medium">Live</span>
+                <span className="text-slate-600 dark:text-slate-300 font-medium">Live (excl. low)</span>
                 <span className="font-bold text-slate-900 dark:text-white ml-auto tabular-nums">
                   {statusCounts.live} ({Math.round((statusCounts.live / statusCounts.total) * 100)}%)
                 </span>
@@ -1162,11 +1123,11 @@ export const OHTGridPage: React.FC = () => {
           </div>
 
           <div className="w-full h-36 flex items-center justify-center">
-            {tanks.some((t) => t.hasFlowMeter && t.flowKld !== null) ? (
+            {totalFlow !== '—' ? (
               <svg viewBox="0 0 300 130" className="w-full h-full overflow-visible select-none">
                 <line x1="30" y1="105" x2="292" y2="105" stroke="#e2e8f0" className="dark:stroke-slate-800" />
                 {(() => {
-                  const flowTanks = tanks.filter((t) => t.hasFlowMeter);
+                  const flowTanks = tanks.filter((t) => t.hasFlowMeter && !t.isStale && !t.isOffline);
                   const maxKld = Math.max(100, ...flowTanks.map((t) => t.flowKld ?? 0));
                   const step = flowTanks.length > 1 ? 244 / (flowTanks.length - 1) : 0;
                   const barWidth =
@@ -1176,7 +1137,7 @@ export const OHTGridPage: React.FC = () => {
                     const h = t.flowKld !== null ? Math.max(2, (t.flowKld / maxKld) * 85) : 0;
                     return (
                       <g key={t.id}>
-                        <title>{`${t.id} · ${t.displayName}: ${t.flowKld !== null ? `${t.flowKld} KLD` : 'Offline'}`}</title>
+                        <title>{`${t.id} · ${t.displayName}: ${t.flowKld !== null ? `${t.flowKld} KLD` : '—'}`}</title>
                         <rect
                           x={x}
                           y={105 - h}

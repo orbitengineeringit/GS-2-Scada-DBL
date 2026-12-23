@@ -18,10 +18,12 @@ import {
   type AlarmPriority,
   type AlarmState,
   type HistoryResolution,
+  type HistoryOrder,
   type OhtId,
   type OhtMetadata,
 } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
+import { historySort } from './historySort.js';
 import type { AuditRecord } from '../auth/audit.js';
 import { DiskSpool, type SpoolReplayResult } from './diskSpool.js';
 
@@ -58,30 +60,6 @@ function resolvePostgresSslConfig(databaseUrl: string): false | { rejectUnauthor
 
   return {
     rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true',
-  };
-}
-
-function parseHistoryCursor(cursor: string): { bucketIso: string; bucketMs: number; ohtId: string | null } {
-  const parts = cursor.split('|');
-  if (parts.length > 2) {
-    throw new Error('Invalid history pagination cursor');
-  }
-  const bucketMs = Date.parse(parts[0]);
-  if (!Number.isFinite(bucketMs)) {
-    throw new Error('Invalid cursor timestamp');
-  }
-  let ohtId: string | null = null;
-  if (parts.length === 2) {
-    const parsedOht = OhtIdSchema.safeParse(parts[1]);
-    if (!parsedOht.success) {
-      throw new Error('Invalid cursor OHT identifier');
-    }
-    ohtId = parsedOht.data;
-  }
-  return {
-    bucketIso: new Date(bucketMs).toISOString(),
-    bucketMs,
-    ohtId,
   };
 }
 
@@ -1301,7 +1279,7 @@ class ScadaDatabase {
     }
   }
 
-  async queryHistory(params: {
+  async queryHistory(params: HistoryOrder & {
     ohtIds?: string[];
     fromUtc: string;
     toUtc: string;
@@ -1310,7 +1288,6 @@ class ScadaDatabase {
     resolution?: HistoryResolution;
     quality?: 'good' | 'uncertain' | 'bad' | 'missing';
     limit: number;
-    cursor?: string;
   }): Promise<{ records: MinuteRecord[]; nextCursor: string | null; total: number }> {
     const fromTime = Date.parse(params.fromUtc);
     const toTime = Date.parse(params.toUtc);
@@ -1343,7 +1320,7 @@ class ScadaDatabase {
       ? Math.min(Math.max(1, Math.trunc(params.limit)), 10000)
       : 100;
 
-    const parsedCursor = params.cursor ? parseHistoryCursor(params.cursor) : null;
+    const sort = historySort(params);
     const stepSeconds = getResolutionStepSeconds(params.resolution);
 
     if (this.isMaintenancePaused()) {
@@ -1396,15 +1373,12 @@ class ScadaDatabase {
           else qualityClause = ' WHERE ' + predicate;
         }
         const whereSql = conditions.join(' AND ');
-        let total = 0;
-        let rows: any[] = [];
-
+        let source = `telemetry_minute WHERE ${whereSql}`;
+        let prefix = '';
         if (stepSeconds !== null) {
-          const stepIdx = idx;
-          const baseValues = [...values, stepSeconds];
-          idx += 1;
-
-          const groupedCte = `
+          const stepIdx = values.push(stepSeconds);
+          source = 'grouped WHERE TRUE';
+          prefix = `
             WITH base AS (
               SELECT oht_id,
                      date_bin(make_interval(secs => $${stepIdx}::double precision), bucket_at, timestamptz '2000-01-01 00:00:00+05:30') AS agg_bucket_at,
@@ -1440,9 +1414,9 @@ class ScadaDatabase {
                           ELSE NULL END AS temperature_c_avg,
                      SUM(sample_count)::int AS sample_count,
                      CASE
-                       WHEN BOOL_OR(quality_coverage = 'good') AND BOOL_OR(quality_coverage IN ('bad', 'uncertain')) THEN 'uncertain'
+                       WHEN BOOL_OR(quality_coverage = 'good') AND BOOL_OR(quality_coverage IN ('bad', 'uncertain', 'partial')) THEN 'uncertain'
                        WHEN BOOL_OR(quality_coverage = 'good') THEN 'good'
-                       WHEN BOOL_OR(quality_coverage = 'uncertain') THEN 'uncertain'
+                       WHEN BOOL_OR(quality_coverage IN ('uncertain', 'partial')) THEN 'uncertain'
                        WHEN BOOL_OR(quality_coverage = 'bad') THEN 'bad'
                        ELSE 'missing'
                      END AS quality_coverage,
@@ -1451,83 +1425,34 @@ class ScadaDatabase {
               GROUP BY oht_id, agg_bucket_at
             ), grouped AS (SELECT * FROM rollup${qualityClause})
           `;
-
-          const countRes = await client.query(
-            `${groupedCte} SELECT COUNT(*)::int AS cnt FROM grouped`,
-            baseValues
-          );
-          total = countRes.rows[0]?.cnt ?? 0;
-
-          let cursorClause = '';
-          const dataValues = [...baseValues];
-          if (parsedCursor) {
-            if (parsedCursor.ohtId) {
-              cursorClause = ` WHERE (bucket_at < $${idx} OR (bucket_at = $${idx} AND oht_id > $${idx + 1}))`;
-              dataValues.push(parsedCursor.bucketIso, parsedCursor.ohtId);
-              idx += 2;
-            } else {
-              cursorClause = ` WHERE bucket_at < $${idx}`;
-              dataValues.push(parsedCursor.bucketIso);
-              idx += 1;
-            }
-          }
-
-          dataValues.push(safeLimit + 1);
-          const rowsRes = await client.query(
-            `${groupedCte}
-             SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
-                    chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
-                    flow_m3h_avg, flow_m3h_min, flow_m3h_max,
-                    last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at
-             FROM grouped
-             ${cursorClause}
-             ORDER BY bucket_at DESC, oht_id ASC
-             LIMIT $${idx}`,
-            dataValues
-          );
-          rows = rowsRes.rows;
-        } else {
-          const countRes = await client.query(
-            `SELECT COUNT(*)::int AS cnt FROM telemetry_minute WHERE ${whereSql}`,
-            values
-          );
-          total = countRes.rows[0]?.cnt ?? 0;
-
-          let cursorClause = '';
-          const dataValues = [...values];
-          if (parsedCursor) {
-            if (parsedCursor.ohtId) {
-              cursorClause = ` AND (bucket_at < $${idx} OR (bucket_at = $${idx} AND oht_id > $${idx + 1}))`;
-              dataValues.push(parsedCursor.bucketIso, parsedCursor.ohtId);
-              idx += 2;
-            } else {
-              cursorClause = ` AND bucket_at < $${idx}`;
-              dataValues.push(parsedCursor.bucketIso);
-              idx += 1;
-            }
-          }
-
-          dataValues.push(safeLimit + 1);
-          const rowsRes = await client.query(
-            `SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
-                    chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
-                    flow_m3h_avg, flow_m3h_min, flow_m3h_max,
-                    last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at
-             FROM telemetry_minute
-             WHERE ${whereSql}${cursorClause}
-             ORDER BY bucket_at DESC, oht_id ASC
-             LIMIT $${idx}`,
-            dataValues
-          );
-          rows = rowsRes.rows;
         }
+
+        const countRes = await client.query(
+          `${prefix} SELECT COUNT(*)::int AS cnt FROM ${source}`,
+          values
+        );
+        const total = countRes.rows[0]?.cnt ?? 0;
+        const dataValues = [...values];
+        const { seek, orderBy } = sort.sql(dataValues);
+        const limitIndex = dataValues.push(safeLimit + 1);
+        const { rows } = await client.query(
+          `${prefix}
+           SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
+                  chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
+                  flow_m3h_avg, flow_m3h_min, flow_m3h_max,
+                  last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at
+           FROM ${source}${seek}
+           ORDER BY ${orderBy}
+           LIMIT $${limitIndex}`,
+          dataValues
+        );
 
         const mapped: MinuteRecord[] = rows.slice(0, safeLimit).map(mapPgMinuteRow);
 
         this.isHealthy = true;
         const hasMore = rows.length > safeLimit;
         const lastRow = mapped[mapped.length - 1];
-        const nextCursor = hasMore && lastRow ? `${lastRow.bucket_at}|${lastRow.oht_id}` : null;
+        const nextCursor = hasMore && lastRow ? sort.cursorFor(lastRow) : null;
         return { records: mapped, nextCursor, total };
       } catch (err) {
         this.isHealthy = false;
@@ -1586,37 +1511,18 @@ class ScadaDatabase {
     });
 
     const aggregated = stepSeconds !== null ? aggregateMinuteRecordsByStep(filtered, stepSeconds) : filtered;
-    const resultRows = aggregated.filter(r => !params.quality || r.quality_coverage === params.quality ||
-      (params.quality === 'uncertain' && r.quality_coverage === 'partial'));
-
-    // Sort descending by bucket_at, ascending by oht_id for deterministic composite cursor
-    resultRows.sort((a, b) => {
-      const timeDiff = new Date(b.bucket_at).getTime() - new Date(a.bucket_at).getTime();
-      if (timeDiff !== 0) return timeDiff;
-      return a.oht_id.localeCompare(b.oht_id);
-    });
-
+    const resultRows = aggregated
+      .filter(r => !params.quality || r.quality_coverage === params.quality ||
+        (params.quality === 'uncertain' && r.quality_coverage === 'partial'))
+      .map(sanitizeMinuteRecordForOht)
+      .sort(sort.compare);
     const total = resultRows.length;
-
-    // Apply cursor pagination
-    let startIndex = 0;
-    if (parsedCursor) {
-      startIndex = resultRows.findIndex((r) => {
-        const t = new Date(r.bucket_at).getTime();
-        if (parsedCursor.ohtId) {
-          return t < parsedCursor.bucketMs || (t === parsedCursor.bucketMs && r.oht_id > parsedCursor.ohtId);
-        }
-        return t < parsedCursor.bucketMs;
-      });
-      if (startIndex < 0) {
-        return { records: [], nextCursor: null, total };
-      }
-    }
-
-    const paged = resultRows.slice(startIndex, startIndex + safeLimit).map(sanitizeMinuteRecordForOht);
-    const hasMore = startIndex + safeLimit < resultRows.length;
+    const startIndex = params.cursor ? resultRows.findIndex(sort.after) : 0;
+    if (startIndex < 0) return { records: [], nextCursor: null, total };
+    const paged = resultRows.slice(startIndex, startIndex + safeLimit);
+    const hasMore = startIndex + safeLimit < total;
     const lastRow = paged[paged.length - 1];
-    const nextCursor = hasMore && lastRow ? `${lastRow.bucket_at}|${lastRow.oht_id}` : null;
+    const nextCursor = hasMore && lastRow ? sort.cursorFor(lastRow) : null;
 
     return { records: paged, nextCursor, total };
   }

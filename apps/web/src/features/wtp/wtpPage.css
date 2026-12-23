@@ -729,9 +729,6 @@
   }
 }
 @media (max-height: 480px) and (max-width: 1050px) {
-  .wtp-viewport > .wtp-scene {
-    max-height: calc(100dvh - 184px);
-  }
   .wtp-toolbar .wtp-panels {
     order: 0;
     width: auto;
@@ -746,9 +743,6 @@
 }
 
 @media (max-height: 480px) and (max-width: 1050px) {
-  .wtp-page .wtp-viewport > .wtp-scene {
-    max-height: calc(100dvh - 224px);
-  }
   .wtp-page .wtp-toolbar {
     gap: 3px;
     padding: 3px;
@@ -796,12 +790,13 @@
     gap: 3px;
   }
   .wtp-page .wtp-viewport > .wtp-scene {
-    max-height: calc(100dvh - 192px);
+    max-height: calc(var(--mimic-room, 100dvh - 184px) - 8px);
   }
 }
 @media (max-height: 480px) and (max-width: 767px) {
   .wtp-page .wtp-viewport > .wtp-scene {
-    max-height: calc(100dvh - 242px);
+    /* Reserve the fixed mobile navigation below the diagram. */
+    max-height: calc(var(--mimic-room, 100dvh - 190px) - 64px - env(safe-area-inset-bottom, 0px));
   }
 }
 @media (min-width: 1051px) {

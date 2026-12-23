@@ -1,4 +1,9 @@
 import { ProcessTrips } from '../alarms/processTrips.js';
+import {
+  memoryPumpEdges,
+  postgresPumpEdges,
+  type FeedbackRequest,
+} from './pumpFeedback.js';
 import { z } from 'zod';
 import {
   SensorQualitySchema,
@@ -55,11 +60,20 @@ function processQuerySchema(
       order: z.enum(['asc', 'desc']).optional(),
       quality: SensorQualitySchema.optional(),
       summary: z.literal('1').optional(),
+      layout: z.literal('wide').optional(),
       format: z.enum(['xlsx', 'csv']).optional(),
       cursor: cursorSchema.optional(),
       limit: z.coerce.number().int().min(1).max(500).default(100),
     })
-    .strict();
+    .strict()
+    .refine(
+      (q) =>
+        !q.layout ||
+        (q.signal
+          ? !q.signals
+          : !!q.signals && new Set(q.signals).size === q.signals.length),
+      'A wide report needs an ordered selection of distinct columns',
+    );
 }
 export const intakeQuerySchema = processQuerySchema(IntakeSignalIdSchema);
 export const ipsQuerySchema = processQuerySchema(IpsSignalIdSchema);
@@ -147,7 +161,9 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
 
   getLastPersisted(
     signal: string,
-  ): { sampledMs: number; value: R['value']; quality: R['quality'] } | undefined {
+  ):
+    | { sampledMs: number; value: R['value']; quality: R['quality'] }
+    | undefined {
     const entry = this.lastPersisted.get(signal);
     return entry ? { ...entry } : undefined;
   }
@@ -215,7 +231,10 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
     }
 
     // Hard OOM guard if state/quality transitions alone exceed the container safety ceiling
-    while (this.queuedRecordCount > HARD_MAX_RETRY_RECORDS && this.retryQueue.length > 0) {
+    while (
+      this.queuedRecordCount > HARD_MAX_RETRY_RECORDS &&
+      this.retryQueue.length > 0
+    ) {
       const dropped = this.retryQueue.shift()!;
       this.queuedRecordCount -= dropped.length;
       this.warnSaturation(
@@ -226,7 +245,10 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
 
   private scheduleBackoffFlush(): void {
     if (this.backoffTimer) return;
-    const delayMs = Math.min(30_000, 500 * 2 ** Math.min(this.retryAttempts - 1, 6));
+    const delayMs = Math.min(
+      30_000,
+      500 * 2 ** Math.min(this.retryAttempts - 1, 6),
+    );
     this.backoffTimer = setTimeout(() => {
       this.backoffTimer = null;
       this.startFlushIfIdle();
@@ -366,7 +388,8 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
     }
     const persistIntervalMs =
       this.persistIntervalOverrideMs ??
-      (env.NODE_ENV === 'test' && process.env.PROCESS_PERSIST_INTERVAL_MS === undefined
+      (env.NODE_ENV === 'test' &&
+      process.env.PROCESS_PERSIST_INTERVAL_MS === undefined
         ? 0
         : env.PROCESS_PERSIST_INTERVAL_MS);
     const batch =
@@ -380,6 +403,13 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
       this.compactRetryQueue();
     }
     this.startFlushIfIdle();
+  }
+
+  pumpEdges(request: FeedbackRequest, demo: boolean) {
+    if (demo || env.STORAGE_MODE === 'memory') {
+      return memoryPumpEdges(demo ? this.demoMemory : this.memory, request);
+    }
+    return postgresPumpEdges(this.process, request);
   }
 
   private buildSql(query: BoundedQuery, tripsOnly: boolean) {
@@ -525,6 +555,15 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
     const start = query.timeOfDayStart ?? '00:00',
       end = query.timeOfDayEnd ?? '23:59';
     const ids = query.signal ? [query.signal] : query.signals;
+    // Each bucket has at most one record per signal (also the raw table PK).
+    // Fetch enough for a full page plus one record, then stop at the first
+    // bucket of the next page. Sparse readings must never split a time row.
+    const wide = query.layout === 'wide';
+    const columns = ids?.length ?? 1;
+    const pageSize = wide
+      ? Math.min(query.limit, 100, Math.floor(5000 / columns))
+      : query.limit;
+    const fetchLimit = pageSize * (wide ? columns : 1) + 1;
     let summary: ProcessSummary[] | undefined;
     let rows: R[];
     if (demo || env.STORAGE_MODE === 'memory') {
@@ -588,8 +627,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
             r.valid++;
             const num = toProcessNumericValue(row.value);
             if (num !== null) {
-              r.average =
-                (r.average ?? 0) + (num - (r.average ?? 0)) / r.valid;
+              r.average = (r.average ?? 0) + (num - (r.average ?? 0)) / r.valid;
               r.minimum = Math.min(r.minimum ?? num, num);
               r.maximum = Math.max(r.maximum ?? num, num);
             }
@@ -605,10 +643,10 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
         rows = rows.filter(
           (r) =>
             (ascending ? r.sampledAt > date : r.sampledAt < date) ||
-            (r.sampledAt === date && r.signal > id),
+            (!wide && r.sampledAt === date && r.signal > id),
         );
       }
-      rows = rows.slice(0, query.limit + 1);
+      rows = rows.slice(0, fetchLimit);
     } else {
       const [cursorDate, cursorId] = query.cursor?.split('|') ?? [];
       const { cte, args } = this.buildSql(query, tripsOnly);
@@ -641,7 +679,13 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
             ` SELECT bucket,signal,value,quality FROM filtered
            WHERE ($8::timestamptz IS NULL OR bucket ${ascending ? '>' : '<'} $8 OR (bucket=$8 AND signal>$9))
            ORDER BY bucket ${ascending ? 'ASC' : 'DESC'},signal ASC LIMIT $10`,
-          [...args, cursorDate ?? null, cursorId ?? null, query.limit + 1],
+          // NULL disables the within-bucket seek for timestamp-based pages.
+          [
+            ...args,
+            cursorDate ?? null,
+            wide ? null : (cursorId ?? null),
+            fetchLimit,
+          ],
         );
         rows = result.rows.map((row) =>
           this.recordSchema.parse({
@@ -661,13 +705,25 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
         client.release(discard);
       }
     }
-    const records = rows.slice(0, query.limit);
+    let endIndex = pageSize;
+    if (wide) {
+      let buckets = 0;
+      endIndex = rows.length;
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i].sampledAt !== rows[i - 1]?.sampledAt) buckets++;
+        if (buckets > pageSize) {
+          endIndex = i;
+          break;
+        }
+      }
+    }
+    const records = rows.slice(0, endIndex);
     const last = records.at(-1);
     return {
       records,
       summary,
       nextCursor:
-        rows.length > query.limit && last
+        rows.length > records.length && last
           ? last.sampledAt + '|' + last.signal
           : null,
       resolution: query.resolution,

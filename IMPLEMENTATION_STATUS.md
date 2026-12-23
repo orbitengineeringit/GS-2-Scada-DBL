@@ -3,6 +3,64 @@
 # Implementation Status & Acceptance Matrix
 ## Project: DBL Gandhisagar Package, District Neemuch — 12-OHT Monitoring WebSCADA
 
+### Client walkthrough before inspection (23 December 2026)
+
+**Local Chrome with an isolated gateway and test data.** The walkthrough used the built application, a 1440×900 desktop and a 360×800 emulated touchscreen. Sign-in, theme persistence, Home, Intake, WTP and its six sections, IPS search and switching, OHT grid and detail, scoped Reports and Alarms, logout, Back and a protected URL after logout passed. No Hostinger deployment, production equipment actions, real alarm acknowledgements or production database writes were performed.
+
+**Fixes verified**
+
+- The WTP overview now measures the space below its toolbar in short landscape windows. At 568×320 the mobile navigation previously covered the bottom of the diagram.
+- OHT Live and Demo counts and filters are separate. The grid and report selector stop treating saved state as live on WebSocket loss. The walkthrough closed a real loopback socket and verified the offline count and recovery after a new simulation snapshot on both viewports.
+- OHT level and flow summaries exclude stale and offline readings. Each average uses only valid readings for that metric, including zero. Flow is rounded after aggregation. The mobile summary and search prompt now fit their cards.
+
+**Evidence** — `pnpm lint`, `pnpm typecheck`, `pnpm test` (14 contracts, 145 API, 167 web), `pnpm build` and `git diff --check` passed. The production config rejects demo mode, public HiveMQ and plaintext MQTT. A pattern scan of compiled JS found no matching private key headers, password-bearing Postgres URLs, Argon2 hashes or elevated key names. This is a narrow check. Actual server configuration still needs verification.
+
+Run `node scripts/verify_client_walkthrough.cjs` after building with the local Playwright/Chrome environment. Screenshots are under `test-results/inspection/`, including `desktop-home.png`, `desktop-tanks-dark.png`, `phone-home-dark.png`, `phone-tanks.png` and `phone-wtp.png`. Seven local navigation actions per viewport measured from input to the first expected visible element gave median / nearest-rank p95 of 155 / 843 ms desktop and 107 / 603 ms phone. With seven observations p95 is the maximum. These are local timings with concurrent tests.
+
+Additional browser runs used the scripts prefixed `verify_` for home, branding, plants_mobile, wtp_sections, ips_switcher, expanded_fit, mimic_theme, plant_navigation, process_alarms, oht_sort, process_reports and pump_hours. The runs covered 340 expanded fit checks on Intake, 10 IPS and 23 OHTs, zoom/reset, eight viewport sizes on Intake and WTP, reduced motion, Filter 16 direction and freshness, scoped alarms, exports and the elapsed-time balance of 58 pumps across 12 process stations. The local WTP test uses 3 s stale and 6 s offline thresholds only for its fixture. The comparison export contained 2,987 ordered IST records per format.
+
+**Acceptance scope**
+
+- A01 sign-in/session, A02 identity, A03 summaries, A05 detail, A07 local MQTT/WS, A08 quality, A09 animations, A10 responsive themes, A12 alarm workflow, A13 date filters, A14 pagination, A15 CSV/XLSX, A17 labelled simulation and A18 build/test passed within the local scenarios.
+- A04 current configured fleet has 23 OHTs. The earlier 12-tank checklist is outdated. A06 used configured inventory, including unavailable meters. A11 Trends is intentionally removed. These checks do not certify site inventory or calibration.
+- A16 private TLS broker and deployed configuration, A19 production outage and recovery, A20 current deployment, retention and backup evidence remain release checks. See the release hold above. Verify the deployed build with actual timestamps, alarms and history on the client network and a physical phone.
+
+### Inspection checks for history order and exports (23 December 2026)
+
+**Local verification only.** The old OHT log sorted a batch of the newest 250 rows in the browser. In a synthetic 2,987-row example the first row under Oldest was 20:40 IST even though records started at 00:00. The authenticated API now orders the entire filtered report after aggregation and before pagination. Reports and each tank's Historical Records use the same sort fields and directions. The default remains newest first. Timestamp and OHT ID break ties, missing metrics sort last and zero is valid. An unsupported flow meter cannot contribute a flow or totalizer sort value.
+
+Subsequent pages and manual CSV/XLSX exports reuse the initial UTC range, including across IST midnight. Changing filters or order starts on page one. The optional summary explicitly describes loaded readings. Refresh requests the range again. A range pins the dates, not a database snapshot of changing readings. The process All Assets export now follows the table's quality rules and uses OPEN/CLOSED for WTP valves. Legacy uncertain-quality OHT rollups agree between SQL and memory.
+
+The OHT recent alarm feed now honors its existing start-inclusive and end-exclusive raised-time filters and rejects reversed bounds. Missing alarm counts stay unavailable until a valid response arrives. The recent list remains limited to the latest 50 matching OHT events or up to 200 process events prioritizing active trips. Alarm rules, recording, thresholds and acknowledgement endpoints are unchanged.
+
+**Local evidence**
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` passed with 14 contract, 145 API and 167 web tests. Existing React SVG casing warnings occur in the server-render tests.
+- `node scripts/verify_oht_sort.cjs` passed in an isolated demo. It checked 2,987 rows in both downloaded files from 00:00 through 23:55 IST, 500 distinct rows across five pages, a failed next request and retry, a delayed sort response, refresh, a tank without flow, and alarm counter recovery. Layout checks covered 320, 360, 375, 768, 1024 and 1440 px. Screenshots and logs are in `test-results/sort-qa/`.
+- The local PGlite run covered 96 OHT order cases across 768 pages and 24 quality cases. Intake, WTP and IPS process queries passed 144 comparisons across 2,736 readings. Local browser runs passed for `verify_process_reports.cjs`, `verify_pump_hours.cjs`, `verify_plant_navigation.cjs` (both modes), `verify_process_alarms.cjs` and `verify_navigation_recovery.cjs`.
+
+**Release handoff.** Include the new source and test files. Build shared contracts, API and web together and deploy the matching API and frontend. No schema migration is required for sorting. After deployment verify a completed IST day with more than 250 readings on Hostinger. Compare the first Oldest and Newest timestamps with the minimum and maximum matching bucket times, cross a page boundary and compare the CSV and XLSX to the screen. Also check one single-tank history and one WTP valve export. This work did not access production telemetry or change the deployment.
+
+### Pump Run Hours from RUN feedback (A01, A08, A10, A13, A14, A15, A17, A18, A19, A20)
+
+The new Pump Run Hours tab in Reports and station Records covers Intake, WTP and all ten IPS stations. The checked-in site map has 4 Intake, 21 WTP and 27 IPS pump feedback points. Only mapped pumps at the requested station are eligible. The simulator has extra logical WTP slots. OHT settings, MQTT bindings, persistence and email scheduling are unchanged.
+
+Authenticated `pump-hours` and `pump-hours/export` routes use the original recorded transitions with an IST date range up to 3,660 days, optional daily hours, pump selection and range, daily, monthly or yearly grouping. Each row has run time, stopped time, confirmed starts and uncovered time. Refresh takes a new snapshot. Navigation and Excel/CSV exports use the report cutoff. Print covers the displayed page. See [calculation and data gaps](docs/DECISIONS.md#pump-run-hours-from-recorded-feedback).
+
+Local checks passed for `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` (14 contracts, 162 web, 139 API). The three-cycle fixture returned 07:45:00 running, 16:15:00 stopped, 3 starts and no gap. Tests include IST midnight and year boundaries, an overnight window, duplicate events, missing data, partial coverage, current feedback, station restrictions and export readback. A local PGlite PostgreSQL test compared SQL to in-memory history for 740 samples across a 31-day query boundary and all eight grouping/window combinations. `node scripts/verify_pump_hours.cjs` passed on the local demo, including unauthenticated rejection, all ten IPS stations, Intake, WTP, embedded reports, pagination, Excel/CSV, print and responsive checks at 320, 360, 375, 768, 1024 and 1440 px. Screenshots and logs are under `test-results/pump-hours/`.
+
+Antigravity should build contracts, deploy the API and then deploy the web bundle together with the section reports. No migration or separate counter tag is required. Check the production persistence interval, confirm a known shift against site records and compare a filtered download on Hostinger. No production database, PLC comparison, deployment or Git push was performed here. Long-range performance on the deployed archive remains unmeasured.
+
+### Section reports and historical records
+
+Reports and the station Records tabs now use the DBL light and dark themes with a pinned IST event time, alternating rows and section buttons below the table. Intake, WTP and IPS group readings by exact timestamp or the selected interval. The WTP Filter Bed sheet compares all 16 levels in one row. All Assets keeps the signal log available. OHT reports use the existing tank history endpoint and offer quick tank selection on the global page. The current checkout already has 23 configured OHTs, differing from the older 12-tank specification. This work leaves the registry unchanged.
+
+The process history API accepts an optional `layout=wide` and paginates complete rows. Excel and CSV downloads use the selected filters and interval across pages, subject to existing export limits. Print covers the current page. Scheduled email reports are unchanged. The separate Pump Run Hours calculation is documented above.
+
+Local verification passed for `pnpm lint`, `pnpm typecheck`, `pnpm test` (14 contracts, 160 web, 120 API), `pnpm build`, `node scripts/verify_process_reports.cjs` and `node scripts/verify_navigation_recovery.cjs`. Chrome checks covered 320, 360, 375, 768, 1024 and 1440 px, mobile horizontal scrolling, light and dark themes, IST filters, pagination, print output, downloaded Excel and CSV data, and navigation back to the mimics. Additional simulator checks opened 37 WTP, 8 Intake and 7 IPS-04 tabs including All Assets. A local OHT fixture verified filtered rows and exports including zero readings. Local screenshots, print sample and build logs are in `test-results/report-sheets/`.
+
+For Antigravity, include the new report modules and tests when staging. Release the API before the web bundle in the same deployment because the earlier API rejects the new layout parameter. No database migration is required. Verify the WTP filter bed sheet, an IST range, exports and an OHT against persisted data on Hostinger. Testing here used local simulation and fixtures. Production SQL, live PLC data and deployment remain unverified. No push or deployment was performed.
+
 ### Cross-plant navigation follow-up (A05, A10, A17)
 
 The new build defers the query provider until a records or alarms tab opens, releases unfinished Intake image hints after switching plants, prepares the tank background and ladder earlier on eligible connections, and splits WTP dialog styles from the overview. It shares static turbine and fitting geometry, skips redundant IPS scene renders and reduces path measurements on straight runs. The original ladder and motor-fin drawings remain in use. No deployment, server, PLC, MQTT or station configuration changes were made.

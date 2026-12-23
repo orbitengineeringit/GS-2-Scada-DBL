@@ -348,6 +348,7 @@ describe('SCADA UI Engineering Verification', () => {
   it('OHT Grid Filters & Sorting: search, status, level band, dynamic zone, and all 8 sort modes', async () => {
     const {
       buildOhtGridItem,
+      summarizeGrid,
       extractDynamicZones,
       filterAndSortOhtGridItems,
       countActiveGridFilters,
@@ -602,6 +603,20 @@ describe('SCADA UI Engineering Verification', () => {
         (x) => x.id
       )
     ).toEqual(['OHT-04']);
+
+    const demo = buildOhtGridItem(metas[0], makeLive('OHT-01', { status: 'DEMO', flow: 10 }));
+    expect(filterAndSortOhtGridItems([demo], { ...DEFAULT_GRID_FILTERS, statusFilter: 'Live' })).toEqual([]);
+    expect(filterAndSortOhtGridItems([demo], { ...DEFAULT_GRID_FILTERS, statusFilter: 'Demo' })).toEqual([demo]);
+    expect(summarizeGrid([demo])).toMatchObject({ liveCount: 0, demoCount: 1, offlineCount: 0 });
+    const stale = buildOhtGridItem(metas[0], makeLive('OHT-01', { status: 'STALE', flow: 100, level: 80 }));
+    const missing = buildOhtGridItem(metas[1], makeLive('OHT-02', { status: 'LIVE', level: 0 }));
+    const zero = buildOhtGridItem(metas[0], makeLive('OHT-01', { status: 'LIVE', flow: 0 }));
+    expect(summarizeGrid([stale, missing])).toMatchObject({
+      avgLevel: 0, validLevelCount: 1, avgFlow: null, totalFlow: '—', offlineCount: 0, staleCount: 1,
+    });
+    expect(summarizeGrid([zero, missing])).toMatchObject({ avgFlow: 0, totalFlow: '0' });
+    expect(summarizeGrid([items[0], missing])).toMatchObject({ avgFlow: 437 });
+    expect(summarizeGrid([zero, items[1]])).toMatchObject({ avgFlow: 462, totalFlow: '924' });
 
     // Status filters
     expect(

@@ -51,7 +51,7 @@ async function main() {
           await p
             .locator('.network-card')
             .evaluateAll((a) => a.map((n) => n.pathname)),
-          ['/intake', '/wtp', '/ips', '/oht'],
+          ['/intake', '/wtp', '/ips/IPS-01', '/oht'],
         );
         console.log(await p.locator('.network-state').allTextContents());
         if (demo)

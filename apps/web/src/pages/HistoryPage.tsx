@@ -1,11 +1,33 @@
 import { ScadaSelect } from '../components/ScadaSelect.js';
 import { usePlantScope } from '../features/process/usePlantScope.js';
 import { PlantSources } from '../features/process/PlantSources.js';
-import React, { useState, useEffect, useRef, useId, useMemo, useCallback } from 'react';
-import { type HistoryRecord, type ExportFormat, type OhtId } from '@dbl-scada/contracts';
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useId,
+  useMemo,
+  useCallback,
+} from 'react';
+import type {
+  ExportFormat,
+  HistoryQuery,
+  HistoryRecord,
+  HistoryResponse,
+  HistorySortDirection,
+  HistorySortField,
+} from '@dbl-scada/contracts';
 import { useAuth } from '../context/AuthContext.js';
 import { apiFetch } from '../lib/apiFetch.js';
-import {ReportHeader,ReportControls,type PresetType,type ResolutionType} from '../features/process/ReportControls.js';
+import {
+  ReportHeader,
+  ReportControls,
+  type PresetType,
+  type ResolutionType,
+} from '../features/process/ReportControls.js';
+import { ReportSections } from '../features/process/ReportSheet.js';
+import { useLiveTelemetryStore } from '../features/live/useLiveTelemetry.js';
 import { ReportEmailPanel } from '../features/process/ReportEmailPanel.js';
 import { OhtAssetSelector } from '../components/scada/OhtAssetSelector.js';
 import {
@@ -13,27 +35,91 @@ import {
   getOhtSelectorLabel,
   isFlowMeterSupported,
   useOhtMetadataMap,
+  useOhtMetadataList,
 } from '../features/ohts/ohtMetadata.js';
 import {
-  Clock,
   Calendar,
   Download,
   RefreshCw,
-  Database,
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
-  Droplets,
-  FlaskConical,
-  Waves,
-  FileText,
   X,
   AlertCircle,
   ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 
-type HistorySortField = 'time' | 'ohtId' | 'level_pct' | 'chlorine_mg_l' | 'flow_m3h' | 'totalizer_m3';
-type SortDirection = 'asc' | 'desc';
+type ReportFilter = Omit<HistoryQuery, 'cursor' | 'limit'>;
+type HistoryColumn = { field: HistorySortField; label: string; unit?: string };
+
+const columns: HistoryColumn[] = [
+  { field: 'time', label: 'Event time', unit: 'IST' },
+  { field: 'ohtId', label: 'OHT' },
+  { field: 'level_pct', label: 'Level', unit: '%' },
+  { field: 'chlorine_mg_l', label: 'Chlorine', unit: 'mg/L' },
+  { field: 'flow_m3h', label: 'Flow', unit: 'm³/h' },
+  { field: 'totalizer_m3', label: 'Totalizer', unit: 'm³' },
+];
+
+function sortLabel({ field, label }: HistoryColumn, dir: HistorySortDirection) {
+  if (field === 'time') return dir === 'asc' ? 'Time (Oldest)' : 'Time (Newest)';
+  if (field === 'ohtId') return dir === 'asc' ? 'OHT (Ascending)' : 'OHT (Descending)';
+  return label + (dir === 'asc' ? ' (Low–High)' : ' (High–Low)');
+}
+
+// Keep paging and exporting the day originally opened, even across midnight
+// IST. Refreshing or changing filters starts a new range on the server.
+export function pinHistoryRange(
+  query: ReportFilter,
+  bounds?: HistoryResponse['queryBoundsUtc'],
+): ReportFilter {
+  return bounds ? { ...query, preset: 'custom', from: bounds.from, to: bounds.to } : query;
+}
+
+// Keep the same filters and sort for the table and the full export. Only the
+// table adds a cursor and a batch size divisible by every page size.
+export function historyRequestParams(filter: ReportFilter, cursor?: string) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filter)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const id of value) params.append(key, id);
+    } else {
+      params.set(key, value);
+    }
+  }
+  params.set('limit', '200');
+  if (cursor) params.set('cursor', cursor);
+  return params;
+}
+
+export function appendHistoryBatch(loaded: HistoryRecord[], incoming: HistoryRecord[]) {
+  const seen = new Set(loaded.map((r) => r.id));
+  const merged = [...loaded];
+  for (const row of incoming) {
+    if (!seen.has(row.id)) {
+      seen.add(row.id);
+      merged.push(row);
+    }
+  }
+  return merged;
+}
+
+export function latestLoadedTotalizer(records: HistoryRecord[]) {
+  let latest = -Infinity;
+  let value: number | null = null;
+  for (const row of records) {
+    if (!Number.isFinite(row.totalizer_m3)) continue;
+    const time = Date.parse(row.bucketAt);
+    if (time > latest) {
+      latest = time;
+      value = row.totalizer_m3;
+    }
+  }
+  return value;
+}
 
 function toIstBoundaryIso(dateStr: string, endOfDay: boolean): string | undefined {
   if (!dateStr) return undefined;
@@ -55,20 +141,51 @@ function formatTotalizerNumber(val: number | null | undefined): string {
   });
 }
 
-export const HistoryPage = () => <PlantSources panel="history"><OhtHistory /></PlantSources>;
+export const HistoryPage = () => (
+  <PlantSources panel="history">
+    <OhtHistory />
+  </PlantSources>
+);
 
-export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
+export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
   const { isAuthenticated, csrfToken, user } = useAuth();
   const ohtMetadataMap = useOhtMetadataMap();
+  const tanks = useOhtMetadataList();
+  const [filterOpen, setFilterOpen] = useState(false);
+  const demoFleet = useLiveTelemetryStore(
+    (s) =>
+      s.summary.isDemoFleet ||
+      tanks.some(({ id }) => s.ohts[id]?.isDemo || s.ohts[id]?.status === 'DEMO'),
+  );
   const defaultIstDate = useMemo(() => getTodayIstDate(), []);
 
   const [preset, setPreset] = useState<PresetType>('today');
-  const {oht,selectOht:setSelectedOht}=usePlantScope();
+  const { oht, selectOht: setSelectedOht } = usePlantScope();
   const selectedOht = oht ?? 'ALL';
   const [interval, setInterval] = useState<ResolutionType>('5m');
-  const [sortField, setSortField] = useState<HistorySortField>('time');
-  const [sortDir, setSortDir] = useState<SortDirection>('desc');
-  const [sortAnnouncement, setSortAnnouncement] = useState<string>('');
+  const [order, setOrder] = useState('time:desc');
+  const showAsset = selectedOht === 'ALL';
+  const showFlowColumns =
+    showAsset || isFlowMeterSupported(ohtMetadataMap[selectedOht] ?? selectedOht);
+  const activeColumns = columns.filter(
+    ({ field }) =>
+      (showAsset || field !== 'ohtId') &&
+      (showFlowColumns || (field !== 'flow_m3h' && field !== 'totalizer_m3')),
+  );
+  const sortOptions = activeColumns.flatMap((column) =>
+    (['desc', 'asc'] as const).map((dir) => ({
+      value: column.field + ':' + dir,
+      label: sortLabel(column, dir),
+      sortField: column.field,
+      sortDir: dir,
+    })),
+  );
+  // A tank without a flow meter cannot be sorted by flow or totalizer.
+  const sort = sortOptions.find((option) => option.value === order) ?? sortOptions[0];
+  const { sortField, sortDir } = sort;
+  useEffect(() => {
+    if (order !== sort.value) setOrder(sort.value);
+  }, [order, sort.value]);
   const [timeOfDayStart, setTimeOfDayStart] = useState<string>('');
   const [timeOfDayEnd, setTimeOfDayEnd] = useState<string>('');
   const [customFrom, setCustomFrom] = useState<string>(defaultIstDate);
@@ -102,6 +219,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
   const [emailModalOpen, setEmailModalOpen] = useState<boolean>(false);
 
   const queryAbortRef = useRef<AbortController | null>(null);
+  const rangeRef = useRef<HistoryResponse['queryBoundsUtc']>();
   const exportPollRef = useRef<number | null>(null);
 
   const customModalTitleId = useId();
@@ -116,12 +234,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
     }
   }, []);
 
-  useEffect(() => {
-    return () => {
-      queryAbortRef.current?.abort();
-      stopExportPolling();
-    };
-  }, [stopExportPolling]);
+  useEffect(() => stopExportPolling, [stopExportPolling]);
 
   // Modal Escape key & initial focus handling
   useEffect(() => {
@@ -150,59 +263,51 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
     };
   }, [customRangeModalOpen, exportModalOpen, exportLoading, stopExportPolling]);
 
-  const buildHistoryParams = useCallback(
-    (cursor?: string) => {
-      const q = new URLSearchParams();
-      q.append('preset', preset);
-      q.append('resolution', interval);
-      q.append('limit', '250');
-
-      if (selectedOht !== 'ALL') {
-        q.append('ohtIds', selectedOht);
-      }
-      if (preset === 'custom' && customFrom && customTo) {
-        const fromIso = toIstBoundaryIso(customFrom, false);
-        const toIso = toIstBoundaryIso(customTo, true);
-        if (fromIso) q.append('from', fromIso);
-        if (toIso) q.append('to', toIso);
-      }
-      if (/^([01]\d|2[0-3]):[0-5]\d$/.test(timeOfDayStart)) {
-        q.append('timeOfDayStart', timeOfDayStart);
-      }
-      if (/^([01]\d|2[0-3]):[0-5]\d$/.test(timeOfDayEnd)) {
-        q.append('timeOfDayEnd', timeOfDayEnd);
-      }
-      if (cursor) {
-        q.append('cursor', cursor);
-      }
-      return q;
-    },
-    [preset, interval, selectedOht, customFrom, customTo, timeOfDayStart, timeOfDayEnd]
+  const query = useMemo<ReportFilter>(
+    () => ({
+      preset,
+      resolution: interval,
+      sortField,
+      sortDir,
+      ohtIds: selectedOht !== 'ALL' ? [selectedOht] : undefined,
+      timeOfDayStart: timeOfDayStart || undefined,
+      timeOfDayEnd: timeOfDayEnd || undefined,
+      from: preset === 'custom' ? toIstBoundaryIso(customFrom, false) : undefined,
+      to: preset === 'custom' ? toIstBoundaryIso(customTo, true) : undefined,
+    }),
+    [
+      preset,
+      interval,
+      selectedOht,
+      customFrom,
+      customTo,
+      timeOfDayStart,
+      timeOfDayEnd,
+      sortField,
+      sortDir,
+    ],
   );
 
   const handleFetchData = useCallback(
-    async (cursor?: string) => {
-      if (preset === 'custom' && (!customFrom || !customTo)) return;
-
-      const isAppend = Boolean(cursor);
-      if (!isAppend) {
-        queryAbortRef.current?.abort();
-      }
+    async (more?: { cursor: string; loaded: HistoryRecord[]; page: number; size: number }) => {
+      queryAbortRef.current?.abort();
       const controller = new AbortController();
       queryAbortRef.current = controller;
 
-      if (isAppend) {
-        setLoadingMore(true);
-      } else {
+      setLoadingMore(Boolean(more));
+      if (!more) {
+        rangeRef.current = undefined;
         setLoading(true);
         setRecords([]);
         setNextCursor(null);
         setTotalEstimated(0);
+        setQueryBoundsIst(null);
+        setCurrentPage(1);
       }
       setFetchError(null);
 
       try {
-        const q = buildHistoryParams(cursor);
+        const q = historyRequestParams(pinHistoryRange(query, rangeRef.current), more?.cursor);
         const res = await apiFetch(`/api/v1/history?${q.toString()}`, {
           credentials: 'include',
           signal: controller.signal,
@@ -213,33 +318,26 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
           throw new Error(errData?.message || `Failed to query historical records (${res.status})`);
         }
 
-        const data = await res.json();
-        const incoming: HistoryRecord[] = Array.isArray(data.records) ? data.records : [];
+        const data: HistoryResponse = await res.json();
+        if (controller.signal.aborted) return;
+        if (!more) rangeRef.current = data.queryBoundsUtc;
+        const incoming = Array.isArray(data.records) ? data.records : [];
 
-        if (isAppend) {
-          setRecords((prev) => {
-            const seen = new Set(prev.map((r) => r.id));
-            const merged = [...prev];
-            for (const row of incoming) {
-              if (!seen.has(row.id)) {
-                seen.add(row.id);
-                merged.push(row);
-              }
-            }
-            return merged;
-          });
-        } else {
-          setRecords(incoming);
-          setCurrentPage(1);
+        const merged = appendHistoryBatch(more?.loaded ?? [], incoming);
+        setRecords(merged);
+        if (more && merged.length > more.page * more.size) {
+          setCurrentPage(more.page + 1);
         }
 
-        setTotalEstimated(typeof data.totalEstimated === 'number' ? data.totalEstimated : incoming.length);
+        setTotalEstimated(
+          typeof data.totalEstimated === 'number' ? data.totalEstimated : incoming.length,
+        );
         setNextCursor(data.nextCursor || null);
         if (data.queryBoundsIst) {
           setQueryBoundsIst(data.queryBoundsIst);
         }
       } catch (err: any) {
-        if (err?.name === 'AbortError') return;
+        if (controller.signal.aborted || err?.name === 'AbortError') return;
         setFetchError(err?.message || 'Unable to reach historical records API');
       } finally {
         if (!controller.signal.aborted) {
@@ -248,15 +346,14 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
         }
       }
     },
-    [buildHistoryParams, preset, customFrom, customTo]
+    [query],
   );
 
-  const handleFetchDataRef = useRef(handleFetchData);
-  handleFetchDataRef.current = handleFetchData;
-
-  useEffect(() => {
-    handleFetchDataRef.current();
-  }, [preset, selectedOht, interval, customFrom, customTo, timeOfDayStart, timeOfDayEnd, isAuthenticated]);
+  // Clear old results before painting a different sort, filter or tank.
+  useLayoutEffect(() => {
+    if (isAuthenticated) void handleFetchData();
+    return () => queryAbortRef.current?.abort();
+  }, [handleFetchData, isAuthenticated]);
 
   const handleOpenCustomModal = () => {
     setDraftFrom(customFrom);
@@ -289,23 +386,27 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
 
   const handleResetFilters = () => {
     setPreset('today');
-    if(!embedded)setSelectedOht('ALL');
+    if (!embedded) setSelectedOht('ALL');
     setInterval('5m');
-    setSortField('time');
-    setSortDir('desc');
+    setOrder('time:desc');
+    setCurrentPage(1);
     setTimeOfDayStart('');
     setTimeOfDayEnd('');
-    setCustomFrom(defaultIstDate);
-    setCustomTo(defaultIstDate);
+    const today = getTodayIstDate();
+    setCustomFrom(today);
+    setCustomTo(today);
   };
 
-  const handleToggleSort = (field: HistorySortField, label: string) => {
-    const nextDir: SortDirection =
-      sortField === field ? (sortDir === 'desc' ? 'asc' : 'desc') : field === 'ohtId' ? 'asc' : 'desc';
-    setSortField(field);
-    setSortDir(nextDir);
-    setCurrentPage(1);
-    setSortAnnouncement(`Sorted by ${label}, ${nextDir === 'asc' ? 'ascending' : 'descending'}`);
+  const handleToggleSort = (field: HistorySortField) => {
+    const nextDir: HistorySortDirection =
+      sortField === field
+        ? sortDir === 'desc'
+          ? 'asc'
+          : 'desc'
+        : field === 'ohtId'
+          ? 'asc'
+          : 'desc';
+    setOrder(field + ':' + nextDir);
   };
 
   const downloadAuthenticatedFile = async (downloadUrl: string, fallbackName: string) => {
@@ -340,15 +441,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
     try {
       const payload = {
         format: exportFormat,
-        query: {
-          preset,
-          resolution: interval,
-          ohtIds: selectedOht !== 'ALL' ? [selectedOht] : undefined,
-          timeOfDayStart: /^([01]\d|2[0-3]):[0-5]\d$/.test(timeOfDayStart) ? timeOfDayStart : undefined,
-          timeOfDayEnd: /^([01]\d|2[0-3]):[0-5]\d$/.test(timeOfDayEnd) ? timeOfDayEnd : undefined,
-          from: preset === 'custom' ? toIstBoundaryIso(customFrom, false) : undefined,
-          to: preset === 'custom' ? toIstBoundaryIso(customTo, true) : undefined,
-        },
+        query: pinHistoryRange(query, rangeRef.current),
       };
 
       const res = await apiFetch('/api/v1/exports', {
@@ -362,7 +455,9 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
-        throw new Error(errData?.message || errData?.error || `Export request failed (${res.status})`);
+        throw new Error(
+          errData?.message || errData?.error || `Export request failed (${res.status})`,
+        );
       }
 
       const job = await res.json();
@@ -383,7 +478,7 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
             setExportStatusText('Downloading file...');
             await downloadAuthenticatedFile(
               currentJob.downloadUrl,
-              currentJob.filename || `dbl-gandhisagar-export.${exportFormat}`
+              currentJob.filename || `dbl-gandhisagar-export.${exportFormat}`,
             );
             setExportLoading(false);
             setExportModalOpen(false);
@@ -407,72 +502,53 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
     }
   };
 
-  // Truthful dynamic KPI calculations (0 is valid; null/empty shows '—')
-  const validLevels = records
-    .map((r) => r.level_pct)
-    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-  const avgLevel =
-    validLevels.length > 0
-      ? (validLevels.reduce((a, b) => a + b, 0) / validLevels.length).toFixed(1)
-      : '—';
-
-  const validChlorines = records
-    .map((r) => r.chlorine_mg_l)
-    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-  const avgChlorine =
-    validChlorines.length > 0
-      ? (validChlorines.reduce((a, b) => a + b, 0) / validChlorines.length).toFixed(2)
-      : '—';
-
-  const validFlows = records
-    .map((r) => r.flow_m3h)
-    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-  const avgFlow =
-    validFlows.length > 0
-      ? (validFlows.reduce((a, b) => a + b, 0) / validFlows.length).toFixed(1)
-      : '—';
-
-  const latestTot = records.find(
-    (r) => typeof r.totalizer_m3 === 'number' && Number.isFinite(r.totalizer_m3)
-  )?.totalizer_m3;
-  const totalizerDisplay = formatTotalizerNumber(latestTot);
-
-
-  // Sort loaded records cleanly
-  const processedRecords = useMemo(() => {
-    if (sortField === 'time' && sortDir === 'desc') {
-      return records;
+  const { avgLevel, avgChlorine, avgFlow, totalizerDisplay } = useMemo(() => {
+    function average(field: 'level_pct' | 'chlorine_mg_l' | 'flow_m3h', digits: number) {
+      let count = 0;
+      let sum = 0;
+      for (const row of records) {
+        const value = row[field];
+        if (value === null || !Number.isFinite(value)) continue;
+        if (field === 'flow_m3h' && !isFlowMeterSupported(ohtMetadataMap[row.ohtId] ?? row.ohtId))
+          continue;
+        sum += value;
+        count++;
+      }
+      return count ? (sum / count).toFixed(digits) : '—';
     }
+    return {
+      avgLevel: average('level_pct', 1),
+      avgChlorine: average('chlorine_mg_l', 2),
+      avgFlow: average('flow_m3h', 1),
+      totalizerDisplay:
+        !showAsset && showFlowColumns ? formatTotalizerNumber(latestLoadedTotalizer(records)) : '—',
+    };
+  }, [records, ohtMetadataMap, showAsset, showFlowColumns]);
 
-    const factor = sortDir === 'asc' ? 1 : -1;
-    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-    return [...records].sort((a, b) => {
-      if (sortField === 'time') {
-        const at = Date.parse(a.bucketAt || '') || 0;
-        const bt = Date.parse(b.bucketAt || '') || 0;
-        return factor * (at - bt);
-      }
-      if (sortField === 'ohtId') {
-        return factor * collator.compare(a.ohtId, b.ohtId);
-      }
-      const av = a[sortField];
-      const bv = b[sortField];
-      const aValid = typeof av === 'number' && Number.isFinite(av);
-      const bValid = typeof bv === 'number' && Number.isFinite(bv);
-      if (!aValid && !bValid) return 0;
-      if (!aValid) return 1;
-      if (!bValid) return -1;
-      return factor * (av - bv);
-    });
-  }, [records, sortField, sortDir]);
-
-  // Pagination over processed records + server cursor support
-  const totalLoaded = processedRecords.length;
+  // The server orders the entire filtered range before applying its cursor.
+  const totalLoaded = records.length;
   const totalCount = Math.max(totalEstimated, totalLoaded);
   const loadedPages = Math.max(1, Math.ceil(totalLoaded / pageSize));
   const startIndex = (currentPage - 1) * pageSize;
-  const displayedRecords = processedRecords.slice(startIndex, startIndex + pageSize);
+  const displayedRecords = records.slice(startIndex, startIndex + pageSize);
   const endRecord = Math.min(startIndex + displayedRecords.length, totalLoaded);
+
+  const goToPage = (page: number) => {
+    if (records.length) setFetchError(null);
+    setCurrentPage(page);
+  };
+  const handleNextPage = () => {
+    if (currentPage < loadedPages) {
+      goToPage(currentPage + 1);
+    } else if (nextCursor && !loadingMore) {
+      void handleFetchData({
+        cursor: nextCursor,
+        loaded: records,
+        page: currentPage,
+        size: pageSize,
+      });
+    }
+  };
 
   const getPageNumbers = () => {
     if (loadedPages <= 5) {
@@ -488,576 +564,331 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
   };
 
   const isViewer = user?.role === 'viewer';
-  const showFlowColumns = useMemo(() => {
-    if (selectedOht === 'ALL') return true;
-    return isFlowMeterSupported(ohtMetadataMap[selectedOht as OhtId] ?? selectedOht);
-  }, [selectedOht, ohtMetadataMap]);
 
-  useEffect(() => {
-    if (!showFlowColumns && (sortField === 'flow_m3h' || sortField === 'totalizer_m3')) {
-      setSortField('time');
-      setSortDir('desc');
-    }
-  }, [showFlowColumns, sortField]);
+  const assetLabel =
+    selectedOht === 'ALL'
+      ? `All ${tanks.length} OHTs`
+      : ohtMetadataMap[selectedOht]
+        ? getOhtSelectorLabel(ohtMetadataMap[selectedOht])
+        : selectedOht;
+  const range = {
+    today: 'Today',
+    yesterday: 'Yesterday',
+    '7d': 'Last 7 days',
+    '30d': 'Last 30 days',
+    custom: `${customFrom} – ${customTo}`,
+  }[preset];
+  const hours =
+    timeOfDayStart || timeOfDayEnd
+      ? ` · ${timeOfDayStart || '00:00'} – ${timeOfDayEnd || '23:59'}`
+      : '';
+  const bounds = queryBoundsIst ? queryBoundsIst.from.slice(0, 10) : '';
+  const period =
+    (bounds && (preset === 'today' || preset === 'yesterday') ? range + ' · ' + bounds : range) +
+    hours +
+    ' IST';
+  const longRange =
+    preset === 'custom' && Date.parse(customTo) - Date.parse(customFrom) >= 366 * 86400000;
 
   return (
-    <div className="space-y-5 font-sans min-w-0">
+    <div className="report-sheet">
       <ReportHeader
-        label={selectedOht==='ALL'?undefined:ohtMetadataMap[selectedOht as OhtId]?getOhtSelectorLabel(ohtMetadataMap[selectedOht as OhtId]):selectedOht}
-        onExport={()=>{setExportError(null);setExportModalOpen(true)}}
+        title={showAsset ? 'Overhead tanks' : assetLabel}
+        description={period}
+        interval={interval}
+        setInterval={setInterval}
+        intervalDisabled={longRange}
+        onFilter={() => setFilterOpen(!filterOpen)}
+        filterOpen={filterOpen}
+        onRefresh={() => handleFetchData()}
+        onPrint={() => window.print()}
+        onExport={() => {
+          setExportError(null);
+          setExportModalOpen(true);
+        }}
         onOpenEmailReports={() => setEmailModalOpen(true)}
       />
-      {/* Main Filter Panel */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3.5">
-        <ReportControls {...{preset,setPreset,customFrom,customTo,handleOpenCustomModal,timeOfDayStart,setTimeOfDayStart,timeOfDayEnd,setTimeOfDayEnd,interval,setInterval,handleFetchData,handleResetFilters,loading}} />
-        {/* Asset Selection Pills (ID + Name + Status Dot + Quick Search) */}
-        {!embedded&&<div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-          <OhtAssetSelector
-            mode="single"
-            selectedId={selectedOht}
-            onSelect={(id) => {
-              setSelectedOht(id);
-              setCurrentPage(1);
+      {longRange && <p className="text-xs">Date ranges over 366 days use daily readings.</p>}
+      {filterOpen && (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 min-w-0">
+          <ReportControls
+            {...{
+              preset,
+              setPreset,
+              customFrom,
+              customTo,
+              handleOpenCustomModal,
+              timeOfDayStart,
+              setTimeOfDayStart,
+              timeOfDayEnd,
+              setTimeOfDayEnd,
+              handleResetFilters,
+              loading,
             }}
-            title="Filter by Overhead Tank:"
+            handleFetchData={() => setFilterOpen(false)}
           />
-        </div>}
-
-        {/* Active Query Window Info */}
-        {queryBoundsIst && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono border-t border-slate-100 dark:border-slate-800">
-            <span>
-              IST Window: {queryBoundsIst.from} (inclusive) → {queryBoundsIst.to} (exclusive)
-            </span>
-            <span>Resolution: {interval.toUpperCase()}</span>
-          </div>
-        )}
-      </div>
-
-      {/* KPI Metric Cards Row (4 for flow-capable scope, 2 for non-flow OHT) */}
-      <div className={showFlowColumns ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'}>
-        {/* Card 1: Average Level */}
-        <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xs overflow-hidden">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[#eff6ff] dark:bg-blue-950/40 border border-blue-100/60 dark:border-blue-900/50 flex items-center justify-center shrink-0 text-[#0084ff] dark:text-blue-400">
-                <Droplets className="w-5 h-5" />
-              </div>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium leading-tight">
-                Average Level
-              </span>
+          {!embedded && (
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+              <OhtAssetSelector
+                mode="single"
+                selectedId={selectedOht}
+                onSelect={setSelectedOht}
+                title="Filter by overhead tank"
+              />
             </div>
-          </div>
-          <div className="min-w-0">
-            <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">
-              {avgLevel !== '—' ? `${avgLevel} %` : '—'}
-            </span>
-          </div>
+          )}
+          {queryBoundsIst && (
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              {queryBoundsIst.from} (inclusive) → {queryBoundsIst.to} (exclusive) IST
+            </p>
+          )}
         </div>
-
-        {/* Card 2: Average Chlorine */}
-        <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xs overflow-hidden">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[#ecfdf5] dark:bg-emerald-950/40 border border-emerald-100/60 dark:border-emerald-900/50 flex items-center justify-center shrink-0 text-[#10b981] dark:text-emerald-400">
-                <FlaskConical className="w-5 h-5" />
-              </div>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium leading-tight">
-                Average Chlorine
-              </span>
-            </div>
-          </div>
-          <div className="min-w-0">
-            <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">
-              {avgChlorine !== '—' ? `${avgChlorine} mg/L` : '—'}
-            </span>
-          </div>
+      )}
+      <div className="report-print">
+        <div className="report-paper-title">
+          {assetLabel} · {period} · {interval} · {sort.label} · Page {currentPage}
+          {demoFleet && ' · DEMO / SIMULATION'}
         </div>
-
-        {showFlowColumns && (
-          <>
-            {/* Card 3: Average Flow */}
-            <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xs overflow-hidden">
-              <div className="flex items-center justify-between gap-2 min-w-0">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-10 h-10 rounded-full bg-[#eff6ff] dark:bg-blue-950/40 border border-blue-100/60 dark:border-blue-900/50 flex items-center justify-center shrink-0 text-[#0084ff] dark:text-blue-400">
-                    <Waves className="w-5 h-5" />
-                  </div>
-                  <span className="text-xs text-slate-500 dark:text-slate-400 font-medium leading-tight">
-                    Average Flow
-                  </span>
-                </div>
-              </div>
-              <div className="min-w-0">
-                <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">
-                  {avgFlow !== '—' ? `${avgFlow} m³/h` : '—'}
-                </span>
-              </div>
-            </div>
-
-            {/* Card 4: Latest Totalizer */}
-            <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xs overflow-hidden">
-              <div className="flex items-center justify-between gap-2 min-w-0">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-10 h-10 rounded-full bg-[#f5f3ff] dark:bg-purple-950/40 border border-purple-100/60 dark:border-purple-900/50 flex items-center justify-center shrink-0 text-[#a855f7] dark:text-purple-400">
-                    <Database className="w-5 h-5" />
-                  </div>
-                  <span className="text-xs text-slate-500 dark:text-slate-400 font-medium leading-tight">
-                    Latest Totalizer
-                  </span>
-                </div>
-              </div>
-              <div className="min-w-0">
-                <span className="text-lg xl:text-xl font-bold text-slate-900 dark:text-white tracking-tight block tabular-nums break-words">
-                  {totalizerDisplay !== '—' ? `${totalizerDisplay} m³` : '—'}
-                </span>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Main Historical Records Container */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-4">
+        <div className="report-toolbar">
+          <h2>
+            {showAsset ? assetLabel : 'Tank readings'}{' '}
+            {demoFleet && (
+              <span className="text-amber-700 dark:text-amber-300"> · DEMO / SIMULATION</span>
+            )}
+          </h2>
+          <span role="status" className="mr-auto">
+            {loading || loadingMore
+              ? 'Loading records…'
+              : fetchError
+                ? nextCursor
+                  ? 'Next page unavailable'
+                  : 'Records unavailable'
+                : totalCount.toLocaleString('en-IN') + ' records'}
+          </span>
+          <ScadaSelect
+            aria-label="Sort records"
+            className="oht-sort"
+            value={sort.value}
+            onChange={(event) => setOrder(event.target.value)}
+          >
+            {sortOptions.map(({ label, value }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </ScadaSelect>
+        </div>
         <p role="status" className="sr-only">
-          {sortAnnouncement}
+          {!loading && !fetchError && 'Sorted by ' + sort.label}
         </p>
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Historical Records Log
-            </h2>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">
-              {totalCount.toLocaleString('en-IN')} matched
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="history-sort-mobile" className="sr-only">
-              Sort historical records
-            </label>
-            <ScadaSelect
-              id="history-sort-mobile"
-              value={`${sortField}:${sortDir}`}
-              onChange={(e) => {
-                const [f, d] = e.target.value.split(':') as [HistorySortField, SortDirection];
-                setSortField(f);
-                setSortDir(d);
-                setCurrentPage(1);
-              }}
-              className="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              <option value="time:desc">Sort: Time (Newest)</option>
-              <option value="time:asc">Sort: Time (Oldest)</option>
-              <option value="ohtId:asc">Sort: Asset (OHT-01..23)</option>
-              <option value="level_pct:desc">Sort: Level (High-Low)</option>
-              <option value="level_pct:asc">Sort: Level (Low-High)</option>
-              {showFlowColumns && (
-                <>
-                  <option value="flow_m3h:desc">Sort: Flow (High-Low)</option>
-                  <option value="totalizer_m3:desc">Sort: Totalizer (High-Low)</option>
-                </>
-              )}
-            </ScadaSelect>
-
-            <button
-              type="button"
-              onClick={() => handleFetchData()}
-              disabled={loading}
-              aria-label="Refresh historical records"
-              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600 dark:text-blue-400' : ''}`} />
-            </button>
-          </div>
-        </div>
-
         {fetchError && (
-          <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>Data temporarily unavailable.</span>
-            </div>
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm text-rose-700 dark:text-rose-300"
+          >
+            <span>Data temporarily unavailable.</span>
             <button
               type="button"
-              onClick={() => handleFetchData()}
-              className="min-h-[44px] px-3.5 py-2 rounded-lg bg-rose-600 text-white font-semibold cursor-pointer"
+              onClick={() => (nextCursor ? handleNextPage() : handleFetchData())}
+              className="min-h-[44px] px-3 rounded-lg bg-rose-600 text-white font-semibold"
             >
               Retry Query
             </button>
           </div>
         )}
-
-        {/* Loading Skeleton */}
-        {loading && records.length === 0 ? (
-          <div className="space-y-2.5 py-2" aria-busy="true" aria-label="Loading historical records">
-            {Array.from({ length: 5 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="h-14 rounded-xl bg-slate-100 dark:bg-slate-800/70 animate-pulse"
-              />
-            ))}
-          </div>
-        ) : displayedRecords.length === 0 ? (
-          <div className="p-8 text-center text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-              No historical records found for this query
-            </p>
-            <p className="text-xs text-slate-400 mt-1">
-              {embedded ? 'Try a wider date range or adjust the hours.' : 'Try expanding the IST date preset, adjusting hours, or selecting All Assets.'}
-            </p>
-          </div>
-        ) : (
-          <>
-            {/* Mobile Card Layout (<768px) */}
-            <div className="md:hidden space-y-3">
-              {displayedRecords.map((r, i) => {
-                const ohtMeta = ohtMetadataMap[r.ohtId as OhtId];
-                const ohtName = ohtMeta ? getOhtSecondaryLabel(ohtMeta) : r.ohtId;
+        <div
+          key={selectedOht + '-' + currentPage}
+          role="region"
+          aria-label="Historical telemetry records table"
+          aria-busy={loading || loadingMore}
+          tabIndex={0}
+          className="report-grid"
+        >
+          <table>
+            <thead>
+              <tr>
+                {activeColumns.map(({ field, label, unit }) => {
+                  const sorted = sortField === field;
+                  const SortIcon = !sorted ? ArrowUpDown : sortDir === 'asc' ? ArrowUp : ArrowDown;
+                  return (
+                    <th
+                      key={field}
+                      scope="col"
+                      aria-sort={
+                        sorted ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined
+                      }
+                    >
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 cursor-pointer"
+                        onClick={() => handleToggleSort(field)}
+                        title={'Sort records by ' + label}
+                      >
+                        <span>
+                          {label}
+                          {unit && <small className="block">{unit}</small>}
+                        </span>
+                        <SortIcon
+                          className={sorted ? 'print:hidden' : 'opacity-60 print:hidden'}
+                          size={13}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </th>
+                  );
+                })}
+                <th scope="col">Samples</th>
+              </tr>
+            </thead>
+            <tbody>
+              {displayedRecords.map((r) => {
+                const meta = ohtMetadataMap[r.ohtId];
+                const showFlow = isFlowMeterSupported(meta ?? r.ohtId);
+                const [date, time] = r.bucketAtIst.split(' ');
                 return (
-                  <article
-                    key={r.id || i}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/30 p-3.5 space-y-3"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono font-bold text-sm text-slate-900 dark:text-white">
-                            {r.ohtId}
-                          </span>
-                          {ohtName !== r.ohtId && (
-                            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300 truncate">
-                              {ohtName}
-                            </span>
-                          )}
-                          <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
-                            {r.resolution}
-                          </span>
-                        </div>
-                        <div className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-                          {r.bucketAtIst || r.bucketAt} (IST)
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2.5 text-xs">
-                      <div className="rounded-lg bg-white dark:bg-slate-900 p-2.5 border border-slate-100 dark:border-slate-800">
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Level</span>
-                        <span className="font-mono font-bold text-sm text-[#0084ff] dark:text-blue-400 tabular-nums">
-                          {r.level_pct !== null && r.level_pct !== undefined
-                            ? `${Number(r.level_pct).toFixed(1)}%`
-                            : '—'}
-                        </span>
-                      </div>
-                      <div className="rounded-lg bg-white dark:bg-slate-900 p-2.5 border border-slate-100 dark:border-slate-800">
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Chlorine</span>
-                        <span className="font-mono font-bold text-sm text-[#10b981] dark:text-emerald-400 tabular-nums">
-                          {r.chlorine_mg_l !== null && r.chlorine_mg_l !== undefined
-                            ? `${Number(r.chlorine_mg_l).toFixed(2)} mg/L`
-                            : '—'}
-                        </span>
-                      </div>
-                      {showFlowColumns && isFlowMeterSupported(ohtMeta ?? r.ohtId) && (
-                        <>
-                          <div className="rounded-lg bg-white dark:bg-slate-900 p-2.5 border border-slate-100 dark:border-slate-800">
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Flow</span>
-                            <span className="font-mono font-bold text-sm text-slate-800 dark:text-slate-100 tabular-nums">
-                              {r.flow_m3h !== null && r.flow_m3h !== undefined
-                                ? `${Number(r.flow_m3h).toFixed(1)} m³/h`
-                                : '—'}
-                            </span>
-                          </div>
-                          <div className="rounded-lg bg-white dark:bg-slate-900 p-2.5 border border-slate-100 dark:border-slate-800">
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Totalizer</span>
-                            <span className="font-mono font-bold text-sm text-slate-800 dark:text-slate-100 tabular-nums">
-                              {r.totalizer_m3 !== null && r.totalizer_m3 !== undefined
-                                ? `${formatTotalizerNumber(Number(r.totalizer_m3))} m³`
-                                : '—'}
-                            </span>
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/60 dark:border-slate-700/60 font-mono">
-                      <span>Samples: {r.sampleCount ?? '—'}</span>
-                      <span>Interval: {r.resolution}</span>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-
-            {/* Desktop & Tablet Table (>=768px) */}
-            <div
-              role="region"
-              aria-label="Historical telemetry records table"
-              tabIndex={0}
-              className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800"
-            >
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[#f8fafc] dark:bg-slate-800/60 font-semibold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
-                  <tr>
-                    <th
-                      scope="col"
-                      aria-sort={sortField === 'time' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className="sticky left-0 z-10 bg-[#f8fafc] dark:bg-slate-800 whitespace-nowrap"
-                    >
-                      <button
-                        type="button"
-                        aria-description="Sortable"
-                        onClick={() => handleToggleSort('time', 'Time')}
-                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
-                      >
-                        <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-                        <span>Time (IST)</span>
-                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
-                      </button>
+                  <tr key={r.id}>
+                    <th scope="row">
+                      <time dateTime={r.bucketAt}>
+                        <span>{date}</span> {time}
+                      </time>
                     </th>
-                    <th
-                      scope="col"
-                      aria-sort={sortField === 'ohtId' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className="whitespace-nowrap"
-                    >
-                      <button
-                        type="button"
-                        aria-description="Sortable"
-                        onClick={() => handleToggleSort('ohtId', 'Asset')}
-                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
-                      >
-                        <span>Asset</span>
-                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th
-                      scope="col"
-                      aria-sort={sortField === 'level_pct' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className="whitespace-nowrap"
-                    >
-                      <button
-                        type="button"
-                        aria-description="Sortable"
-                        onClick={() => handleToggleSort('level_pct', 'Level')}
-                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
-                      >
-                        <Droplets className="w-3.5 h-3.5 text-[#0084ff]" aria-hidden="true" />
-                        <span>Level (%)</span>
-                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th
-                      scope="col"
-                      aria-sort={sortField === 'chlorine_mg_l' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className="whitespace-nowrap"
-                    >
-                      <button
-                        type="button"
-                        aria-description="Sortable"
-                        onClick={() => handleToggleSort('chlorine_mg_l', 'Chlorine')}
-                        className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
-                      >
-                        <FlaskConical className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
-                        <span>Chlorine (mg/L)</span>
-                        <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
-                      </button>
-                    </th>
+                    {showAsset && (
+                      <td title={meta ? getOhtSelectorLabel(meta) : r.ohtId}>
+                        {r.ohtId}
+                        {meta && getOhtSecondaryLabel(meta) !== r.ohtId && (
+                          <span className="hidden md:inline"> · {getOhtSecondaryLabel(meta)}</span>
+                        )}
+                      </td>
+                    )}
+                    <td>{r.level_pct?.toFixed(1) ?? '—'}</td>
+                    <td>{r.chlorine_mg_l?.toFixed(3) ?? '—'}</td>
                     {showFlowColumns && (
                       <>
-                        <th
-                          scope="col"
-                          aria-sort={sortField === 'flow_m3h' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-                          className="whitespace-nowrap"
-                        >
-                          <button
-                            type="button"
-                            aria-description="Sortable"
-                            onClick={() => handleToggleSort('flow_m3h', 'Flow')}
-                            className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
-                          >
-                            <Waves className="w-3.5 h-3.5 text-[#0084ff]" aria-hidden="true" />
-                            <span>Flow (m³/h)</span>
-                            <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
-                          </button>
-                        </th>
-                        <th
-                          scope="col"
-                          aria-sort={sortField === 'totalizer_m3' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-                          className="whitespace-nowrap"
-                        >
-                          <button
-                            type="button"
-                            aria-description="Sortable"
-                            onClick={() => handleToggleSort('totalizer_m3', 'Totalizer')}
-                            className="w-full px-4 py-3.5 flex items-center gap-1.5 text-left font-semibold cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
-                          >
-                            <Database className="w-3.5 h-3.5 text-[#a855f7]" aria-hidden="true" />
-                            <span>Totalizer (m³)</span>
-                            <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
-                          </button>
-                        </th>
+                        <td>{showFlow ? (r.flow_m3h?.toFixed(1) ?? '—') : '—'}</td>
+                        <td>{showFlow ? formatTotalizerNumber(r.totalizer_m3) : '—'}</td>
                       </>
                     )}
-                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
-                      <span className="flex items-center gap-1.5">
-                        <FileText className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                        <span>Samples</span>
-                      </span>
-                    </th>
+                    <td>{r.sampleCount ?? '—'}</td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {displayedRecords.map((r, i) => {
-                    const isFirstRow = i === 0 && currentPage === 1;
-                    return (
-                      <tr
-                        key={r.id || i}
-                        className={`transition-colors ${
-                          isFirstRow
-                            ? 'bg-[#f0f7ff] dark:bg-blue-950/20 hover:bg-[#e6f2ff] dark:hover:bg-blue-950/30'
-                            : 'bg-white dark:bg-slate-900 hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
-                        }`}
-                      >
-                        <td
-                          className={`sticky left-0 z-10 px-4 py-3.5 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap ${
-                            isFirstRow ? 'bg-[#f0f7ff] dark:bg-slate-900' : 'bg-white dark:bg-slate-900'
-                          }`}
-                        >
-                          {r.bucketAtIst || r.bucketAt}
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <div className="font-mono font-bold text-slate-900 dark:text-white">
-                            {r.ohtId}
-                          </div>
-                          {ohtMetadataMap[r.ohtId as OhtId] && (
-                            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 max-w-[160px] truncate">
-                              {getOhtSecondaryLabel(ohtMetadataMap[r.ohtId as OhtId])}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5 font-mono font-bold text-[#0084ff] dark:text-blue-400 tabular-nums whitespace-nowrap">
-                          {r.level_pct !== null && r.level_pct !== undefined
-                            ? `${Number(r.level_pct).toFixed(1)}%`
-                            : '—'}
-                        </td>
-                        <td className="px-4 py-3.5 font-mono font-medium text-[#10b981] dark:text-emerald-400 tabular-nums whitespace-nowrap">
-                          {r.chlorine_mg_l !== null && r.chlorine_mg_l !== undefined
-                            ? `${Number(r.chlorine_mg_l).toFixed(2)}`
-                            : '—'}
-                        </td>
-                        {showFlowColumns && (
-                          <>
-                            <td className="px-4 py-3.5 font-mono text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
-                              {r.flow_m3h !== null && r.flow_m3h !== undefined
-                                ? `${Number(r.flow_m3h).toFixed(1)}`
-                                : '—'}
-                            </td>
-                            <td className="px-4 py-3.5 font-mono text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
-                              {r.totalizer_m3 !== null && r.totalizer_m3 !== undefined
-                                ? formatTotalizerNumber(Number(r.totalizer_m3))
-                                : '—'}
-                            </td>
-                          </>
-                        )}
-                        <td className="px-4 py-3.5 font-mono text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                          {r.sampleCount ?? '—'}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                );
+              })}
+            </tbody>
+          </table>
+          {!loading && !fetchError && !displayedRecords.length && (
+            <div className="px-3 py-10 text-center text-slate-600 dark:text-slate-300">
+              <p className="text-sm font-semibold">No historical records found for this query</p>
+              <p className="text-xs mt-1">Try a wider date range or adjust the hours.</p>
             </div>
-          </>
-        )}
+          )}
+        </div>
 
-        {/* Pagination & Server Cursor Footer */}
-        <div className="flex flex-col lg:flex-row items-center justify-between gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium text-center lg:text-left">
-            Showing {totalLoaded > 0 ? startIndex + 1 : 0} – {endRecord} of {totalLoaded.toLocaleString('en-IN')} loaded ({totalCount.toLocaleString('en-IN')} total)
+        <div className="report-pager">
+          <div className="inline-flex items-center gap-2">
+            <label htmlFor="history-page-size">Rows</label>
+            <ScadaSelect
+              id="history-page-size"
+              aria-label="Rows per page"
+              value={pageSize}
+              disabled={loadingMore}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                goToPage(1);
+              }}
+            >
+              {[10, 25, 50, 100].map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </ScadaSelect>
           </div>
-
-          {/* Numeric Page Buttons */}
-          <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <span className="hidden sm:inline" aria-live="polite">
+            {totalLoaded > 0 ? startIndex + 1 : 0}–{endRecord} of{' '}
+            {totalCount.toLocaleString('en-IN')} records
+          </span>
+          <div className="inline-flex items-center gap-1">
             <button
               type="button"
               aria-label="Previous page"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="min-w-[44px] min-h-[44px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-40 cursor-pointer"
+              disabled={currentPage === 1 || loadingMore}
+              onClick={() => goToPage(currentPage - 1)}
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft size={16} />
             </button>
-
-            {getPageNumbers().map((num, idx) => {
-              if (num === '...') {
-                return (
-                  <span
-                    key={`dots-${idx}`}
-                    className="min-w-[32px] min-h-[44px] flex items-center justify-center text-slate-400 text-xs"
+            <span className="lg:hidden">Page {currentPage}</span>
+            <div className="hidden lg:flex items-center gap-1">
+              {getPageNumbers().map((page, i) =>
+                typeof page !== 'number' ? (
+                  <span key={'gap' + i}>…</span>
+                ) : (
+                  <button
+                    key={page}
+                    type="button"
+                    aria-label={'Page ' + page}
+                    aria-current={page === currentPage ? 'page' : undefined}
+                    disabled={loadingMore}
+                    onClick={() => goToPage(page)}
                   >
-                    ...
-                  </span>
-                );
-              }
-              const isAct = num === currentPage;
-              return (
-                <button
-                  key={`page-${num}`}
-                  type="button"
-                  onClick={() => setCurrentPage(num as number)}
-                  className={`min-w-[44px] min-h-[44px] rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    isAct
-                      ? 'bg-[#0084ff] dark:bg-blue-600 text-white font-bold shadow-xs'
-                      : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  {num}
-                </button>
-              );
-            })}
-
+                    {page}
+                  </button>
+                ),
+              )}
+              {nextCursor && <span aria-label="More pages available">…</span>}
+            </div>
             <button
               type="button"
               aria-label="Next page"
-              onClick={() => setCurrentPage((p) => Math.min(loadedPages, p + 1))}
-              disabled={currentPage >= loadedPages}
-              className="min-w-[44px] min-h-[44px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-40 cursor-pointer"
+              disabled={loading || loadingMore || (currentPage >= loadedPages && !nextCursor)}
+              onClick={handleNextPage}
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight size={16} />
             </button>
-
-            {nextCursor && (
-              <button
-                type="button"
-                onClick={() => handleFetchData(nextCursor)}
-                disabled={loadingMore}
-                className="min-h-[44px] px-3.5 py-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 text-xs font-semibold cursor-pointer"
-              >
-                {loadingMore ? 'Loading...' : 'Load Older Batch'}
-              </button>
-            )}
-          </div>
-
-          {/* Rows Per Page Selector */}
-          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
-            <label htmlFor="history-page-size">Rows per page</label>
-            <ScadaSelect
-              id="history-page-size"
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              className="min-h-[44px] border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 shadow-xs focus:outline-none cursor-pointer"
-            >
-              <option value={10}>10</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </ScadaSelect>
           </div>
         </div>
       </div>
+      {!embedded && (
+        <ReportSections
+          sections={[
+            { id: 'ALL', label: 'All OHTs', title: 'All overhead tanks' },
+            ...tanks.map((tank) => ({
+              id: tank.id,
+              label: tank.id,
+              title: getOhtSelectorLabel(tank),
+            })),
+          ]}
+          active={selectedOht}
+          onSelect={setSelectedOht}
+        />
+      )}
+      {!!totalLoaded && (
+        <details className="text-xs text-slate-600 dark:text-slate-300">
+          <summary className="cursor-pointer py-2 font-semibold">
+            Summary of {totalLoaded.toLocaleString('en-IN')} loaded readings
+          </summary>
+          <dl className="report-summary">
+            <div>
+              <dt>Average Level</dt>
+              <dd>{avgLevel} %</dd>
+            </div>
+            <div>
+              <dt>Average Chlorine</dt>
+              <dd>{avgChlorine} mg/L</dd>
+            </div>
+            {showFlowColumns && (
+              <div>
+                <dt>Average Flow</dt>
+                <dd>{avgFlow} m³/h</dd>
+              </div>
+            )}
+            {!showAsset && showFlowColumns && (
+              <div>
+                <dt>Latest Totalizer</dt>
+                <dd>{totalizerDisplay} m³</dd>
+              </div>
+            )}
+          </dl>
+        </details>
+      )}
 
       {/* Custom Date Range Modal (Accessible, max-h-[90dvh], sticky header/footer) */}
       {customRangeModalOpen && (
@@ -1081,7 +912,10 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                   <Calendar className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 id={customModalTitleId} className="text-base font-bold text-slate-900 dark:text-white">
+                  <h3
+                    id={customModalTitleId}
+                    className="text-base font-bold text-slate-900 dark:text-white"
+                  >
                     Custom Date Range (IST)
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1103,7 +937,10 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto overscroll-contain min-h-0 p-5 space-y-4 text-xs">
               <div className="space-y-1.5">
-                <label htmlFor="hist-custom-from" className="font-semibold text-slate-700 dark:text-slate-300 block">
+                <label
+                  htmlFor="hist-custom-from"
+                  className="font-semibold text-slate-700 dark:text-slate-300 block"
+                >
                   Start Date (IST Inclusive)
                 </label>
                 <input
@@ -1116,7 +953,10 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="hist-custom-to" className="font-semibold text-slate-700 dark:text-slate-300 block">
+                <label
+                  htmlFor="hist-custom-to"
+                  className="font-semibold text-slate-700 dark:text-slate-300 block"
+                >
                   End Date (IST Inclusive Day)
                 </label>
                 <input
@@ -1180,7 +1020,10 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                   <FileSpreadsheet className="w-6 h-6" />
                 </div>
                 <div className="min-w-0">
-                  <h3 id={exportModalTitleId} className="text-base font-bold text-slate-900 dark:text-white truncate">
+                  <h3
+                    id={exportModalTitleId}
+                    className="text-base font-bold text-slate-900 dark:text-white truncate"
+                  >
                     Export Records
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -1211,13 +1054,8 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                   Active Query Scope (Matches Table):
                 </div>
                 <div className="text-slate-500 dark:text-slate-400 font-mono">
-                  Assets: {selectedOht === 'ALL' ? 'All 23 OHTs' : (ohtMetadataMap[selectedOht as OhtId] ? getOhtSelectorLabel(ohtMetadataMap[selectedOht as OhtId]) : selectedOht)} · Preset: {preset.toUpperCase()} · Interval: {interval}
+                  {assetLabel} · {period} · {interval} · {sort.label}
                 </div>
-                {(timeOfDayStart || timeOfDayEnd) && (
-                  <div className="text-slate-500 dark:text-slate-400 font-mono">
-                    IST Window: {timeOfDayStart || '00:00'} – {timeOfDayEnd || '23:59'}
-                  </div>
-                )}
               </div>
 
               <div className="space-y-2.5">
@@ -1236,7 +1074,9 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                     }`}
                   >
                     <div className="text-sm font-bold">Excel (.xlsx)</div>
-                    <div className="text-[11px] opacity-80 mt-0.5">Summary, Data &amp; Units sheets</div>
+                    <div className="text-[11px] opacity-80 mt-0.5">
+                      Summary, Data &amp; Units sheets
+                    </div>
                   </button>
 
                   <button
@@ -1250,7 +1090,9 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
                     }`}
                   >
                     <div className="text-sm font-bold">Fast CSV (.csv)</div>
-                    <div className="text-[11px] opacity-80 mt-0.5">Streaming format for large sets</div>
+                    <div className="text-[11px] opacity-80 mt-0.5">
+                      Streaming format for large sets
+                    </div>
                   </button>
                 </div>
               </div>
@@ -1258,7 +1100,10 @@ export const OhtHistory = ({embedded=false}:{embedded?:boolean}) => {
               {isViewer && (
                 <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>Viewer accounts cannot generate server exports; operator or admin role is required.</span>
+                  <span>
+                    Viewer accounts cannot generate server exports; operator or admin role is
+                    required.
+                  </span>
                 </div>
               )}
 

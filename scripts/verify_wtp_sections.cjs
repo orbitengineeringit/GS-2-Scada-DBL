@@ -115,6 +115,9 @@ async function check() {
       deviceId: 'WTP-01',
       env: {
         MQTT_WTP_TOPIC: topic,
+        // The gateway holds fresh values across brief reconnects. Use a
+        // short local offline deadline to exercise both age transitions.
+        FRESHNESS_OFFLINE_SECONDS: '6',
         WTP_TAG_MAP: JSON.stringify({
           filter16_flow_m3h: 'fixture_filter16_flow_m3h',
           filter16_inlet_level_pct: 'fixture_filter16_inlet_level_pct',
@@ -126,7 +129,9 @@ async function check() {
       tab.setDefaultTimeout(9000);
       await login(tab, live.origin);
       await tab.goto(live.origin + '/wtp?section=filter');
-      const path = tab.locator('[data-bed="16"] .wtp-travel');
+      const dialog = tab.locator('dialog[open]');
+      await dialog.getByRole('button', { name: 'Readings', exact: true }).click();
+      const path = dialog.locator('[data-bed="16"] .wtp-travel');
       const panel = tab.locator(
         '.wtp-bed button[data-wtp-signal="filter16_flow_m3h"]',
       );
@@ -137,24 +142,26 @@ async function check() {
         filter16_inlet_level_pct: 40,
       });
       await path.waitFor({ state: 'attached' });
-      assert.ok(
-        await path.evaluate(
-          (p) =>
-            p.getTotalLength() > 0 &&
-            p.getAnimations().some((a) => a.playState === 'running') &&
-            Number(getComputedStyle(p).strokeWidth.replace('px', '')) > 0,
-        ),
-      );
-      assert.equal(await tab.locator('.wtp-travel').count(), 1);
+      // WaterRoute schedules its filled wave geometry on the next idle frame.
+      const waitForWave = (direction) => tab.waitForFunction((direction) => {
+        const p = document.querySelector('dialog[open] [data-bed="16"] .wtp-travel');
+        return p?.getAnimations().some((a) =>
+          a.playState === 'running' &&
+          a.effect.getTiming().direction === direction
+        ) && p.getTotalLength() > 0 && getComputedStyle(p).fill !== 'none';
+      }, direction);
+      await waitForWave('normal');
+      assert.equal(await dialog.locator('[data-bed] .wtp-travel').count(), 1);
       await panel.filter({ hasText: 'STALE' }).waitFor();
       await path.waitFor({ state: 'detached' });
       live.fixture.publish({ filter16_flow_m3h: -3 });
       await tab
-        .locator('[data-bed="16"] .wtp-travel.reverse')
+        .locator('[data-bed="16"] [data-direction="reverse"] .wtp-travel')
         .waitFor({ state: 'attached' });
+      await waitForWave('reverse');
       live.fixture.disconnect();
-      await panel.filter({ hasText: 'OFFLINE' }).waitFor();
       await path.waitFor({ state: 'detached' });
+      await panel.filter({ hasText: 'OFFLINE' }).waitFor();
       console.log('Filter 16: isolated, stale, reverse and disconnected');
       await tab.close();
     } finally {

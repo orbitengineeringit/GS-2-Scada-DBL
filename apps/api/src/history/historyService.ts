@@ -95,6 +95,8 @@ export class HistoryService {
       resolution,
       limit: query.limit ?? 100,
       cursor: query.cursor,
+      sortField: query.sortField,
+      sortDir: query.sortDir,
     });
 
     const mappedRecords: HistoryRecord[] = records.map((r) => ({

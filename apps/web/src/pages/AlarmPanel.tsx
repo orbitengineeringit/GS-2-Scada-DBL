@@ -1,9 +1,10 @@
 import { ScadaSelect } from '../components/ScadaSelect.js';
 import { usePlantScope } from '../features/process/usePlantScope.js';
-import { TripFeedSchema } from '@dbl-scada/contracts';
+import { AlarmSummarySchema, TripFeedSchema } from '@dbl-scada/contracts';
 import React, {
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useId,
   useCallback,
@@ -42,6 +43,7 @@ type PriorityFilter = 'UNASSIGNED' | 'ALL' | 'CRITICAL' | 'HIGH' | 'LOW';
 type StateFilter = 'ALL' | 'ACTIVE' | 'UNACK' | 'ACK' | 'CLEARED';
 type AlarmSortField = 'time' | 'severity' | 'ohtId' | 'state';
 type AlarmSortDir = 'asc' | 'desc';
+const recentOhtLimit = 50;
 
 function getSeverityMeta(severity: AlarmRow['severity']) {
   if (severity === 'CRITICAL') {
@@ -96,13 +98,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
   const ohtMetadataMap = useOhtMetadataMap();
 
   const [alarms, setAlarms] = useState<AlarmRow[]>([]);
-  const [summary, setSummary] = useState<AlarmSummary>({
-    todayCount: 0,
-    unacknowledgedCount: 0,
-    highPriorityCount: 0,
-    lowPriorityCount: 0,
-    totalActiveCount: 0,
-  });
+  const [summary, setSummary] = useState<AlarmSummary>();
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -230,6 +226,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
         return;
       }
       const qParams = new URLSearchParams();
+      qParams.set('limit', String(recentOhtLimit));
       if (priorityFilter !== 'ALL') qParams.append('severity', priorityFilter);
       if (stateFilter !== 'ALL') qParams.append('state', stateFilter);
       if (selectedOht !== 'ALL') qParams.append('ohtId', selectedOht);
@@ -264,12 +261,13 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
           : [],
       );
 
-      if (sumRes.ok) {
-        const sumData: AlarmSummary = await sumRes.json();
-        setSummary(sumData);
-      }
+      const sumData = sumRes.ok
+        ? AlarmSummarySchema.safeParse(await sumRes.json().catch(() => null))
+        : null;
+      if (!controller.signal.aborted) setSummary(sumData?.success ? sumData.data : undefined);
     } catch (err: any) {
-      if (err?.name === 'AbortError') return;
+      if (controller.signal.aborted || err?.name === 'AbortError') return;
+      setSummary(undefined);
       setFetchError(
         err?.message || 'Unable to load alarm feed from SCADA server',
       );
@@ -297,10 +295,12 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
     revision === null ? fleetSummary.unacknowledgedAlarmsCount : 0,
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    abortRef.current?.abort();
     setConfirmBulkOpen(false);
     setConfirmSingleAlarm(null);
     setAlarms([]);
+    setSummary(undefined);
     setConfigured(undefined);
     setAlarmSearch('');
     setActionError(null);
@@ -509,7 +509,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
   const unackIds = displayedAlarms
     .filter((e) => e.state.endsWith('_UNACK'))
     .map((e) => e.id);
-  const unavailable = !!fetchError || (!!process && !configured);
+  const unavailable = !summary || !!fetchError || (!!process && !configured);
 
   return (
     <div className="space-y-6 min-w-0">
@@ -572,7 +572,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
               !!fetchError ||
               (process
                 ? unackIds.length === 0
-                : summary.unacknowledgedCount === 0)
+                : !summary?.unacknowledgedCount)
             }
             className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
           >
@@ -740,7 +740,9 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
               Recent Alarms{' '}
               {process && alarms.length === 200
                 ? '(200 most recent, active first)'
-                : ''}
+                : !process && alarms.length === recentOhtLimit
+                  ? '(latest ' + recentOhtLimit + ' matching events)'
+                  : ''}
             </span>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">
               {displayedAlarms.length} events
@@ -1383,7 +1385,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
               <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3.5 text-amber-900 dark:text-amber-200">
                 This will acknowledge{' '}
                 <strong>
-                  {process ? bulkIds.length : summary.unacknowledgedCount}
+                  {process ? bulkIds.length : (summary?.unacknowledgedCount ?? '—')}
                 </strong>{' '}
                 unacknowledged alarm(s) and record a bulk acknowledgement entry
                 in the supervisory audit trail.
@@ -1433,7 +1435,7 @@ export function AlarmPanel({ process,embedded=false }: { process?: ProcessScope;
               </button>
               <button
                 type="button"
-                disabled={bulkAckSubmitting}
+                disabled={bulkAckSubmitting || !summary}
                 onClick={handleBulkAcknowledge}
                 className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-scada-primary hover:bg-scada-primaryHover text-white text-xs font-bold shadow-md shadow-scada-primary/20 disabled:opacity-50 cursor-pointer"
               >

@@ -6,9 +6,16 @@ import {
 } from '../auth/session.js';
 import { verifyCsrfToken } from '../auth/csrf.js';
 import { processWorkbook } from '../exports/processWorkbook.js';
+import { displayReading, processTable } from '../exports/processTable.js';
+import { pumpHoursExport } from '../exports/pumpHours.js';
+import {
+  mappedPumps,
+  pumpHoursPlan,
+  pumpHoursQuery,
+} from '../history/pumpHours.js';
+import { env } from '../config/env.js';
 import { sanitizeCsvCell } from '../exports/exportWorker.js';
 import {
-  formatProcessDisplayValue,
   formatProcessSignalLabel,
   processSignalUnit,
   ipsStationSignals,
@@ -31,7 +38,9 @@ import { wtpStore } from '../telemetry/wtpStore.js';
 import { ipsStations } from '../telemetry/ipsStore.js';
 
 const MAX_CONCURRENT_PROCESS_EXPORTS = 2;
+const MAX_CONCURRENT_HOURS_QUERIES = 2;
 let activeProcessExports = 0;
+let activeHoursQueries = 0;
 
 export function processRoutes(
   process: 'wtp' | 'intake' | keyof typeof ipsStations,
@@ -63,6 +72,121 @@ export function processRoutes(
       Object.keys(store.mapping).filter(
         (id) => id.endsWith('_trip') && (!allowed || allowed.has(id)),
       );
+    for (const exporting of [false, true]) {
+      server.get(
+        exporting ? '/pump-hours/export' : '/pump-hours',
+        async (request, reply) => {
+          const parsed = pumpHoursQuery.safeParse(request.query);
+          if (!parsed.success || (exporting && parsed.data.cursor))
+            return reply
+              .code(400)
+              .send({ message: 'Invalid pump hours filter' });
+          const q = parsed.data;
+          const pumps = mappedPumps(process, store.mapping, allowed);
+          if (q.signal && !pumps.some((pump) => pump.signal === q.signal))
+            return reply
+              .code(400)
+              .send({ message: 'Pump unavailable at this station' });
+          if (
+            (exporting &&
+              activeProcessExports >= MAX_CONCURRENT_PROCESS_EXPORTS) ||
+            (!exporting && activeHoursQueries >= MAX_CONCURRENT_HOURS_QUERIES)
+          )
+            return reply
+              .code(429)
+              .send({ message: 'Reports busy. Please retry shortly.' });
+          if (exporting) activeProcessExports++;
+          else activeHoursQueries++;
+          let released = false;
+          const release = () => {
+            if (released) return;
+            released = true;
+            if (exporting) activeProcessExports--;
+            else activeHoursQueries--;
+          };
+          const demo = store.state.isDemo;
+          const plan = pumpHoursPlan(q, pumps, {
+            read: (args) => history.pumpEdges(args, demo),
+            live: { ...store.state.signals },
+            persistedEveryMs:
+              demo || env.STORAGE_MODE === 'memory'
+                ? 0
+                : env.PROCESS_PERSIST_INTERVAL_MS,
+            aborted: () => reply.raw.destroyed || request.raw.socket.destroyed,
+          });
+          const rows = plan.records(exporting);
+          try {
+            if (!demo && env.STORAGE_MODE === 'postgres') {
+              await history.drain();
+              if (history.getRetryQueueSize())
+                throw Error('Pending history writes');
+            }
+            reply.header('Cache-Control', 'no-store');
+            if (!exporting) {
+              const records = [];
+              for await (const record of rows) records.push(record);
+              release();
+              return {
+                isDemo: demo,
+                asOf: plan.asOf,
+                pumps,
+                records,
+                nextCursor: plan.nextCursor,
+              };
+            }
+            const first = await rows.next();
+            async function* allRows() {
+              try {
+                if (!first.done) yield first.value;
+                yield* rows;
+              } finally {
+                await rows.return(undefined);
+              }
+            }
+            const format = q.format ?? 'xlsx';
+            const stream = pumpHoursExport(
+              format,
+              {
+                ...q,
+                plant: process.toUpperCase(),
+                isDemo: demo,
+                asOf: plan.asOf,
+              },
+              allRows(),
+            );
+            const finish = () => {
+              release();
+              void rows.return(undefined).catch(() => {});
+            };
+            stream.once('close', finish);
+            stream.once('error', finish);
+            reply.raw.once('close', () => {
+              stream.destroy();
+              finish();
+            });
+            const name =
+              process + (demo ? '-demo' : '') + '-pump-hours.' + format;
+            return reply
+              .header(
+                'Content-Disposition',
+                'attachment; filename="' + name + '"',
+              )
+              .type(
+                format === 'csv'
+                  ? 'text/csv; charset=utf-8'
+                  : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              )
+              .send(stream);
+          } catch {
+            release();
+            await rows.return(undefined).catch(() => {});
+            return reply
+              .code(503)
+              .send({ message: 'Pump feedback history unavailable' });
+          }
+        },
+      );
+    }
     const scope = z
       .object({
         state: z
@@ -150,14 +274,14 @@ export function processRoutes(
         try {
           query = resolveIntakeBounds(parsed.data);
         } catch {
-          return reply
-            .code(400)
-            .send({
-              message: 'Use daily resolution above 31 days (maximum 3660 days)',
-            });
+          return reply.code(400).send({
+            message: 'Use daily resolution above 31 days (maximum 3660 days)',
+          });
         }
         const tripHistory = kind.startsWith('alarms');
         const exporting = kind.endsWith('export');
+        if (tripHistory && query.layout)
+          return reply.code(400).send({ message: 'Unsupported alarm layout' });
         const signals: readonly string[] | null =
           process === 'wtp' || process === 'intake'
             ? null
@@ -245,6 +369,17 @@ export function processRoutes(
                 .finally(releaseExportSlot);
             });
             const xlsx = query.format === 'xlsx';
+            const wideSignals =
+              filter.layout === 'wide'
+                ? filter.signal
+                  ? [filter.signal]
+                  : filter.signals
+                : undefined;
+            const info = {
+              plant: process.toUpperCase(),
+              source: demo ? 'DEMO / SIMULATION' : 'RTU',
+              resolution: filter.resolution,
+            };
             const filename =
               process +
               (demo ? '-demo' : '') +
@@ -254,24 +389,26 @@ export function processRoutes(
                 'Content-Disposition',
                 'attachment; filename="' + filename + '.xlsx"',
               );
-              const workbookStream = processWorkbook(records(), {
-                plant: process.toUpperCase(),
-                source: demo ? 'DEMO / SIMULATION' : 'RTU',
-                from: filter.from,
-                to: filter.to,
-                hours:
-                  (filter.timeOfDayStart ?? '00:00') +
-                  ' – ' +
-                  (filter.timeOfDayEnd ?? '23:59'),
-                resolution: filter.resolution,
-                signals: filter.signal
-                  ? formatProcessSignalLabel(process, filter.signal)
-                  : filter.signals
-                    ? filter.signals
-                        .map((s) => formatProcessSignalLabel(process, s))
-                        .join(', ')
-                    : 'All',
-              });
+              const workbookStream = processWorkbook(
+                records(),
+                {
+                  ...info,
+                  from: filter.from,
+                  to: filter.to,
+                  hours:
+                    (filter.timeOfDayStart ?? '00:00') +
+                    ' – ' +
+                    (filter.timeOfDayEnd ?? '23:59'),
+                  signals: filter.signal
+                    ? formatProcessSignalLabel(process, filter.signal)
+                    : filter.signals
+                      ? filter.signals
+                          .map((s) => formatProcessSignalLabel(process, s))
+                          .join(', ')
+                      : 'All',
+                },
+                wideSignals,
+              );
               workbookStream.once('close', releaseExportSlot);
               workbookStream.once('error', releaseExportSlot);
               return reply
@@ -281,20 +418,29 @@ export function processRoutes(
                 .send(workbookStream);
             }
             async function* csv() {
+              if (wideSignals) {
+                const table = processTable(records(), wideSignals, info);
+                yield table.headers.map(sanitizeCsvCell).join(',') + '\r\n';
+                for await (const row of table.rows) {
+                  yield row
+                    .map((v) =>
+                      typeof v === 'number' ? v : sanitizeCsvCell(v),
+                    )
+                    .join(',') + '\r\n';
+                }
+                return;
+              }
               yield 'Sample/bucket UTC,Signal,Value,Resolution,Source,Plant,Unit,Sample/bucket IST\r\n';
               for await (const row of records()) {
-                const csvValue =
-                  typeof row.value === 'boolean' ||
-                  row.value === 'ON' ||
-                  row.value === 'OFF'
-                    ? formatProcessDisplayValue(row.value, '', row.signal)
-                    : typeof row.value === 'number' && Number.isFinite(row.value)
-                      ? row.value
-                      : '';
+                const csvValue = displayReading(row);
                 yield [
                   sanitizeCsvCell(row.sampledAt),
-                  sanitizeCsvCell(formatProcessSignalLabel(process, row.signal)),
-                  sanitizeCsvCell(csvValue),
+                  sanitizeCsvCell(
+                    formatProcessSignalLabel(process, row.signal),
+                  ),
+                  typeof csvValue === 'number'
+                    ? csvValue
+                    : sanitizeCsvCell(csvValue),
                   sanitizeCsvCell(filter.resolution),
                   demo ? 'DEMO' : 'RTU',
                   sanitizeCsvCell(process.toUpperCase()),
@@ -315,9 +461,7 @@ export function processRoutes(
             const csvStream = Readable.from(csv());
             csvStream.once('close', releaseExportSlot);
             csvStream.once('error', releaseExportSlot);
-            return reply
-              .type('text/csv; charset=utf-8')
-              .send(csvStream);
+            return reply.type('text/csv; charset=utf-8').send(csvStream);
           } catch (err) {
             await rows.return(undefined).catch(() => {});
             releaseExportSlot();

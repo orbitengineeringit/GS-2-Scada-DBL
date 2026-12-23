@@ -1,22 +1,25 @@
-import { formatOnOff } from './displayStatus.js';
-import { useState, useRef, useEffect } from 'react';
+import { reportSections } from './reportSections.js';
+import { ReportSections } from './ReportSheet.js';
+import { ProcessTable, formatReading as fmt } from './ProcessTable.js';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Database,
   Download,
-  Droplets,
   FileSpreadsheet,
   FileText,
-  Gauge,
-  RefreshCw,
+  ChevronDown,
   Search,
-  Waves,
   X,
 } from 'lucide-react';
-import type { IntakeSignal, ProcessSummary } from '@dbl-scada/contracts';
+import {
+  isPumpRunSignal,
+  PumpHoursReportSchema,
+  type IntakeSignal,
+  type ProcessSummary,
+} from '@dbl-scada/contracts';
 import { apiFetch } from '../../lib/apiFetch.js';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
-import { available, formatIst } from '../intake/readings.js';
+import { available } from '../intake/readings.js';
 import type { ProcessSource } from './ProcessRecords.js';
 import {
   ReportControls,
@@ -25,6 +28,12 @@ import {
   type ResolutionType,
 } from './ReportControls.js';
 import { ReportEmailPanel } from './ReportEmailPanel.js';
+import {
+  PumpGrouping,
+  PumpHoursTable,
+  pumpPeriods,
+  type PumpPeriod,
+} from './PumpHours.js';
 
 const day = 86400000;
 const istDate = (ms: number) =>
@@ -36,35 +45,6 @@ const input =
   'min-h-[44px] rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 bg-white dark:bg-slate-800 text-xs font-semibold max-w-full min-w-0';
 const primary =
   'min-h-[44px] rounded-xl px-4 py-2 bg-blue-600 text-white font-semibold text-xs hover:bg-blue-700 disabled:opacity-50';
-const fmt = (
-  v: number | boolean | string | null | undefined,
-  unit: string,
-  id: string,
-) => {
-  if (v == null) return '—';
-  if (
-    typeof v === 'boolean' ||
-    v === 'ON' ||
-    v === 'OFF' ||
-    v === 'TRIP' ||
-    v === 'CLEAR'
-  )
-    return id.endsWith('_trip')
-      ? v === true || v === 'TRIP'
-        ? 'Trip asserted'
-        : 'Trip cleared'
-      : formatOnOff(v);
-  if (typeof v !== 'number' || !Number.isFinite(v)) return String(v);
-  return (
-    v.toLocaleString('en-IN', { maximumFractionDigits: 3 }) +
-    (unit ? ' ' + unit : '')
-  );
-};
-function equipment(id: string) {
-  const pump = /^pt?(\d{2})_/.exec(id);
-  return pump ? 'Pump ' + pump[1] : 'Inlet & header';
-}
-
 function metrics<Id extends string>(
   source: ProcessSource<Id>,
   ids: readonly Id[],
@@ -74,7 +54,8 @@ function metrics<Id extends string>(
   if (ids.length === 1) {
     const id = ids[0],
       s = stats(id);
-    const numeric = !/_(trip|run)$/.test(id);
+    const numeric =
+      !/_(trip|run|open|closed|opening|closing|backwash_path)$/.test(id);
     return (
       numeric
         ? ['Average', 'Minimum', 'Maximum', 'Latest']
@@ -119,7 +100,11 @@ function metrics<Id extends string>(
         );
   return choices.slice(0, 4).map((id) => {
     const s = stats(id);
-    const last = typeof s?.latest === 'boolean' || /(_trip|_run|totalizer_m3)$/.test(id);
+    const last =
+      typeof s?.latest === 'boolean' ||
+      /(_trip|_run|_open|_closed|_opening|_closing|_backwash_path|totalizer_m3)$/.test(
+        id,
+      );
     return {
       id,
       label: (last ? 'Latest ' : 'Avg. ') + source.label(id),
@@ -138,18 +123,43 @@ export function ProcessReport<Id extends string>({
   const today = istDate(stamp);
   const [preset, setPreset] = useState<PresetType>('today');
   const [interval, setInterval] = useState<ResolutionType>('5m');
+  const [group, setGroup] = useState<PumpPeriod>('range');
   const [dates, setDates] = useState([today, today]);
   const [draft, setDraft] = useState(dates);
   const [hours, setHours] = useState(['', '']);
   const [timeOfDayStart, setTimeOfDayStart] = useState('');
   const [timeOfDayEnd, setTimeOfDayEnd] = useState('');
-  const [asset, setAsset] = useState('');
+  const sections = useMemo(() => reportSections(source), [source]);
+  // Keep the calculated report separate from the one-to-one signal sheets.
+  // Selecting a RUN signal in a raw sheet must still show its observations.
+  const tabs = useMemo(() => {
+    const pumps = sections
+      .flatMap((s) => s.columns)
+      .filter(({ id }) => isPumpRunSignal(id));
+    const result = [...sections];
+    if (pumps.length)
+      result.splice(1, 0, {
+        id: 'pump-hours',
+        label: 'Pump Run Hours',
+        title: 'Pump Run Hours',
+        columns: pumps,
+      });
+    return result;
+  }, [sections]);
+  const [asset, setAsset] = useState(sections[0]?.id ?? '');
+  const runtime = asset === 'pump-hours';
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
   const [signal, setSignal] = useState('');
   const [live, setLive] = useState(false);
   const [search, setSearch] = useState('');
   const [order, setOrder] = useState('desc');
-  const [size, setSize] = useState('10');
-  const [position, setPosition] = useState<{ key: string; trail: string[] }>({
+  const [size, setSize] = useState('25');
+  const [position, setPosition] = useState<{
+    key: string;
+    trail: string[];
+    asOf?: string;
+  }>({
     key: '',
     trail: [],
   });
@@ -161,29 +171,38 @@ export function ProcessReport<Id extends string>({
   const exporter = useRef<HTMLDialogElement>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
-  const groups = new Map<string, Id[]>();
-  for (const id of source.signals) {
-    const group = source.group?.(id) ?? equipment(id);
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group)!.push(id);
-  }
-  const entries = [...groups].map(([name, ids]) => ({
-    name,
-    ids,
-    online: ids.some(
-      (id) =>
+  const section = tabs.find((s) => s.id === asset);
+  const entries = tabs.map((s) => ({
+    ...s,
+    online: s.columns.some(
+      ({ id }) =>
         available(state?.signals[id]) && state?.signals[id]?.status === 'LIVE',
     ),
   }));
-  const matches = entries.filter(
-    ({ name, ids, online }) =>
-      (!live || online) &&
-      [name, ...ids, ...ids.map(source.label)]
-        .join(' ')
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
+  // A currently unmapped signal can still have an archive. Keep every section
+  // accessible from Filters even when it has no corresponding live equipment.
+  const visible = tabs.filter(
+    (s) =>
+      s.id === 'pump-hours' ||
+      s.id === asset ||
+      s.columns.some(({ id }) => state?.signals[id]?.status !== 'UNMAPPED'),
   );
-  const ids = groups.get(asset) ?? source.signals;
+  const matches = filterOpen
+    ? entries.filter(
+        ({ label, title, columns, online }) =>
+          (!live || online) &&
+          [label, title, ...columns.flatMap(({ id }) => [id, source.label(id)])]
+            .join(' ')
+            .toLowerCase()
+            .includes(search.trim().toLowerCase()),
+      )
+    : [];
+  function selectSection(id: string) {
+    setAsset(id);
+    setSignal('');
+  }
+  const columns = section?.columns.filter((c) => !signal || c.id === signal);
+  const ids = columns?.map((c) => c.id) ?? source.signals;
   const days = preset === '7d' ? 7 : preset === '30d' ? 30 : 1;
   const from =
     preset === 'custom'
@@ -198,13 +217,21 @@ export function ProcessReport<Id extends string>({
   const params = new URLSearchParams({
     from: new Date(from).toISOString(),
     to: new Date(to).toISOString(),
-    resolution: interval,
     order,
   });
   if (hours[0]) params.set('timeOfDayStart', hours[0]);
   if (hours[1]) params.set('timeOfDayEnd', hours[1]);
-  if (signal) params.set('signal', signal);
-  else if (asset) params.set('signals', ids.join(','));
+  if (runtime) {
+    params.set('group', group);
+    if (signal) params.set('signal', signal);
+  } else {
+    params.set('resolution', interval);
+    if (columns) {
+      params.set('layout', 'wide');
+      if (signal) params.set('signal', signal);
+      else params.set('signals', ids.join(','));
+    }
+  }
   const base = '/api/v1/' + source.api + '/';
   const key = [base, params.toString(), size, stamp, state?.isDemo].join('|');
   useEffect(() => {
@@ -212,40 +239,45 @@ export function ProcessReport<Id extends string>({
   }, [key]);
   const trail = position.key === key ? position.trail : [];
   const cursor = trail.at(-1);
+  const asOf = position.key === key ? position.asOf : undefined;
   const query = useQuery({
-    queryKey: ['process-report', key, cursor],
+    queryKey: ['process-report', key, cursor, asOf],
     retry: false,
     refetchOnWindowFocus: false,
     queryFn: async ({ signal: abort }) => {
       const q = new URLSearchParams(params);
       q.set('limit', size);
       if (cursor) q.set('cursor', cursor);
-      else q.set('summary', '1');
-      const res = await apiFetch(base + 'history?' + q, { signal: abort });
+      else if (!runtime) q.set('summary', '1');
+      if (asOf) q.set('asOf', asOf);
+      const res = await apiFetch(
+        base + (runtime ? 'pump-hours?' : 'history?') + q,
+        { signal: abort },
+      );
       if (!res.ok)
         throw Error(
           'Could not load ' + source.name + ' records (' + res.status + ').',
         );
-      return source.parse(await res.json());
+      const body: unknown = await res.json();
+      return runtime ? PumpHoursReportSchema.parse(body) : source.parse(body);
     },
   });
+  const report = query.data;
+  const pumpHours = report && 'pumps' in report ? report : undefined;
+  const history = report && !('pumps' in report) ? report : undefined;
   const [initial, setInitial] = useState<{
     key: string;
     summary: ProcessSummary[];
   }>({ key: '', summary: [] });
   useEffect(() => {
-    if (query.data?.summary) setInitial({ key, summary: query.data.summary });
-  }, [query.data, key]);
+    if (history?.summary) setInitial({ key, summary: history.summary });
+  }, [history, key]);
   const summary =
-    query.data?.summary ??
+    history?.summary ??
     (cursor && initial.key === key ? initial.summary : undefined);
-  const rows = query.data?.records ?? [];
+  const hasRows = !!report?.records.length;
   const total = summary?.reduce((n, s) => n + s.count, 0);
-  const cards = metrics(
-    source,
-    signal ? ids.filter((id) => id === signal) : ids,
-    summary,
-  );
+  const cards = !runtime && showSummary ? metrics(source, ids, summary) : [];
   function refresh() {
     setStamp(Date.now());
     setPosition({ key: '', trail: [] });
@@ -253,12 +285,12 @@ export function ProcessReport<Id extends string>({
   function reset() {
     setPreset('today');
     setInterval('5m');
-    setAsset('');
-    setSignal('');
+    setGroup('range');
+    selectSection(sections[0]?.id ?? '');
     setLive(false);
     setSearch('');
     setOrder('desc');
-    setSize('10');
+    setSize('25');
     setTimeOfDayStart('');
     setTimeOfDayEnd('');
     setHours(['', '']);
@@ -273,22 +305,33 @@ export function ProcessReport<Id extends string>({
   const scope =
     source.name +
     ' · ' +
-    (asset || 'All assets') +
+    (section?.title || 'All assets') +
     ' · ' +
-    (signal ? source.label(signal as Id) : 'All signals');
+    (runtime
+      ? (pumpHours?.pumps.find((p) => p.signal === signal)?.label ??
+        'All pumps')
+      : signal
+        ? source.label(signal as Id)
+        : 'All signals');
+  const grouping = runtime ? pumpPeriods[group] : interval;
   const period =
-    istDate(from) +
-    ' → ' +
-    istDate(to - day) +
+    (to - from === day
+      ? istDate(from)
+      : istDate(from) + ' – ' + istDate(to - day)) +
     ' · ' +
     (hours[0] || '00:00') +
     ' – ' +
     (hours[1] || '23:59') +
     ' IST';
   async function download() {
+    const exportParams = new URLSearchParams(params);
+    exportParams.set('format', format);
+    if (pumpHours) exportParams.set('asOf', pumpHours.asOf);
+    const exportUrl =
+      base + (runtime ? 'pump-hours/export?' : 'export?') + exportParams;
     if (total && total > 200000) {
       const a = document.createElement('a');
-      a.href = base + 'export?' + params + '&format=' + format;
+      a.href = exportUrl;
       a.download = '';
       a.click();
       exporter.current?.close();
@@ -299,10 +342,7 @@ export function ProcessReport<Id extends string>({
     const abort = new AbortController();
     controller.current = abort;
     try {
-      const res = await apiFetch(
-        base + 'export?' + params + '&format=' + format,
-        { signal: abort.signal },
-      );
+      const res = await apiFetch(exportUrl, { signal: abort.signal });
       if (!res.ok)
         throw Error('Export unavailable (' + res.status + '). Try again.');
       const url = URL.createObjectURL(await res.blob());
@@ -311,7 +351,7 @@ export function ProcessReport<Id extends string>({
       link.download =
         source.api.replace('/', '-') +
         (query.data?.isDemo ? '-demo' : '') +
-        '-history.' +
+        (runtime ? '-pump-hours.' : '-history.') +
         format;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -327,311 +367,330 @@ export function ProcessReport<Id extends string>({
     'm-auto w-[min(92vw,28rem)] text-slate-900 dark:text-white shadow-2xl backdrop:bg-slate-950/50 ' +
     panel;
   return (
-    <section className="process-report min-w-0 font-sans space-y-5 text-slate-900 dark:text-white">
+    <section className="process-report report-sheet min-w-0 font-sans text-slate-900 dark:text-white">
       <ReportHeader
         label={source.name}
+        title={section?.title ?? 'All assets'}
+        description={period}
+        interval={runtime ? undefined : interval}
+        intervalControl={
+          runtime && <PumpGrouping group={group} onChange={setGroup} />
+        }
+        setInterval={setInterval}
+        intervalDisabled={to - from > 31 * day}
         onExport={() => {
           setError('');
           exporter.current?.showModal();
         }}
         onOpenEmailReports={() => setEmailModalOpen(true)}
+        onRefresh={refresh}
+        onFilter={() => setFilterOpen((v) => !v)}
+        filterOpen={filterOpen}
+        onPrint={() => window.print()}
       />
       {query.data?.isDemo && !state?.isDemo && (
         <strong>DEMO / SIMULATION</strong>
       )}
-      <div className={panel}>
-        {to - from > 31 * day && <p role="status">Ranges over 31 days use the last sample per signal each IST day.</p>}
-        <ReportControls
-          {...{
-            preset,
-            setPreset,
-            interval,
-            setInterval: (v: ResolutionType) => setInterval(to - from > 31 * day ? '1d' : v),
-            timeOfDayStart,
-            setTimeOfDayStart,
-            timeOfDayEnd,
-            setTimeOfDayEnd,
-          }}
-          customFrom={dates[0]}
-          customTo={dates[1]}
-          loading={query.isFetching}
-          handleResetFilters={reset}
-          handleOpenCustomModal={() => {
-            setDraft(dates);
-            custom.current?.showModal();
-          }}
-          handleFetchData={() => {
-            setHours([timeOfDayStart, timeOfDayEnd]);
-            refresh();
-          }}
-        />
-        <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">
-              Filter by {source.name}{' '}
-              {source.api === 'wtp' ? 'section' : 'equipment'}
-            </span>
-            <div className="flex flex-wrap gap-2 items-center min-w-0">
-              <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
-                {[false, true].map((v) => (
-                  <button
-                    key={String(v)}
-                    aria-pressed={live === v}
-                    onClick={() => setLive(v)}
-                    className={
-                      'min-h-9 px-2 rounded-lg ' +
-                      (live === v
-                        ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-sky-300 shadow-sm'
-                        : '')
-                    }
-                  >
-                    {v
-                      ? 'Live (' + entries.filter((r) => r.online).length + ')'
-                      : 'All (' + entries.length + ')'}
-                  </button>
-                ))}
+      {!runtime && to - from > 31 * day && (
+        <p role="status">
+          Ranges over 31 days use the last sample per signal each IST day.
+        </p>
+      )}
+      {filterOpen && (
+        <div className={panel}>
+          <ReportControls
+            {...{
+              preset,
+              setPreset,
+              timeOfDayStart,
+              setTimeOfDayStart,
+              timeOfDayEnd,
+              setTimeOfDayEnd,
+            }}
+            customFrom={dates[0]}
+            customTo={dates[1]}
+            loading={query.isFetching}
+            handleResetFilters={reset}
+            handleOpenCustomModal={() => {
+              setDraft(dates);
+              custom.current?.showModal();
+            }}
+            handleFetchData={() => {
+              setHours([timeOfDayStart, timeOfDayEnd]);
+              setFilterOpen(false);
+              refresh();
+            }}
+          />
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">
+                Report sections
+              </span>
+              <div className="flex flex-wrap gap-2 items-center min-w-0">
+                <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
+                  {[false, true].map((v) => (
+                    <button
+                      key={String(v)}
+                      aria-pressed={live === v}
+                      onClick={() => setLive(v)}
+                      className={
+                        'min-h-9 px-2 rounded-lg ' +
+                        (live === v
+                          ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-sky-300 shadow-sm'
+                          : '')
+                      }
+                    >
+                      {v
+                        ? 'Live (' +
+                          entries.filter((r) => r.online).length +
+                          ')'
+                        : 'All (' + entries.length + ')'}
+                    </button>
+                  ))}
+                </div>
+                <label className="flex items-center gap-2 px-2 border rounded-xl border-slate-200 dark:border-slate-700 min-w-0">
+                  <Search size={16} className="text-slate-400" />
+                  <input
+                    className="w-36 lg:w-44 min-w-0 min-h-10 bg-transparent text-xs"
+                    aria-label="Search equipment"
+                    placeholder="Search"
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </label>
               </div>
-              <label className="flex items-center gap-2 px-2 border rounded-xl border-slate-200 dark:border-slate-700 min-w-0">
-                <Search size={16} className="text-slate-400" />
-                <input
-                  className="w-36 lg:w-44 min-w-0 min-h-10 bg-transparent text-xs"
-                  aria-label="Search equipment"
-                  placeholder="Search"
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </label>
             </div>
-          </div>
-          <div
-            className={
-              'grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs ' +
-              (groups.size === 6
-                ? 'lg:grid-cols-4 xl:grid-cols-7'
-                : groups.size === 9
-                  ? 'lg:grid-cols-5'
-                  : 'lg:grid-cols-6')
-            }
-          >
-            <button
-              aria-pressed={!asset}
-              className={!asset ? primary : input}
-              onClick={() => {
-                setAsset('');
-                setSignal('');
-              }}
+            <div
+              className={
+                'grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs ' +
+                (tabs.length === 6
+                  ? 'lg:grid-cols-4 xl:grid-cols-7'
+                  : tabs.length === 9
+                    ? 'lg:grid-cols-5'
+                    : 'lg:grid-cols-6')
+              }
             >
-              All Assets ({groups.size})
-            </button>
-            {matches.map(({ name, online, ids }) => (
               <button
-                key={name}
-                aria-pressed={asset === name}
+                aria-pressed={!asset}
+                className={!asset ? primary : input}
                 onClick={() => {
-                  setAsset(name);
+                  setAsset('');
                   setSignal('');
                 }}
-                className={
-                  'rounded-xl border flex items-center text-left px-2.5 py-1.5 gap-2 min-h-[44px] ' +
-                  (asset === name
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'border-slate-200 dark:border-slate-700 hover:border-blue-400')
-                }
               >
-                <span
-                  aria-label={online ? 'Live' : 'No live reading'}
-                  className={
-                    'shrink-0 rounded-full h-2 w-2 ' +
-                    (online ? 'bg-emerald-500' : 'bg-slate-400')
-                  }
-                />
-                <span>
-                  {name}
-                  <span className="block text-[11px] opacity-80">
-                    {ids.length} signals
-                  </span>
-                </span>
+                All Assets
               </button>
-            ))}
+              {matches.map(({ id, label, online, columns }) => (
+                <button
+                  key={id}
+                  aria-pressed={asset === id}
+                  onClick={() => {
+                    selectSection(id);
+                  }}
+                  className={
+                    'rounded-xl border flex items-center text-left px-2.5 py-1.5 gap-2 min-h-[44px] ' +
+                    (asset === id
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'border-slate-200 dark:border-slate-700 hover:border-blue-400')
+                  }
+                >
+                  <span
+                    aria-label={online ? 'Live' : 'No live reading'}
+                    className={
+                      'shrink-0 rounded-full h-2 w-2 ' +
+                      (online ? 'bg-emerald-500' : 'bg-slate-400')
+                    }
+                  />
+                  <span>
+                    {label}
+                    <span className="block text-[11px] opacity-80">
+                      {id === 'pump-hours'
+                        ? 'RUN feedback'
+                        : columns.length + ' signals'}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            {!matches.length && (
+              <p className="text-xs" role="status">
+                No matching equipment.
+              </p>
+            )}
           </div>
-          {!matches.length && (
-            <p className="text-xs" role="status">
-              No matching equipment.
-            </p>
-          )}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 pt-2">
-          <label className="text-xs font-semibold flex items-center flex-wrap gap-2 min-w-0">
-            Signal
+      )}
+      <div className="report-print">
+        <div className="report-paper-title">
+          <strong>{scope}</strong> · {period} · {grouping} · Page{' '}
+          {trail.length + 1}
+          {(query.data?.isDemo || state?.isDemo) && ' · DEMO / SIMULATION'}
+        </div>
+        <div className="report-toolbar">
+          {runtime ? (
             <ScadaSelect
-              className={input + ' w-full sm:w-72'}
-              aria-label="Signal"
+              aria-label="Pump"
               value={signal}
               onChange={(e) => setSignal(e.target.value)}
+              disabled={!pumpHours && !signal}
             >
-              <option value="">All signals</option>
-              {entries
-                .filter((g) => !asset || g.name === asset)
-                .map((g) => (
-                  <optgroup key={g.name} label={g.name}>
-                    {g.ids.map((id) => (
-                      <option key={id} value={id}>
-                        {source.label(id)}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
+              <option value="">All pumps</option>
+              {signal && !pumpHours && (
+                <option value={signal}>{source.label(signal as Id)}</option>
+              )}
+              {pumpHours?.pumps.map((pump) => (
+                <option key={pump.signal} value={pump.signal}>
+                  {pump.label}
+                </option>
+              ))}
             </ScadaSelect>
-          </label>
-          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-300">
-            IST Window: {period} · Resolution: {interval.toUpperCase()}
-          </span>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {cards.map(({ label, value }, i) => {
-          const Icon = [Droplets, Gauge, Waves, Database][i],
-            color = ['#0084ff', '#10b981', '#1680ff', '#a855f7'][i];
-          return (
-            <div key={i} className={panel + ' !space-y-2'}>
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  style={{ color, background: color + '12' }}
-                  className="rounded-full w-10 h-10 shrink-0 flex items-center justify-center"
-                >
-                  <Icon size={20} />
-                </span>
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-300 flex-1">
-                  {label}
-                </span>
-              </div>
-              <span className="block text-lg xl:text-xl font-bold tabular-nums">
-                {value}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-      <div className={panel}>
-        <div className="flex flex-wrap justify-between gap-3 items-center">
-          <div>
-            <h2 className="text-sm font-bold">
-              {source.name} · Historical Records{' '}
-              {total != null && '(' + total.toLocaleString('en-IN') + ')'}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-300 mt-1">
-              {scope} ·{' '}
-              {interval === 'raw'
-                ? 'Raw readings'
-                : 'Latest per signal per interval'}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
+          ) : (
+            <ScadaSelect
+              aria-label="Signal"
+              value={signal}
+              onChange={(e) => {
+                const id = e.target.value;
+                if (id)
+                  setAsset(
+                    sections.find((g) => g.columns.some((c) => c.id === id))!
+                      .id,
+                  );
+                setSignal(id);
+              }}
+            >
+              <option value="">
+                {section ? 'All columns' : 'All signals'}
+              </option>
+              {sections.map((g) => (
+                <optgroup key={g.id} label={g.title}>
+                  {g.columns.map(({ id }) => (
+                    <option key={id} value={id}>
+                      {source.label(id)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </ScadaSelect>
+          )}
+          {(!runtime || group !== 'range') && (
             <ScadaSelect
               aria-label="Sort records"
-              className={input}
               value={order}
               onChange={(e) => setOrder(e.target.value)}
             >
               <option value="desc">Newest first</option>
               <option value="asc">Oldest first</option>
             </ScadaSelect>
-            <button
-              aria-label="Refresh historical records"
-              className={input + ' flex items-center gap-2'}
-              onClick={refresh}
-            >
-              <RefreshCw size={14} />
-              Refresh
-            </button>
-          </div>
+          )}
+          {!runtime && (
+            <>
+              <span className="report-rule">
+                {interval === 'raw'
+                  ? 'Exact sample times'
+                  : 'Last reading per interval'}
+              </span>
+              <button
+                type="button"
+                className="report-summary-toggle"
+                aria-expanded={showSummary}
+                onClick={() => setShowSummary((v) => !v)}
+              >
+                Summary <ChevronDown size={15} />
+              </button>
+            </>
+          )}
         </div>
+        {!runtime && showSummary && (
+          <dl className="report-summary">
+            {cards.map(({ id, label, value }) => (
+              <div key={id + label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {query.isLoading ? (
-          <p role="status">Loading records…</p>
+          <p className="report-message" role="status">
+            Loading records…
+          </p>
         ) : query.isError ? (
-          <p role="alert" className="text-sm">
+          <p role="alert" className="report-message">
             Data temporarily unavailable.{' '}
             <button onClick={refresh} className={input}>
               Retry
             </button>
           </p>
-        ) : !rows.length ? (
-          <p role="status" className="text-center py-8 text-sm">
+        ) : pumpHours && !pumpHours.pumps.length ? (
+          <p role="status" className="report-message">
+            No pump RUN feedback is mapped for {source.name}.
+          </p>
+        ) : !hasRows ? (
+          <p role="status" className="report-message">
             No {source.name} records for these filters.
           </p>
+        ) : pumpHours ? (
+          <PumpHoursTable
+            key={key + '|' + cursor}
+            report={pumpHours}
+            group={group}
+            title={scope}
+          />
         ) : (
-          <table className="w-full text-left text-xs block sm:table">
-            <thead className="bg-slate-50 dark:bg-slate-800 hidden sm:table-header-group">
-              <tr>
-                {['Time (IST)', 'Equipment', 'Signal', 'Value'].map(
-                  (h) => (
-                    <th className="p-3" key={h}>
-                      {h}
-                    </th>
-                  ),
-                )}
-              </tr>
-            </thead>
-            <tbody className="block sm:table-row-group">
-              {rows.map((r) => (
-                <tr
-                  key={r.sampledAt + r.signal}
-                  className="grid grid-cols-1 gap-1 py-3 sm:table-row border-b border-slate-100 dark:border-slate-800 hover:bg-blue-50/50 dark:hover:bg-slate-800"
-                >
-                  <td className="sm:p-3 tabular-nums">
-                    {formatIst(r.sampledAt)}
-                  </td>
-                  <td className="sm:p-3">
-                    {source.group?.(r.signal) ?? equipment(r.signal)}
-                  </td>
-                  <td className="sm:p-3 font-medium">
-                    {source.label(r.signal)}
-                  </td>
-                  <td className="sm:p-3 font-bold tabular-nums">
-                    {r.quality === 'good'
-                      ? fmt(r.value, source.unit(r.signal), r.signal)
-                      : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ProcessTable
+            key={key + '|' + cursor}
+            source={source}
+            title={scope}
+            records={history?.records ?? []}
+            columns={columns}
+            raw={interval === 'raw'}
+          />
         )}
-        <div className="flex flex-wrap justify-between items-center gap-2 text-xs">
+        <div className="report-pager">
           <ScadaSelect
             aria-label="Rows per page"
-            className={input}
             value={size}
             onChange={(e) => setSize(e.target.value)}
           >
-            {[10, 25, 50, 100, 250].map((n) => (
-              <option value={n} key={n}>
+            {[10, 25, 50, 100].map((n) => (
+              <option key={n} value={n}>
                 {n} rows
               </option>
             ))}
           </ScadaSelect>
           <div className="flex items-center gap-2">
             <button
-              className={input + ' disabled:opacity-50'}
               disabled={!trail.length}
-              onClick={() => setPosition({ key, trail: trail.slice(0, -1) })}
+              onClick={() =>
+                setPosition({ key, trail: trail.slice(0, -1), asOf })
+              }
             >
               Previous
             </button>
-            Page {trail.length + 1}
+            <span aria-live="polite">Page {trail.length + 1}</span>
             <button
-              className={input + ' disabled:opacity-50'}
               disabled={!query.data?.nextCursor}
               onClick={() =>
-                setPosition({ key, trail: [...trail, query.data!.nextCursor!] })
+                setPosition({
+                  key,
+                  trail: [...trail, query.data!.nextCursor!],
+                  asOf: pumpHours?.asOf,
+                })
               }
             >
               Next
             </button>
           </div>
         </div>
+        <ReportSections
+          sections={[
+            ...visible,
+            { id: '', label: 'All Assets', title: 'All readings by signal' },
+          ]}
+          active={asset}
+          onSelect={selectSection}
+        />
       </div>
       <dialog
         ref={custom}
@@ -670,7 +729,8 @@ export function ProcessReport<Id extends string>({
           disabled={!valid}
           className={primary}
           onClick={() => {
-            if (midnight(draft[1]) - midnight(draft[0]) >= 31 * day) setInterval('1d');
+            if (midnight(draft[1]) - midnight(draft[0]) >= 31 * day)
+              setInterval('1d');
             setDates(draft);
             setPreset('custom');
             custom.current?.close();
@@ -699,9 +759,10 @@ export function ProcessReport<Id extends string>({
           <strong>{scope}</strong>
           <p>{period}</p>
           <p>
-            {interval} · All pages ·{' '}
-            {total?.toLocaleString('en-IN') ?? '—'} records{' '}
-            {query.data?.isDemo && '· DEMO / SIMULATION'}
+            {grouping} · All pages
+            {!runtime &&
+              ' · ' + (total?.toLocaleString('en-IN') ?? '—') + ' readings'}
+            {query.data?.isDemo && ' · DEMO / SIMULATION'}
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -732,19 +793,20 @@ export function ProcessReport<Id extends string>({
           </p>
         )}
         {error && <p role="alert">Export unavailable. Please retry.</p>}
-        {!rows.length && (
-          <p className="text-sm">No records available to export.</p>
-        )}
+        {!hasRows && <p className="text-sm">No records available to export.</p>}
         <button
           onClick={download}
-          disabled={busy || !rows.length}
+          disabled={busy || !hasRows}
           className={primary + ' flex items-center justify-center gap-2 w-full'}
         >
           <Download size={16} />
           {busy ? 'Preparing export…' : 'Generate & Download'}
         </button>
       </dialog>
-      <ReportEmailPanel open={emailModalOpen} onClose={() => setEmailModalOpen(false)} />
+      <ReportEmailPanel
+        open={emailModalOpen}
+        onClose={() => setEmailModalOpen(false)}
+      />
     </section>
   );
 }

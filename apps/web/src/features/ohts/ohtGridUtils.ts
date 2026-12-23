@@ -1,7 +1,7 @@
 import type { OhtId, OhtLiveState, OhtMetadata } from '@dbl-scada/contracts';
 import { getOhtPrimaryName, isFlowMeterSupported } from './ohtMetadata.js';
 
-export type GridStatusFilter = 'All' | 'Live' | 'Stale' | 'Offline' | 'Has Alarms';
+export type GridStatusFilter = 'All' | 'Live' | 'Demo' | 'Stale' | 'Offline' | 'Has Alarms';
 
 export type GridLevelBandFilter =
   | 'All'
@@ -80,6 +80,45 @@ export interface OhtGridFilterState {
   sortBy: GridSortOption;
 }
 
+function isCurrentDemo(tank: OhtGridCardItem) {
+  return tank.isDemo && !tank.isOffline && !tank.isStale;
+}
+
+// Count only current samples, independently for each instrument. Last-known
+// readings remain on the individual cards, never in current fleet averages.
+export function summarizeGrid(tanks: readonly OhtGridCardItem[]) {
+  let levels = 0;
+  let validLevelCount = 0;
+  let flow = 0;
+  let validFlowCount = 0;
+  let liveCount = 0;
+  let demoCount = 0;
+  let staleCount = 0;
+  let alarmTankCount = 0;
+  for (const tank of tanks) {
+    if (tank.activeAlarmsCount > 0) alarmTankCount++;
+    if (tank.isStale) staleCount++;
+    if (tank.isLive) liveCount++;
+    else if (isCurrentDemo(tank)) demoCount++;
+    else continue;
+    if (tank.levelPctRaw !== null) {
+      levels += tank.levelPctRaw;
+      validLevelCount++;
+    }
+    if (tank.hasFlowMeter && tank.flowM3h !== null) {
+      flow += tank.flowM3h;
+      validFlowCount++;
+    }
+  }
+  return {
+    liveCount, demoCount, staleCount, alarmTankCount, validLevelCount,
+    offlineCount: tanks.length - liveCount - demoCount - staleCount,
+    avgLevel: validLevelCount ? Math.round(levels / validLevelCount) : null,
+    avgFlow: validFlowCount ? Math.round(flow * 24 / validFlowCount) : null,
+    totalFlow: validFlowCount ? Math.round(flow * 24).toLocaleString('en-IN') : '—',
+  };
+}
+
 export const DEFAULT_GRID_FILTERS: OhtGridFilterState = {
   searchQuery: '',
   statusFilter: 'All',
@@ -107,7 +146,7 @@ export function buildOhtGridItem(
   live: OhtLiveState | undefined
 ): OhtGridCardItem {
   const status: OhtLiveState['status'] = live?.status ?? 'OFFLINE';
-  const isLive = status === 'LIVE' || status === 'DEMO';
+  const isLive = status === 'LIVE' && !live?.isDemo;
   const isStale = status === 'STALE';
   const isOffline = status === 'OFFLINE' || status === 'FAULT';
   const isDemo = status === 'DEMO' || Boolean(live?.isDemo);
@@ -121,12 +160,9 @@ export function buildOhtGridItem(
 
   const flowM3h =
     hasFlowMeter && isValidFiniteMetric(live?.metrics?.flow_m3h, live?.quality?.flow_m3h)
-      ? Number(live!.metrics.flow_m3h!.toFixed(1))
+      ? live!.metrics.flow_m3h!
       : null;
-  const flowKld =
-    hasFlowMeter && isValidFiniteMetric(live?.metrics?.flow_m3h, live?.quality?.flow_m3h)
-      ? Math.round(live!.metrics.flow_m3h! * 24)
-      : null;
+  const flowKld = flowM3h !== null ? Math.round(flowM3h * 24) : null;
 
   const chlorineMgL = isValidFiniteMetric(
     live?.metrics?.chlorine_mg_l,
@@ -216,6 +252,9 @@ export function filterAndSortOhtGridItems(
       return false;
     }
 
+    if (filters.statusFilter === 'Demo' && !isCurrentDemo(item)) {
+      return false;
+    }
     if (filters.statusFilter === 'Live' && !item.isLive) {
       return false;
     }
