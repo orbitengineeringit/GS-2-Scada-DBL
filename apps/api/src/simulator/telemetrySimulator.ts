@@ -36,6 +36,7 @@ const TARGET_BASELINES: Record<OhtId, { level: number; flowM3h: number }> = {
   'OHT-21': { level: 74.0, flowM3h: 27.50 },
   'OHT-22': { level: 65.0, flowM3h: 15.50 },
   'OHT-23': { level: 71.0, flowM3h: 18.00 },
+  'OHT-24': { level: 68.0, flowM3h: 23.75 },
 };
 
 export class TelemetrySimulator {

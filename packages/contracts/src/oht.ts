@@ -24,6 +24,7 @@ export const OHT_IDS = [
   'OHT-21',
   'OHT-22',
   'OHT-23',
+  'OHT-24',
 ] as const;
 
 export type OhtId = (typeof OHT_IDS)[number];
@@ -41,7 +42,7 @@ export const OhtMetadataSchema = z.object({
   longitude: z.number().finite().min(-180).max(180).nullable().optional(),
   hasFlowMeter: z.boolean().default(true),
   active: z.boolean().default(true),
-  displayOrder: z.number().int().min(1).max(23),
+  displayOrder: z.number().int().min(1).max(24),
 });
 
 export type OhtMetadata = z.infer<typeof OhtMetadataSchema>;
@@ -345,6 +346,19 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     hasFlowMeter: true,
     active: true,
     displayOrder: 23,
+  },
+  {
+    id: 'OHT-24',
+    name: 'OHT GLMBR-25 Tilsawra',
+    siteLabel: 'Tilsawra',
+    zone: 'Tilsawra',
+    capacityKl: null,
+    stagedHeightMeters: null,
+    latitude: 24.573347,
+    longitude: 75.098884,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 24,
   },
 ] as const;
 
