@@ -1,4 +1,5 @@
--- Seed file: exactly 23 OHTs for DBL Gandhisagar Package, Dist. Neemuch
+-- Seed file: exactly 24 OHTs for DBL Gandhisagar Package, Dist. Neemuch
+-- OHT-24 (OHT GLMBR-25 Tilsawra): RTU 00601924123100050382, GPS 24.573347, 75.098884 (Tilsawra, MP 458110, Plus Code H3fx+fp)
 INSERT INTO ohts (id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order)
 VALUES 
   ('OHT-01', 'OHT N 25 Hanspur', 'Hanspur', 'Hanspur', 230.0, 4.5, TRUE, 1),
@@ -23,7 +24,8 @@ VALUES
   ('OHT-20', 'OHT N62-1 Rewali', 'Rewali', 'Rewali', NULL, NULL, TRUE, 20),
   ('OHT-21', 'OHT N62-2 Piplon', 'Piplon', 'Piplon', NULL, NULL, TRUE, 21),
   ('OHT-22', 'OHT N64 Girdoda', 'Girdoda', 'Girdoda', NULL, NULL, TRUE, 22),
-  ('OHT-23', 'OHT N54 Boradiyakala', 'Boradiyakala', 'Boradiyakala', NULL, NULL, TRUE, 23)
+  ('OHT-23', 'OHT N54 Boradiyakala', 'Boradiyakala', 'Boradiyakala', NULL, NULL, TRUE, 23),
+  ('OHT-24', 'OHT GLMBR-25 Tilsawra', 'Tilsawra', 'Tilsawra', NULL, NULL, TRUE, 24)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   site_label = EXCLUDED.site_label,
