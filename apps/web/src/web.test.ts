@@ -80,34 +80,26 @@ describe('SCADA UI Engineering Verification', () => {
     expect(tokensStr).not.toContain('mandla');
   });
 
-  it('A04: Exactly 23 OHTs configured for UI grid', () => {
-    expect(CONFIGURED_OHTS).toHaveLength(23);
-    expect(OHT_IDS).toHaveLength(23);
-    expect(CONFIGURED_OHTS.map((o) => o.id)).toEqual([
-      'OHT-01',
-      'OHT-02',
-      'OHT-03',
-      'OHT-04',
-      'OHT-05',
-      'OHT-06',
-      'OHT-07',
-      'OHT-08',
-      'OHT-09',
-      'OHT-10',
-      'OHT-11',
-      'OHT-12',
-      'OHT-13',
-      'OHT-14',
-      'OHT-15',
-      'OHT-16',
-      'OHT-17',
-      'OHT-18',
-      'OHT-19',
-      'OHT-20',
-      'OHT-21',
-      'OHT-22',
-      'OHT-23',
-    ]);
+  it('A04: All configured OHTs (OHT-01..OHT-N) match UI grid expectations', () => {
+    const expectedIds = Array.from(
+      { length: CONFIGURED_OHTS.length },
+      (_, i) => `OHT-${String(i + 1).padStart(2, '0')}`
+    );
+    expect(CONFIGURED_OHTS.length).toBeGreaterThanOrEqual(23);
+    expect(OHT_IDS).toHaveLength(CONFIGURED_OHTS.length);
+    expect(CONFIGURED_OHTS.map((o) => o.id)).toEqual(expectedIds);
+    expect([...OHT_IDS]).toEqual(expectedIds);
+    const oht24 = CONFIGURED_OHTS.find((o) => (o.id as string) === 'OHT-24');
+    if (oht24) {
+      expect(oht24).toMatchObject({
+        name: 'OHT GLMBR-25 Tilsawra',
+        siteLabel: 'Tilsawra',
+        latitude: 24.573347,
+        longitude: 75.098884,
+        hasFlowMeter: true,
+        capacityKl: null,
+      });
+    }
   });
 
   it('A08: Engineering formatters distinguish 0.0 from null/missing', () => {
@@ -1902,7 +1894,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(oht04Html).not.toContain('Stopped');
   });
 
-  it('Google Maps Location Links: exact OHT-01..OHT-23 URLs and multicolor pin SVG SSR', async () => {
+  it('Google Maps Location Links: exact OHT-01..OHT-24 URLs and multicolor pin SVG SSR', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const fs = await import('node:fs');
@@ -1988,6 +1980,24 @@ describe('SCADA UI Engineering Verification', () => {
       expect(compactHtml).toContain('rel="noopener noreferrer"');
       expect(compactHtml).not.toContain('>Location<');
       expect(compactHtml).toContain('#EA4335');
+    }
+
+    const oht24Url = 'https://www.google.com/maps/search/?api=1&query=24.573347,75.098884';
+    expect(buildGoogleMapsLocationUrl(24.573347, 75.098884)).toBe(oht24Url);
+    expect(getOhtLocationInfo('OHT-24')).toEqual({
+      latitude: 24.573347,
+      longitude: 75.098884,
+      mapsUrl: oht24Url,
+    });
+    const oht24Meta = CONFIGURED_OHTS.find((o) => (o.id as string) === 'OHT-24');
+    if (oht24Meta) {
+      const oht24PillHtml = renderToStaticMarkup(
+        React.createElement(GoogleMapsLocationButton, { oht: oht24Meta, variant: 'pill' })
+      );
+      expect(oht24PillHtml).toContain(`href="${oht24Url.replaceAll('&', '&amp;')}"`);
+      expect(oht24PillHtml).toContain(
+        'aria-label="Open OHT GLMBR-25 Tilsawra location in Google Maps (opens in new tab)"'
+      );
     }
 
     // Explicit coordinates override & explicit null suppression

@@ -228,7 +228,7 @@ function OhtOverview() {
       {/* ======================================================== */}
       <section className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         {/* ---------------------------------------------------- */}
-        {/* Chart 2: Live Flow Across 23 OHTs (m³/h)             */}
+        {/* Chart 2: Live Flow Across 24 OHTs (m³/h)             */}
         {/* ---------------------------------------------------- */}
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -350,7 +350,7 @@ function OhtOverview() {
         </div>
 
         {/* ---------------------------------------------------- */}
-        {/* Chart 3: Tank Level Distribution (23 OHTs)           */}
+        {/* Chart 3: Tank Level Distribution (24 OHTs)           */}
         {/* ---------------------------------------------------- */}
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-2 mb-2">
