@@ -282,7 +282,7 @@ export function PlantSummary({
           {displayStatus(status)}
         </span>
         <Link to={oht ? '/oht/' + oht : link(plant)}>
-          Explore {plant === '/oht' && !oht ? '23 OHTs' : title}{' '}
+          Explore {plant === '/oht' && !oht ? '24 OHTs' : title}{' '}
           <ArrowUpRight size={16} />
         </Link>
       </header>

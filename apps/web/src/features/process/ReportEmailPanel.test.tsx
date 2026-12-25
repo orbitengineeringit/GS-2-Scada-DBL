@@ -8,6 +8,7 @@ vi.mock('react', async (original) => {
   return { ...react, useLayoutEffect: react.useEffect };
 });
 import {
+  OHT_IDS,
   maskEmail,
   type ReportEmailScheduleView,
   type ReportEmailStatusResponse,
@@ -346,7 +347,7 @@ describe('ReportEmailPanelView SSR', () => {
       />,
     );
     expect(manualHtml).toContain('Overnight wrap: 22:00 → 04:00 IST (6h crossing midnight).');
-    expect(manualHtml).toContain('Specific OHTs (Default: All 23)');
+    expect(manualHtml).toContain(`Specific OHTs (Default: All ${OHT_IDS.length})`);
     expect(manualHtml).toContain('Specific IPS (Default: All 10)');
     expect(manualHtml).toContain('Send Email Now');
     expect(manualHtml).toContain('Send Test Email');

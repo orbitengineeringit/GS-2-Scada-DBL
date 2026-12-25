@@ -64,7 +64,7 @@ export function useOhtMetadata(ohtId: OhtId): OhtMetadata {
 /**
  * Primary display name for an OHT:
  * Returns configured project name when distinct from ID (e.g. "OHT N 25 Hanspur", "OHT N03-01 Khimla", "OHT N07 Khetpaliya", "OHT N08-02 Jodmi", "OHT N14-1 Kundaliya", "OHT N18 Amarpura", "OHT N19 Kadikhurd", "OHT N28 Ratanpura", "OHT N03 Besla", "OHT N11 Bhagori", "OHT S24 Vishanya"),
- * otherwise returns the canonical OHT ID ("OHT-01" .. "OHT-23").
+ * otherwise returns the canonical OHT ID ("OHT-01" .. "OHT-24").
  */
 export function getOhtPrimaryName(meta: Pick<OhtMetadata, 'id' | 'name'>): string {
   const trimmedName = meta.name?.trim();
@@ -223,10 +223,10 @@ export type OhtLocationInput =
   | undefined;
 
 /**
- * Known field GPS coordinates for commissioned stations (OHT-01..OHT-23).
+ * Known field GPS coordinates for commissioned stations (OHT-01..OHT-24).
  * Acts as fallback until contracts/API populate `latitude` and `longitude` directly.
  */
-const FALLBACK_OHT_COORDINATES: Readonly<Partial<Record<OhtId, OhtCoordinates>>> = {
+const FALLBACK_OHT_COORDINATES: Readonly<Partial<Record<string, OhtCoordinates>>> = {
   'OHT-01': { latitude: 24.447765, longitude: 75.189505 },
   'OHT-02': { latitude: 23.25825, longitude: 75.686362 },
   'OHT-03': { latitude: 24.54385, longitude: 75.477632 },
@@ -250,6 +250,7 @@ const FALLBACK_OHT_COORDINATES: Readonly<Partial<Record<OhtId, OhtCoordinates>>>
   'OHT-21': { latitude: 24.475214, longitude: 74.979919 },
   'OHT-22': { latitude: 24.459778, longitude: 74.94631 },
   'OHT-23': { latitude: 24.4598, longitude: 74.94595 },
+  'OHT-24': { latitude: 24.573347, longitude: 75.098884 },
 };
 
 function isValidCoordinatePair(
