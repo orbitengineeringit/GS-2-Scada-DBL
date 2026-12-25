@@ -145,6 +145,7 @@ const RawEnvSchema = z.object({
   MQTT_OHT21_TOPIC: z.string().min(1).default('dbl/oht/n62-2/piplon'),
   MQTT_OHT22_TOPIC: z.string().min(1).default('dbl/oht/n64/girdoda'),
   MQTT_OHT23_TOPIC: z.string().min(1).default('dbl/oht/n54/boradiyakala'),
+  MQTT_OHT24_TOPIC: z.string().min(1).default('dbl/glmbr/25/tilsawra'),
   MQTT_USERNAME: z.string().optional(),
   MQTT_PASSWORD: z.string().optional(),
   MQTT_CA_FILE: z.string().optional(),
@@ -263,6 +264,19 @@ const RawEnvSchema = z.object({
   OHT23_LT_MODE: LtModeSchema.default('inverted_pct'),
   OHT23_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
 
+  // OHT-24 (OHT GLMBR-25 Tilsawra) Level Transmitter (LT_level) & Totalizer Calibration
+  // Live topic dbl/glmbr/25/tilsawra verified; multiplier=1 pending site totalizer verification
+  OHT24_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT24_LT_FULL_OFFSET_METERS: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().finite().nonnegative().optional(),
+  ),
+  OHT24_LT_TANK_HEIGHT_METERS: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().finite().positive().optional(),
+  ),
+  OHT24_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
   // Operational Chlorine Analyzer Range (ppm / mg/L)
   CHLORINE_RANGE_MIN_PPM: z.coerce.number().finite().min(0).max(20).default(0),
   CHLORINE_RANGE_MAX_PPM: z.coerce.number().finite().positive().max(20).default(5),
@@ -366,6 +380,7 @@ export interface Env {
   MQTT_OHT21_TOPIC: string;
   MQTT_OHT22_TOPIC: string;
   MQTT_OHT23_TOPIC: string;
+  MQTT_OHT24_TOPIC: string;
   MQTT_USERNAME?: string;
   MQTT_PASSWORD?: string;
   MQTT_CA_FILE?: string;
@@ -418,6 +433,10 @@ export interface Env {
   OHT22_TOTALIZER_MULTIPLIER: number;
   OHT23_LT_MODE: LtMode;
   OHT23_TOTALIZER_MULTIPLIER: number;
+  OHT24_LT_MODE: LtMode;
+  OHT24_LT_FULL_OFFSET_METERS?: number;
+  OHT24_LT_TANK_HEIGHT_METERS?: number;
+  OHT24_TOTALIZER_MULTIPLIER: number;
   CHLORINE_RANGE_MIN_PPM: number;
   CHLORINE_RANGE_MAX_PPM: number;
   FRESHNESS_STALE_SECONDS: number;

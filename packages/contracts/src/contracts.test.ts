@@ -33,9 +33,9 @@ import {
 } from './index.js';
 
 describe('Contracts & Schema Acceptance Verification', () => {
-  it('A06/A04: Exactly 23 configured OHT IDs OHT-01..OHT-23', () => {
-    expect(OHT_IDS).toHaveLength(23);
-    expect(CONFIGURED_OHTS).toHaveLength(23);
+  it('A06/A04: Exactly 24 configured OHT IDs OHT-01..OHT-24', () => {
+    expect(OHT_IDS).toHaveLength(24);
+    expect(CONFIGURED_OHTS).toHaveLength(24);
     expect(OHT_IDS[0]).toBe('OHT-01');
     expect(OHT_IDS[1]).toBe('OHT-02');
     expect(OHT_IDS[11]).toBe('OHT-12');
@@ -45,6 +45,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OHT_IDS[20]).toBe('OHT-21');
     expect(OHT_IDS[21]).toBe('OHT-22');
     expect(OHT_IDS[22]).toBe('OHT-23');
+    expect(OHT_IDS[23]).toBe('OHT-24');
     expect(CONFIGURED_OHTS[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -311,6 +312,19 @@ describe('Contracts & Schema Acceptance Verification', () => {
       active: true,
       displayOrder: 23,
     });
+    expect(CONFIGURED_OHTS[23]).toMatchObject({
+      id: 'OHT-24',
+      name: 'OHT GLMBR-25 Tilsawra',
+      siteLabel: 'Tilsawra',
+      zone: 'Tilsawra',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.573347,
+      longitude: 75.098884,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 24,
+    });
 
     // GPS coordinates and canonical Google Maps URL helpers
     expect(getOhtCoordinates('OHT-01')).toEqual({ latitude: 24.447765, longitude: 75.189505 });
@@ -342,6 +356,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates('OHT-22')).toEqual({ latitude: 24.459778, longitude: 74.94631 });
     expect(getOhtCoordinates('OHT-23')).toEqual({ latitude: 24.4598, longitude: 74.94595 });
     expect(getOhtCoordinates(CONFIGURED_OHTS[22])).toEqual({ latitude: 24.4598, longitude: 74.94595 });
+    expect(getOhtCoordinates('OHT-24')).toEqual({ latitude: 24.573347, longitude: 75.098884 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[23])).toEqual({ latitude: 24.573347, longitude: 75.098884 });
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -392,6 +408,9 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtGoogleMapsUrl('OHT-23')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.4598,74.94595'
     );
+    expect(getOhtGoogleMapsUrl('OHT-24')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.573347,75.098884'
+    );
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -433,20 +452,20 @@ describe('Contracts & Schema Acceptance Verification', () => {
       expect(ohtHasFlowMeter(oht)).toBe(expectedFlow);
     }
 
-    // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder 23
+    // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder 24
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-23',
-      name: 'OHT N54 Boradiyakala',
-      siteLabel: 'Boradiyakala',
-      displayOrder: 23,
+      id: 'OHT-24',
+      name: 'OHT GLMBR-25 Tilsawra',
+      siteLabel: 'Tilsawra',
+      displayOrder: 24,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
     expect(
       OhtMetadataSchema.safeParse({
-        id: 'OHT-23',
-        name: 'OHT N54 Boradiyakala',
-        siteLabel: 'Boradiyakala',
-        displayOrder: 24,
+        id: 'OHT-24',
+        name: 'OHT GLMBR-25 Tilsawra',
+        siteLabel: 'Tilsawra',
+        displayOrder: 25,
       }).success
     ).toBe(false);
 
@@ -458,7 +477,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OhtIdSchema.safeParse('OHT-21').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-22').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-23').success).toBe(true);
-    expect(OhtIdSchema.safeParse('OHT-24').success).toBe(false);
+    expect(OhtIdSchema.safeParse('OHT-24').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-25').success).toBe(false);
     expect(OhtIdSchema.safeParse('INTAKE-01').success).toBe(false);
   });
 
@@ -526,7 +546,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
   it('A03: Fleet summary rejects invalid denominators', () => {
     const summary = {
-      totalOhts: 23 as const,
+      totalOhts: 24 as const,
       onlineCount: 8,
       validLevelCount: 8,
       fleetAverageLevelPct: 54.2,

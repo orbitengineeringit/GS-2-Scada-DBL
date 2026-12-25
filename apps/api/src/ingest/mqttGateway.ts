@@ -276,6 +276,7 @@ const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = [
   'OHT-21',
   'OHT-22',
   'OHT-23',
+  'OHT-24',
 ];
 
 /**
@@ -513,6 +514,16 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
         ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT23_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-24':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT24_TOPIC,
+        defaultBootId: 'rtu-tilsawra',
+        ltMode: env.OHT24_LT_MODE,
+        ltFullOffsetMeters: env.OHT24_LT_FULL_OFFSET_METERS ?? env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT24_LT_TANK_HEIGHT_METERS ?? env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT24_TOTALIZER_MULTIPLIER,
       };
   }
 }

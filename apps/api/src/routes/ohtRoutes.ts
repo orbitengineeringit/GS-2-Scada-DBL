@@ -10,7 +10,7 @@ const OhtIdParamsSchema = z.object({
 });
 
 export const ohtRoutes: FastifyPluginAsync = async (fastify) => {
-  // Get all 23 configured OHTs
+  // Get all 24 configured OHTs
   fastify.get('/', async (request, reply) => {
     const session = requireAuthenticatedSession(request, reply);
     if (!session) return;
@@ -37,7 +37,7 @@ export const ohtRoutes: FastifyPluginAsync = async (fastify) => {
     if (!parsedParams.success) {
       return reply.status(400).send({
         code: 'INVALID_OHT_ID',
-        message: 'Invalid OHT ID. Must be OHT-01 through OHT-23.',
+        message: 'Invalid OHT ID. Must be OHT-01 through OHT-24.',
       });
     }
 

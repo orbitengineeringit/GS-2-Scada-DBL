@@ -81,7 +81,7 @@ export const HistoryQueryFields = z.object({
   preset: HistoryPresetSchema.default('today'),
   from: ValidIsoDateString.optional(), // ISO UTC string
   to: ValidIsoDateString.optional(), // ISO UTC string
-  ohtIds: z.array(OhtIdSchema).max(23).optional(),
+  ohtIds: z.array(OhtIdSchema).max(24).optional(),
   resolution: HistoryResolutionSchema.default('5m'),
   timeOfDayStart: z
     .string()
