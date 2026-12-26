@@ -151,13 +151,13 @@ export type OhtLiveState = z.infer<typeof OhtLiveStateSchema>;
  * Fleet-wide summary KPIs with honest denominators (PRD §3.2, A03)
  */
 export const FleetSummarySchema = z.object({
-  totalOhts: z.literal(24),
-  onlineCount: z.number().int().min(0).max(24),
-  validLevelCount: z.number().int().min(0).max(24),
+  totalOhts: z.literal(26),
+  onlineCount: z.number().int().min(0).max(26),
+  validLevelCount: z.number().int().min(0).max(26),
   fleetAverageLevelPct: z.number().finite().min(0).max(100).nullable(), // null if validLevelCount === 0
-  validChlorineCount: z.number().int().min(0).max(24),
+  validChlorineCount: z.number().int().min(0).max(26),
   fleetAverageChlorine: z.number().finite().min(0).max(20).nullable(), // null if validChlorineCount === 0
-  totalInstantaneousFlow: z.number().finite().min(0).max(2400000), // sum of fresh valid flow readings
+  totalInstantaneousFlow: z.number().finite().min(0).max(2600000), // sum of fresh valid flow readings
   totalAlarmsCount: z.number().int().min(0),
   unacknowledgedAlarmsCount: z.number().int().min(0),
   highPriorityAlarmsCount: z.number().int().min(0),
