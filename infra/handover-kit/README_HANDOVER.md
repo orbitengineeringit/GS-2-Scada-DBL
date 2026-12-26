@@ -1,6 +1,6 @@
 # WebSCADA Standalone Client Handover Bundle
 
-This bundle deploys a self-contained, read-only 24-OHT WebSCADA stack (`app` + PostgreSQL 17 with `pgBackRest` PITR + optional `caddy` HTTPS reverse proxy) on any Linux server with Docker Engine and Docker Compose v2.
+This bundle deploys a self-contained, read-only 26-OHT WebSCADA stack (`app` + PostgreSQL 17 with `pgBackRest` PITR + optional `caddy` HTTPS reverse proxy) on any Linux server with Docker Engine and Docker Compose v2.
 
 > **Security Notice:** This handover bundle contains **zero DBL credentials, session secrets, database passwords, or TLS certificates**. You must generate fresh credentials for your environment before starting the stack.
 
@@ -66,7 +66,7 @@ Edit `app.env` and populate:
 - `CORS_ORIGIN=https://<your-domain>`
 - `SCADA_USERNAME`, `SCADA_PASSWORD_HASH`, `SESSION_SECRET`
 - `DATABASE_URL` (matching `POSTGRES_PASSWORD` in `.env`, without `?sslmode=disable`) and `DATABASE_SSL_CA=/etc/scada/certs/pg-ca.crt`
-- `MQTT_BROKER_URL=mqtts://...`, `MQTT_USERNAME`, `MQTT_PASSWORD` (and place custom CA PEM in `./certs/mqtt-ca.crt` with `MQTT_CA_FILE=/etc/scada/certs/mqtt-ca.crt` if using a private CA), plus any site-approved `MQTT_OHT09_TOPIC`, `MQTT_OHT10..24_TOPIC`, `MQTT_INTAKE_TOPIC`, `MQTT_WTP_TOPIC`, and `MQTT_IPS*_TOPIC` mappings
+- `MQTT_BROKER_URL=mqtts://...`, `MQTT_USERNAME`, `MQTT_PASSWORD` (and place custom CA PEM in `./certs/mqtt-ca.crt` with `MQTT_CA_FILE=/etc/scada/certs/mqtt-ca.crt` if using a private CA), plus any site-approved `MQTT_OHT09_TOPIC`, `MQTT_OHT10..26_TOPIC`, `MQTT_INTAKE_TOPIC`, `MQTT_WTP_TOPIC`, and `MQTT_IPS*_TOPIC` mappings
 
 Generate the internal PostgreSQL TLS CA & server certificate before starting the stack (`./certs/pg-ca.crt`, `./certs/pg-server.crt`, `./certs/pg-server.key` with SAN `DNS:db,DNS:scada-handover-db,DNS:localhost,IP:127.0.0.1`):
 
