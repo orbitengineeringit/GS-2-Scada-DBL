@@ -277,6 +277,8 @@ const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = [
   'OHT-22',
   'OHT-23',
   'OHT-24',
+  'OHT-25',
+  'OHT-26',
 ];
 
 /**
@@ -524,6 +526,26 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltFullOffsetMeters: env.OHT24_LT_FULL_OFFSET_METERS ?? env.OHT01_LT_FULL_OFFSET_METERS,
         ltTankHeightMeters: env.OHT24_LT_TANK_HEIGHT_METERS ?? env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT24_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-25':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT25_TOPIC,
+        defaultBootId: 'rtu-pipliya-singhadiya',
+        ltMode: env.OHT25_LT_MODE,
+        ltFullOffsetMeters: env.OHT25_LT_FULL_OFFSET_METERS ?? env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT25_LT_TANK_HEIGHT_METERS ?? env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT25_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-26':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT26_TOPIC,
+        defaultBootId: 'rtu-bharampura',
+        ltMode: env.OHT26_LT_MODE,
+        ltFullOffsetMeters: env.OHT26_LT_FULL_OFFSET_METERS ?? env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT26_LT_TANK_HEIGHT_METERS ?? env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT26_TOTALIZER_MULTIPLIER,
       };
   }
 }

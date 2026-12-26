@@ -25,6 +25,8 @@ export const OHT_IDS = [
   'OHT-22',
   'OHT-23',
   'OHT-24',
+  'OHT-25',
+  'OHT-26',
 ] as const;
 
 export type OhtId = (typeof OHT_IDS)[number];
@@ -42,7 +44,7 @@ export const OhtMetadataSchema = z.object({
   longitude: z.number().finite().min(-180).max(180).nullable().optional(),
   hasFlowMeter: z.boolean().default(true),
   active: z.boolean().default(true),
-  displayOrder: z.number().int().min(1).max(24),
+  displayOrder: z.number().int().min(1).max(26),
 });
 
 export type OhtMetadata = z.infer<typeof OhtMetadataSchema>;
@@ -359,6 +361,32 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     hasFlowMeter: true,
     active: true,
     displayOrder: 24,
+  },
+  {
+    id: 'OHT-25',
+    name: 'OHT N15 Pipliya Singhadiya',
+    siteLabel: 'Pipliya Singhadiya',
+    zone: 'Pipliya Singhadiya',
+    capacityKl: 210,
+    stagedHeightMeters: null,
+    latitude: 24.408064,
+    longitude: 75.327239,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 25,
+  },
+  {
+    id: 'OHT-26',
+    name: 'OHT N13 Bharampura',
+    siteLabel: 'Bharampura',
+    zone: 'Bharampura',
+    capacityKl: 60,
+    stagedHeightMeters: null,
+    latitude: 24.407853,
+    longitude: 75.372022,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 26,
   },
 ] as const;
 

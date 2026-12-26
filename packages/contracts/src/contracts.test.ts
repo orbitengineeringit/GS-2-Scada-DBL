@@ -33,9 +33,9 @@ import {
 } from './index.js';
 
 describe('Contracts & Schema Acceptance Verification', () => {
-  it('A06/A04: Exactly 24 configured OHT IDs OHT-01..OHT-24', () => {
-    expect(OHT_IDS).toHaveLength(24);
-    expect(CONFIGURED_OHTS).toHaveLength(24);
+  it('A06/A04: Exactly 26 configured OHT IDs OHT-01..OHT-26', () => {
+    expect(OHT_IDS).toHaveLength(26);
+    expect(CONFIGURED_OHTS).toHaveLength(26);
     expect(OHT_IDS[0]).toBe('OHT-01');
     expect(OHT_IDS[1]).toBe('OHT-02');
     expect(OHT_IDS[11]).toBe('OHT-12');
@@ -46,6 +46,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OHT_IDS[21]).toBe('OHT-22');
     expect(OHT_IDS[22]).toBe('OHT-23');
     expect(OHT_IDS[23]).toBe('OHT-24');
+    expect(OHT_IDS[24]).toBe('OHT-25');
+    expect(OHT_IDS[25]).toBe('OHT-26');
     expect(CONFIGURED_OHTS[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -325,6 +327,32 @@ describe('Contracts & Schema Acceptance Verification', () => {
       active: true,
       displayOrder: 24,
     });
+    expect(CONFIGURED_OHTS[24]).toMatchObject({
+      id: 'OHT-25',
+      name: 'OHT N15 Pipliya Singhadiya',
+      siteLabel: 'Pipliya Singhadiya',
+      zone: 'Pipliya Singhadiya',
+      capacityKl: 210,
+      stagedHeightMeters: null,
+      latitude: 24.408064,
+      longitude: 75.327239,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 25,
+    });
+    expect(CONFIGURED_OHTS[25]).toMatchObject({
+      id: 'OHT-26',
+      name: 'OHT N13 Bharampura',
+      siteLabel: 'Bharampura',
+      zone: 'Bharampura',
+      capacityKl: 60,
+      stagedHeightMeters: null,
+      latitude: 24.407853,
+      longitude: 75.372022,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 26,
+    });
 
     // GPS coordinates and canonical Google Maps URL helpers
     expect(getOhtCoordinates('OHT-01')).toEqual({ latitude: 24.447765, longitude: 75.189505 });
@@ -358,6 +386,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates(CONFIGURED_OHTS[22])).toEqual({ latitude: 24.4598, longitude: 74.94595 });
     expect(getOhtCoordinates('OHT-24')).toEqual({ latitude: 24.573347, longitude: 75.098884 });
     expect(getOhtCoordinates(CONFIGURED_OHTS[23])).toEqual({ latitude: 24.573347, longitude: 75.098884 });
+    expect(getOhtCoordinates('OHT-25')).toEqual({ latitude: 24.408064, longitude: 75.327239 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[24])).toEqual({ latitude: 24.408064, longitude: 75.327239 });
+    expect(getOhtCoordinates('OHT-26')).toEqual({ latitude: 24.407853, longitude: 75.372022 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[25])).toEqual({ latitude: 24.407853, longitude: 75.372022 });
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -411,6 +443,12 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtGoogleMapsUrl('OHT-24')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.573347,75.098884'
     );
+    expect(getOhtGoogleMapsUrl('OHT-25')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.408064,75.327239'
+    );
+    expect(getOhtGoogleMapsUrl('OHT-26')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.407853,75.372022'
+    );
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -452,20 +490,20 @@ describe('Contracts & Schema Acceptance Verification', () => {
       expect(ohtHasFlowMeter(oht)).toBe(expectedFlow);
     }
 
-    // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder 24
+    // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder 26
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-24',
-      name: 'OHT GLMBR-25 Tilsawra',
-      siteLabel: 'Tilsawra',
-      displayOrder: 24,
+      id: 'OHT-26',
+      name: 'OHT N13 Bharampura',
+      siteLabel: 'Bharampura',
+      displayOrder: 26,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
     expect(
       OhtMetadataSchema.safeParse({
-        id: 'OHT-24',
-        name: 'OHT GLMBR-25 Tilsawra',
-        siteLabel: 'Tilsawra',
-        displayOrder: 25,
+        id: 'OHT-26',
+        name: 'OHT N13 Bharampura',
+        siteLabel: 'Bharampura',
+        displayOrder: 27,
       }).success
     ).toBe(false);
 
@@ -478,7 +516,9 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OhtIdSchema.safeParse('OHT-22').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-23').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-24').success).toBe(true);
-    expect(OhtIdSchema.safeParse('OHT-25').success).toBe(false);
+    expect(OhtIdSchema.safeParse('OHT-25').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-26').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-27').success).toBe(false);
     expect(OhtIdSchema.safeParse('INTAKE-01').success).toBe(false);
   });
 
@@ -546,7 +586,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
   it('A03: Fleet summary rejects invalid denominators', () => {
     const summary = {
-      totalOhts: 24 as const,
+      totalOhts: 26 as const,
       onlineCount: 8,
       validLevelCount: 8,
       fleetAverageLevelPct: 54.2,

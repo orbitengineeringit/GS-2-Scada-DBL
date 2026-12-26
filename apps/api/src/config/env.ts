@@ -146,6 +146,8 @@ const RawEnvSchema = z.object({
   MQTT_OHT22_TOPIC: z.string().min(1).default('dbl/oht/n64/girdoda'),
   MQTT_OHT23_TOPIC: z.string().min(1).default('dbl/oht/n54/boradiyakala'),
   MQTT_OHT24_TOPIC: z.string().min(1).default('dbl/glmbr/25/tilsawra'),
+  MQTT_OHT25_TOPIC: z.string().min(1).default('dbl/oht/n15/sighdiyapipalya'),
+  MQTT_OHT26_TOPIC: z.string().min(1).default('dbl/oht/n13/bharampura'),
   MQTT_USERNAME: z.string().optional(),
   MQTT_PASSWORD: z.string().optional(),
   MQTT_CA_FILE: z.string().optional(),
@@ -277,6 +279,32 @@ const RawEnvSchema = z.object({
   ),
   OHT24_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
 
+  // OHT-25 (OHT N15 Pipliya Singhadiya) Level Transmitter (LT_level) & Totalizer Calibration
+  // Live topic dbl/oht/n15/sighdiyapipalya verified; multiplier=1 pending site totalizer verification
+  OHT25_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT25_LT_FULL_OFFSET_METERS: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().finite().nonnegative().optional(),
+  ),
+  OHT25_LT_TANK_HEIGHT_METERS: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().finite().positive().optional(),
+  ),
+  OHT25_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
+  // OHT-26 (OHT N13 Bharampura) Level Transmitter (LT_level) & Totalizer Calibration
+  // Live topic dbl/oht/n13/bharampura verified; multiplier=1 pending site totalizer verification
+  OHT26_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT26_LT_FULL_OFFSET_METERS: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().finite().nonnegative().optional(),
+  ),
+  OHT26_LT_TANK_HEIGHT_METERS: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().finite().positive().optional(),
+  ),
+  OHT26_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
   // Operational Chlorine Analyzer Range (ppm / mg/L)
   CHLORINE_RANGE_MIN_PPM: z.coerce.number().finite().min(0).max(20).default(0),
   CHLORINE_RANGE_MAX_PPM: z.coerce.number().finite().positive().max(20).default(5),
@@ -381,6 +409,8 @@ export interface Env {
   MQTT_OHT22_TOPIC: string;
   MQTT_OHT23_TOPIC: string;
   MQTT_OHT24_TOPIC: string;
+  MQTT_OHT25_TOPIC: string;
+  MQTT_OHT26_TOPIC: string;
   MQTT_USERNAME?: string;
   MQTT_PASSWORD?: string;
   MQTT_CA_FILE?: string;
@@ -437,6 +467,14 @@ export interface Env {
   OHT24_LT_FULL_OFFSET_METERS?: number;
   OHT24_LT_TANK_HEIGHT_METERS?: number;
   OHT24_TOTALIZER_MULTIPLIER: number;
+  OHT25_LT_MODE: LtMode;
+  OHT25_LT_FULL_OFFSET_METERS?: number;
+  OHT25_LT_TANK_HEIGHT_METERS?: number;
+  OHT25_TOTALIZER_MULTIPLIER: number;
+  OHT26_LT_MODE: LtMode;
+  OHT26_LT_FULL_OFFSET_METERS?: number;
+  OHT26_LT_TANK_HEIGHT_METERS?: number;
+  OHT26_TOTALIZER_MULTIPLIER: number;
   CHLORINE_RANGE_MIN_PPM: number;
   CHLORINE_RANGE_MAX_PPM: number;
   FRESHNESS_STALE_SECONDS: number;
