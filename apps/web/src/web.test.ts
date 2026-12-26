@@ -100,6 +100,28 @@ describe('SCADA UI Engineering Verification', () => {
         capacityKl: null,
       });
     }
+    const oht25 = CONFIGURED_OHTS.find((o) => (o.id as string) === 'OHT-25');
+    if (oht25) {
+      expect(oht25).toMatchObject({
+        name: 'OHT N15 Pipliya Singhadiya',
+        siteLabel: 'Pipliya Singhadiya',
+        latitude: 24.408064,
+        longitude: 75.327239,
+        hasFlowMeter: true,
+        capacityKl: 210,
+      });
+    }
+    const oht26 = CONFIGURED_OHTS.find((o) => (o.id as string) === 'OHT-26');
+    if (oht26) {
+      expect(oht26).toMatchObject({
+        name: 'OHT N13 Bharampura',
+        siteLabel: 'Bharampura',
+        latitude: 24.407853,
+        longitude: 75.372022,
+        hasFlowMeter: true,
+        capacityKl: 60,
+      });
+    }
   });
 
   it('A08: Engineering formatters distinguish 0.0 from null/missing', () => {
@@ -1894,12 +1916,12 @@ describe('SCADA UI Engineering Verification', () => {
     expect(oht04Html).not.toContain('Stopped');
   });
 
-  it('Google Maps Location Links: exact OHT-01..OHT-24 URLs and multicolor pin SVG SSR', async () => {
+  it('Google Maps Location Links: exact OHT-01..OHT-26 URLs and multicolor pin SVG SSR', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const fs = await import('node:fs');
     const path = await import('node:path');
-    const { buildGoogleMapsLocationUrl, getOhtLocationInfo } = await import(
+    const { buildGoogleMapsLocationUrl, getOhtLocationInfo, getOhtShortWallLabel } = await import(
       './features/ohts/ohtMetadata.js'
     );
     const { GoogleMapsLocationButton } = await import(
@@ -1998,6 +2020,52 @@ describe('SCADA UI Engineering Verification', () => {
       expect(oht24PillHtml).toContain(
         'aria-label="Open OHT GLMBR-25 Tilsawra location in Google Maps (opens in new tab)"'
       );
+    }
+
+    const extraStations = [
+      {
+        id: 'OHT-25',
+        name: 'OHT N15 Pipliya Singhadiya',
+        siteLabel: 'Pipliya Singhadiya',
+        shortLabel: 'OHT N15',
+        lat: 24.408064,
+        lng: 75.327239,
+      },
+      {
+        id: 'OHT-26',
+        name: 'OHT N13 Bharampura',
+        siteLabel: 'Bharampura',
+        shortLabel: 'OHT N13',
+        lat: 24.407853,
+        lng: 75.372022,
+      },
+    ] as const;
+
+    for (const station of extraStations) {
+      const stationUrl = `https://www.google.com/maps/search/?api=1&query=${station.lat},${station.lng}`;
+      expect(buildGoogleMapsLocationUrl(station.lat, station.lng)).toBe(stationUrl);
+      expect(getOhtLocationInfo(station.id)).toEqual({
+        latitude: station.lat,
+        longitude: station.lng,
+        mapsUrl: stationUrl,
+      });
+      expect(
+        getOhtShortWallLabel({
+          id: station.id as (typeof CONFIGURED_OHTS)[number]['id'],
+          name: station.name,
+          siteLabel: station.siteLabel,
+        })
+      ).toBe(station.shortLabel);
+      const stationMeta = CONFIGURED_OHTS.find((o) => (o.id as string) === station.id);
+      if (stationMeta) {
+        const stationPillHtml = renderToStaticMarkup(
+          React.createElement(GoogleMapsLocationButton, { oht: stationMeta, variant: 'pill' })
+        );
+        expect(stationPillHtml).toContain(`href="${stationUrl.replaceAll('&', '&amp;')}"`);
+        expect(stationPillHtml).toContain(
+          `aria-label="Open ${station.name} location in Google Maps (opens in new tab)"`
+        );
+      }
     }
 
     // Explicit coordinates override & explicit null suppression

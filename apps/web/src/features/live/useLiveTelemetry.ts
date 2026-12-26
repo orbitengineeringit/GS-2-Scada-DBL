@@ -240,7 +240,7 @@ interface LiveTelemetryStore {
   setHeartbeat: (brokerConnected: boolean, storageHealthy: boolean) => void;
 }
 
-// Initial fallback states for 24 tanks
+// Initial fallback states for 26 tanks
 function createDefaultOhtState(id: OhtId): OhtLiveState {
   return {
     ohtId: id,
