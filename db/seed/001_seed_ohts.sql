@@ -1,5 +1,7 @@
--- Seed file: exactly 24 OHTs for DBL Gandhisagar Package, Dist. Neemuch
+-- Seed file: exactly 26 OHTs for DBL Gandhisagar Package, Dist. Neemuch
 -- OHT-24 (OHT GLMBR-25 Tilsawra): RTU 00601924123100050382, GPS 24.573347, 75.098884 (Tilsawra, MP 458110, Plus Code H3fx+fp)
+-- OHT-25 (OHT N15 Pipliya Singhadiya): RTU 00601924123100040574, GPS 24.408064, 75.327239 (Pipliya Singhadiya, MP 458116, Plus Code C85g+cr9), Excel: N15 | 210 KL | Container 4300 | Over Flow 3800 | CIS
+-- OHT-26 (OHT N13 Bharampura): RTU 00601924123100050569, GPS 24.407853, 75.372022 (Bharmpura, MP 458118, Plus Code C94c+xpx), Excel: N13 | 60 KL | Container 3650 | Over Flow 3150 | CIS
 INSERT INTO ohts (id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order)
 VALUES 
   ('OHT-01', 'OHT N 25 Hanspur', 'Hanspur', 'Hanspur', 230.0, 4.5, TRUE, 1),
@@ -25,7 +27,9 @@ VALUES
   ('OHT-21', 'OHT N62-2 Piplon', 'Piplon', 'Piplon', NULL, NULL, TRUE, 21),
   ('OHT-22', 'OHT N64 Girdoda', 'Girdoda', 'Girdoda', NULL, NULL, TRUE, 22),
   ('OHT-23', 'OHT N54 Boradiyakala', 'Boradiyakala', 'Boradiyakala', NULL, NULL, TRUE, 23),
-  ('OHT-24', 'OHT GLMBR-25 Tilsawra', 'Tilsawra', 'Tilsawra', NULL, NULL, TRUE, 24)
+  ('OHT-24', 'OHT GLMBR-25 Tilsawra', 'Tilsawra', 'Tilsawra', NULL, NULL, TRUE, 24),
+  ('OHT-25', 'OHT N15 Pipliya Singhadiya', 'Pipliya Singhadiya', 'Pipliya Singhadiya', 210.0, NULL, TRUE, 25),
+  ('OHT-26', 'OHT N13 Bharampura', 'Bharampura', 'Bharampura', 60.0, NULL, TRUE, 26)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   site_label = EXCLUDED.site_label,
