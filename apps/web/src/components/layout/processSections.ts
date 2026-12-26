@@ -4,5 +4,5 @@ export const processSections = [
   { to: '/intake', label: 'Intake', title: 'Intake Well', icon: Waves },
   { to: '/wtp', label: 'WTP', title: 'Water Treatment Plant', icon: Droplet },
   { to: '/ips', label: 'IPS', title: 'IPS', icon: Network },
-  { to: '/oht', label: 'OHTs', title: '24 Overhead Tanks', icon: Warehouse },
+  { to: '/oht', label: 'OHTs', title: '26 Overhead Tanks', icon: Warehouse },
 ] as const;

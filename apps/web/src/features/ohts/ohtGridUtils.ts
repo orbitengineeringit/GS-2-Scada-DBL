@@ -34,7 +34,7 @@ export const GRID_LEVEL_BAND_OPTIONS: readonly GridLevelBandFilter[] = [
 ];
 
 export const GRID_SORT_OPTIONS: readonly { value: GridSortOption; label: string }[] = [
-  { value: 'default', label: 'Default (OHT-01..24)' },
+  { value: 'default', label: 'Default (OHT-01..26)' },
   { value: 'live-first', label: 'Live & Active First' },
   { value: 'name-asc', label: 'Name (A-Z)' },
   { value: 'level-desc', label: 'Level (High to Low)' },
