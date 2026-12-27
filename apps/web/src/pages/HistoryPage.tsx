@@ -141,6 +141,36 @@ function formatTotalizerNumber(val: number | null | undefined): string {
   });
 }
 
+export const ALL_OHTS_HOURLY_GUARDRAIL_DAYS = 31;
+
+export function isAllOhtsOver31DaysRange(params: {
+  isAllOhts: boolean;
+  preset: PresetType;
+  customFrom: string;
+  customTo: string;
+}): boolean {
+  if (!params.isAllOhts || params.preset !== 'custom') return false;
+  const diffMs = Date.parse(params.customTo) - Date.parse(params.customFrom);
+  if (!Number.isFinite(diffMs)) return false;
+  return diffMs > ALL_OHTS_HOURLY_GUARDRAIL_DAYS * 86400000 && diffMs < 366 * 86400000;
+}
+
+export function resolveEffectiveHistoryResolution(params: {
+  isAllOhts: boolean;
+  preset: PresetType;
+  customFrom: string;
+  customTo: string;
+  resolution: ResolutionType;
+}): ResolutionType {
+  if (
+    isAllOhtsOver31DaysRange(params) &&
+    (params.resolution === '1m' || params.resolution === '5m')
+  ) {
+    return '1h';
+  }
+  return params.resolution;
+}
+
 export const HistoryPage = () => (
   <PlantSources panel="history">
     <OhtHistory />
@@ -263,10 +293,41 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
     };
   }, [customRangeModalOpen, exportModalOpen, exportLoading, stopExportPolling]);
 
+  const allOhtsOver31Days = isAllOhtsOver31DaysRange({
+    isAllOhts: !oht,
+    preset,
+    customFrom,
+    customTo,
+  });
+  const effectiveInterval = resolveEffectiveHistoryResolution({
+    isAllOhts: !oht,
+    preset,
+    customFrom,
+    customTo,
+    resolution: interval,
+  });
+
+  useEffect(() => {
+    if (effectiveInterval !== interval) {
+      setInterval(effectiveInterval);
+    }
+  }, [effectiveInterval, interval]);
+
+  const handleSetInterval = useCallback(
+    (next: ResolutionType) => {
+      if (allOhtsOver31Days && (next === '1m' || next === '5m')) {
+        setInterval('1h');
+      } else {
+        setInterval(next);
+      }
+    },
+    [allOhtsOver31Days],
+  );
+
   const query = useMemo<ReportFilter>(
     () => ({
       preset,
-      resolution: interval,
+      resolution: effectiveInterval,
       sortField,
       sortDir,
       ohtIds: selectedOht !== 'ALL' ? [selectedOht] : undefined,
@@ -277,7 +338,7 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
     }),
     [
       preset,
-      interval,
+      effectiveInterval,
       selectedOht,
       customFrom,
       customTo,
@@ -373,11 +434,20 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
       return;
     }
     setCustomRangeError(null);
-    if (Date.parse(draftTo) - Date.parse(draftFrom) >= 3660 * 86400000) {
+    const rangeMs = Date.parse(draftTo) - Date.parse(draftFrom);
+    if (rangeMs >= 3660 * 86400000) {
       setCustomRangeError('Maximum range is 3660 days.');
       return;
     }
-    if (Date.parse(draftTo) - Date.parse(draftFrom) >= 366 * 86400000) setInterval('1d');
+    if (rangeMs >= 366 * 86400000) {
+      setInterval('1d');
+    } else if (
+      !oht &&
+      rangeMs > ALL_OHTS_HOURLY_GUARDRAIL_DAYS * 86400000 &&
+      (interval === '1m' || interval === '5m')
+    ) {
+      setInterval('1h');
+    }
     setCustomFrom(draftFrom);
     setCustomTo(draftTo);
     setPreset('custom');
@@ -572,8 +642,8 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
       <ReportHeader
         title={showAsset ? 'Overhead tanks' : assetLabel}
         description={period}
-        interval={interval}
-        setInterval={setInterval}
+        interval={effectiveInterval}
+        setInterval={handleSetInterval}
         intervalDisabled={longRange}
         onFilter={() => setFilterOpen(!filterOpen)}
         filterOpen={filterOpen}
@@ -586,6 +656,11 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
         onOpenEmailReports={() => setEmailModalOpen(true)}
       />
       {longRange && <p className="text-xs">Date ranges over 366 days use daily readings.</p>}
+      {allOhtsOver31Days && (
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          Ranges over 31 days across all OHTs use Hourly rollup
+        </p>
+      )}
       {filterOpen && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 min-w-0">
           <ReportControls
@@ -623,7 +698,7 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
       )}
       <div className="report-print">
         <div className="report-paper-title">
-          {assetLabel} · {period} · {interval} · {sort.label} · Page {currentPage}
+          {assetLabel} · {period} · {effectiveInterval} · {sort.label} · Page {currentPage}
           {demoFleet && ' · DEMO / SIMULATION'}
         </div>
         <div className="report-toolbar">
@@ -1000,7 +1075,7 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
                   Active Query Scope (Matches Table):
                 </div>
                 <div className="text-slate-500 dark:text-slate-400 font-mono">
-                  {assetLabel} · {period} · {interval} · {sort.label}
+                  {assetLabel} · {period} · {effectiveInterval} · {sort.label}
                 </div>
               </div>
 

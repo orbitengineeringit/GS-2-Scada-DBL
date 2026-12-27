@@ -94,6 +94,13 @@ vi.mock('react', async (original) => {
 });
 
 import { OHTGridPage } from './OHTGridPage.js';
+import {
+  DEFAULT_GRID_PAGE_SIZE,
+  paginateOhtItems,
+  selectTopFlowItems,
+  shouldShowGridPagination,
+  TOP_FLOW_CHART_LIMIT,
+} from '../features/ohts/ohtGridUtils.js';
 
 describe('OHTGridPage offline Last data timestamp', () => {
   it('renders slash Last data for OFFLINE with lastDataAt, No data when null, and AM/PM IST for LIVE', () => {
@@ -112,5 +119,56 @@ describe('OHTGridPage offline Last data timestamp', () => {
     expect(card03).toContain('24 Dec 2026, 01:04:46 AM IST');
     expect(card03).not.toContain('IST IST');
     expect(card03).toContain('Just now');
+    expect(html).toContain('aria-label="OHT grid pagination"');
+    expect(html).toContain('Showing 1–26 of 26 OHTs');
+    expect(html).not.toContain('aria-label="Next OHT page"');
+  });
+
+  it('paginates 318 OHTs into 7 pages at default 48/page and clamps/handles All', () => {
+    const items = Array.from({ length: 318 }, (_, i) => i + 1);
+    expect(DEFAULT_GRID_PAGE_SIZE).toBe(48);
+
+    const p1 = paginateOhtItems(items, 1, 48);
+    expect(p1.totalPages).toBe(7);
+    expect(p1.currentPage).toBe(1);
+    expect(p1.startIndex).toBe(0);
+    expect(p1.endIndex).toBe(48);
+    expect(p1.pageItems).toHaveLength(48);
+
+    const p7 = paginateOhtItems(items, 7, 48);
+    expect(p7.currentPage).toBe(7);
+    expect(p7.startIndex).toBe(288);
+    expect(p7.endIndex).toBe(318);
+    expect(p7.pageItems).toHaveLength(30);
+
+    const clamped = paginateOhtItems(items, 99, 48);
+    expect(clamped.currentPage).toBe(7);
+
+    const all = paginateOhtItems(items, 4, 'all');
+    expect(all.totalPages).toBe(1);
+    expect(all.currentPage).toBe(1);
+    expect(all.pageItems).toHaveLength(318);
+
+    expect(shouldShowGridPagination(24, 24, 48)).toBe(false);
+    expect(shouldShowGridPagination(26, 26, 48)).toBe(true);
+    expect(shouldShowGridPagination(318, 20, 'all')).toBe(true);
+    expect(shouldShowGridPagination(318, 318, 48)).toBe(true);
+  });
+
+  it('caps and sorts flow summary bars to Top 20 descending out of 318 items', () => {
+    const items = Array.from({ length: 318 }, (_, i) => ({
+      id: `OHT-${String(i + 1).padStart(2, '0')}`,
+      flowKld: i % 5 === 0 ? null : i === 7 ? 0 : i * 10,
+    }));
+
+    const result = selectTopFlowItems(items, (x) => x.flowKld, TOP_FLOW_CHART_LIMIT);
+    expect(result.isCapped).toBe(true);
+    expect(result.totalCount).toBe(318);
+    expect(result.items).toHaveLength(20);
+    expect(result.items[0].flowKld).toBe(3170);
+    for (let i = 1; i < result.items.length; i++) {
+      expect(result.items[i - 1].flowKld!).toBeGreaterThanOrEqual(result.items[i].flowKld!);
+    }
+    expect(result.items.every((item) => item.flowKld !== null)).toBe(true);
   });
 });

@@ -235,7 +235,7 @@ interface LiveTelemetryStore {
     brokerConnected: boolean;
     storageHealthy: boolean;
   }) => void;
-  applyDelta: (ohtId: OhtId, delta: OhtLiveState, summary: FleetSummary) => void;
+  applyDelta: (ohtId: OhtId, delta: OhtLiveState, summary?: FleetSummary) => void;
   setWsConnected: (connected: boolean, retainState?: boolean) => void;
   setHeartbeat: (brokerConnected: boolean, storageHealthy: boolean) => void;
 }
@@ -308,8 +308,11 @@ export const useLiveTelemetryStore = create<LiveTelemetryStore>((set) => ({
   setSnapshot: (snapshot) =>
     set((state) => {
       const nextPipeFlow = { ...state.pipeFlow };
-      for (const id of OHT_IDS) {
-        nextPipeFlow[id] = updatePipeFlowState(state.pipeFlow[id], snapshot.ohts[id]);
+      for (const id of Object.keys(snapshot.ohts) as OhtId[]) {
+        const entry = snapshot.ohts[id];
+        if (entry) {
+          nextPipeFlow[id] = updatePipeFlowState(state.pipeFlow[id], entry);
+        }
       }
       return {
         ohts: snapshot.ohts,
@@ -334,7 +337,7 @@ export const useLiveTelemetryStore = create<LiveTelemetryStore>((set) => ({
         ...state.pipeFlow,
         [ohtId]: updatePipeFlowState(state.pipeFlow[ohtId], delta),
       },
-      summary,
+      summary: summary !== undefined ? summary : state.summary,
       lastMessageTime: new Date().toISOString(),
     })),
 
@@ -438,9 +441,12 @@ export function initLiveWebSocket(): () => void {
           const store = useLiveTelemetryStore.getState();
 
           if (msg.type === 'snapshot') {
-            const safeOhts = Object.fromEntries(
-              OHT_IDS.map((id) => [id, msg.ohts[id] ?? createDefaultOhtState(id)])
-            ) as Record<OhtId, OhtLiveState>;
+            const safeOhts = { ...msg.ohts } as Record<OhtId, OhtLiveState>;
+            for (const id of OHT_IDS) {
+              if (!safeOhts[id]) {
+                safeOhts[id] = createDefaultOhtState(id);
+              }
+            }
 
             store.setSnapshot({
               intake: msg.intake,
@@ -462,9 +468,7 @@ export function initLiveWebSocket(): () => void {
           } else if (msg.type === 'intake.delta') {
             useLiveTelemetryStore.setState({ intake: msg.intake });
           } else if (msg.type === 'telemetry.delta') {
-            if (OHT_IDS.includes(msg.ohtId)) {
-              store.applyDelta(msg.ohtId, msg.delta, msg.summary);
-            }
+            store.applyDelta(msg.ohtId, msg.delta, msg.summary);
           } else if (msg.type === 'heartbeat' || msg.type === 'connection.status') {
             store.setHeartbeat(msg.brokerConnected, msg.storageHealthy);
           }
@@ -558,7 +562,9 @@ export function useFleetSummary(): FleetSummary {
   // tanks are simulated. Keep the distinction on screen before the first delta.
   return useMemo(() => {
     if (summary.isDemoFleet) return summary;
-    const simulated = OHT_IDS.some((id) => ohts[id]?.isDemo || ohts[id]?.status === 'DEMO');
+    const simulated = (Object.values(ohts) as (OhtLiveState | undefined)[]).some(
+      (tank) => tank?.isDemo || tank?.status === 'DEMO'
+    );
     return simulated ? { ...summary, isDemoFleet: true } : summary;
   }, [summary, ohts]);
 }

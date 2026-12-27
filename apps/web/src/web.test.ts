@@ -3077,3 +3077,174 @@ it('renders compact Last data timestamp when OFFLINE on OHTDetailProcess', async
   expect(detailLive).toContain('24 Dec 2026, 01:04:46 AM IST');
   expect(detailLive).not.toContain('IST IST');
 });
+
+it('Phase 4 318-OHT scaling: applyDelta summary guard, Top-20 flow cap, compact switcher threshold, and History hourly guardrail', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const srcRoot = path.resolve(__dirname);
+  const { useLiveTelemetryStore } = await import('./features/live/useLiveTelemetry.js');
+  const {
+    paginateOhtItems,
+    selectTopFlowItems,
+    shouldUseCompactOhtSwitcher,
+    TOP_FLOW_CHART_LIMIT,
+  } = await import('./features/ohts/ohtGridUtils.js');
+  const {
+    isAllOhtsOver31DaysRange,
+    resolveEffectiveHistoryResolution,
+  } = await import('./pages/HistoryPage.js');
+
+  // 1. applyDelta keeps prior fleetSummary when summary is omitted/throttled
+  const sentinelSummary = {
+    totalOhts: 26 as const,
+    onlineCount: 5,
+    validLevelCount: 5,
+    fleetAverageLevelPct: 62.5,
+    validChlorineCount: 5,
+    fleetAverageChlorine: 0.41,
+    totalInstantaneousFlow: 88.4,
+    totalAlarmsCount: 2,
+    unacknowledgedAlarmsCount: 1,
+    highPriorityAlarmsCount: 1,
+    lowPriorityAlarmsCount: 1,
+    timestamp: '2026-12-27T10:00:00.000Z',
+    isDemoFleet: false,
+  };
+  useLiveTelemetryStore.setState({ summary: sentinelSummary });
+  useLiveTelemetryStore.getState().applyDelta('OHT-01', {
+    ohtId: 'OHT-01',
+    status: 'LIVE',
+    metrics: {
+      level_pct: 71,
+      chlorine_mg_l: 0.45,
+      flow_m3h: 12.2,
+      totalizer_m3: 4500,
+      temperature_c: 24,
+    },
+    quality: {
+      level_pct: 'good',
+      chlorine_mg_l: 'good',
+      flow_m3h: 'good',
+      totalizer_m3: 'good',
+      temperature_c: 'good',
+    },
+    sampledAt: '2026-12-27T10:00:05.000Z',
+    receivedAt: '2026-12-27T10:00:05.000Z',
+    ageSeconds: 1,
+    seq: 42,
+    bootId: 'b1',
+    isDemo: false,
+    activeAlarmsCount: 0,
+  });
+  expect(useLiveTelemetryStore.getState().ohts['OHT-01'].metrics.level_pct).toBe(71);
+  expect(useLiveTelemetryStore.getState().summary).toEqual(sentinelSummary);
+
+  // 2. Top-20 flow chart cap preserves 0 as valid, pushes null last, caps 318 -> 20
+  const flowItems = [
+    { id: 'NULL-1', flow: null as number | null },
+    { id: 'ZERO-1', flow: 0 },
+    ...Array.from({ length: 316 }, (_, i) => ({ id: `F-${i + 1}`, flow: i + 1 })),
+  ];
+  const capped = selectTopFlowItems(flowItems, (x) => x.flow, TOP_FLOW_CHART_LIMIT);
+  expect(capped.isCapped).toBe(true);
+  expect(capped.totalCount).toBe(318);
+  expect(capped.items).toHaveLength(20);
+  expect(capped.items[0]).toEqual({ id: 'F-316', flow: 316 });
+  expect(capped.items[19]).toEqual({ id: 'F-297', flow: 297 });
+
+  const smallFlow = selectTopFlowItems(
+    [
+      { id: 'A', flow: null as number | null },
+      { id: 'B', flow: 0 },
+      { id: 'C', flow: 5 },
+    ],
+    (x) => x.flow,
+  );
+  expect(smallFlow.isCapped).toBe(false);
+  expect(smallFlow.items.map((x) => x.id)).toEqual(['C', 'B', 'A']);
+
+  // 3. Pagination math + filter reset contract
+  const p = paginateOhtItems(Array.from({ length: 318 }, (_, i) => i), 1, 48);
+  expect(p.totalPages).toBe(7);
+  expect(paginateOhtItems(Array.from({ length: 10 }, (_, i) => i), 7, 48).currentPage).toBe(1);
+
+  // 4. Compact switcher threshold (> 30 tanks)
+  expect(shouldUseCompactOhtSwitcher(26)).toBe(false);
+  expect(shouldUseCompactOhtSwitcher(30)).toBe(false);
+  expect(shouldUseCompactOhtSwitcher(31)).toBe(true);
+  expect(shouldUseCompactOhtSwitcher(318)).toBe(true);
+
+  // 5. History multi-year guardrail (All OHTs + > 31 days + 1m/5m -> 1h)
+  expect(
+    isAllOhtsOver31DaysRange({
+      isAllOhts: true,
+      preset: 'custom',
+      customFrom: '2026-10-01',
+      customTo: '2026-11-01',
+    }),
+  ).toBe(false);
+  expect(
+    resolveEffectiveHistoryResolution({
+      isAllOhts: true,
+      preset: 'custom',
+      customFrom: '2026-10-01',
+      customTo: '2026-11-02',
+      resolution: '5m',
+    }),
+  ).toBe('1h');
+  expect(
+    resolveEffectiveHistoryResolution({
+      isAllOhts: true,
+      preset: 'custom',
+      customFrom: '2026-10-01',
+      customTo: '2026-11-02',
+      resolution: '1m',
+    }),
+  ).toBe('1h');
+  expect(
+    resolveEffectiveHistoryResolution({
+      isAllOhts: true,
+      preset: 'custom',
+      customFrom: '2026-10-01',
+      customTo: '2026-11-02',
+      resolution: '15m',
+    }),
+  ).toBe('15m');
+  expect(
+    resolveEffectiveHistoryResolution({
+      isAllOhts: false,
+      preset: 'custom',
+      customFrom: '2026-10-01',
+      customTo: '2026-11-02',
+      resolution: '5m',
+    }),
+  ).toBe('5m');
+  expect(
+    resolveEffectiveHistoryResolution({
+      isAllOhts: true,
+      preset: 'custom',
+      customFrom: '2025-01-01',
+      customTo: '2026-12-01',
+      resolution: '5m',
+    }),
+  ).toBe('5m'); // >= 366d daily guardrail handles this range separately
+
+  // 6. Source checks for memoized card, Top-20 note, compact switcher, and helper text
+  const gridSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTGridPage.tsx'), 'utf8');
+  expect(gridSrc).toContain('React.memo<OhtGridCardProps>');
+  expect(gridSrc).toContain('setCurrentPage(1)');
+  expect(gridSrc).toContain('Top {TOP_FLOW_CHART_LIMIT} of {topFlowSummary.totalCount}');
+
+  const dashSrc = fs.readFileSync(path.join(srcRoot, 'pages/DashboardPage.tsx'), 'utf8');
+  expect(dashSrc).toContain('selectTopFlowItems');
+  expect(dashSrc).toContain('Top ${TOP_FLOW_CHART_LIMIT} of ${topFlowChart.totalCount}');
+
+  const detailSrc = fs.readFileSync(path.join(srcRoot, 'pages/OHTDetailPage.tsx'), 'utf8');
+  expect(detailSrc).toContain('shouldUseCompactOhtSwitcher');
+  expect(detailSrc).toContain('data-oht-switcher="compact"');
+  expect(detailSrc).toContain('aria-label="Previous OHT"');
+  expect(detailSrc).toContain('aria-label="Next OHT"');
+
+  const historySrc = fs.readFileSync(path.join(srcRoot, 'pages/HistoryPage.tsx'), 'utf8');
+  expect(historySrc).toContain('Ranges over 31 days across all OHTs use Hourly rollup');
+});
