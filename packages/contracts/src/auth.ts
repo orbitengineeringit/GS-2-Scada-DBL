@@ -26,7 +26,7 @@ export const ProjectIdentitySchema = z.object({
   projectTitle: z.literal('Gandhisagar Package'),
   district: z.literal('District Neemuch, Madhya Pradesh'),
   systemName: z.literal('DBL Gandhisagar SCADA'),
-  totalOhts: z.literal(26),
+  totalOhts: z.number().int().min(1).max(9999),
   environment: z.enum(['development', 'staging', 'production']),
   isDemo: z.boolean(),
   brokerType: z.enum(['public-prototype', 'private-tls']),

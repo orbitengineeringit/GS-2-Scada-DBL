@@ -19,7 +19,7 @@ import { ipsStations } from '../telemetry/ipsStore.js';
 import { intakeHistory, wtpHistory, ipsHistory } from '../history/intakeHistory.js';
 import { wtpStore } from '../telemetry/wtpStore.js';
 import { alarmEngine } from '../alarms/alarmEngine.js';
-import { scadaDb, type MinuteRecord } from '../storage/db.js';
+import { scadaDb, type MinuteRecord, type OhtRegistryRow } from '../storage/db.js';
 
 interface DeviceTracker {
   bootId: string;
@@ -35,6 +35,8 @@ interface MetricAccumulator {
 }
 
 interface MinuteBatch {
+  ohtId: OhtId;
+  bucketAt: string;
   bucketMs: number;
   hydrated: boolean;
   level: MetricAccumulator | null;
@@ -52,7 +54,9 @@ const MAX_MQTT_PAYLOAD_BYTES = 16 * 1024;
 const MAX_WTP_PAYLOAD_BYTES = 192 * 1024;
 const MAX_RDATA_ITEMS = 64;
 const MINUTE_BATCH_TTL_MS = 15 * 60 * 1000;
-const MAX_MINUTE_BATCHES = 460;
+const MAX_MINUTE_BATCHES = 6000;
+const MINUTE_FLUSH_INTERVAL_MS = 5000;
+const REGISTRY_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 
 function updateAccumulator(acc: MetricAccumulator | null, value: number): MetricAccumulator {
   if (!acc) {
@@ -547,6 +551,16 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltTankHeightMeters: env.OHT26_LT_TANK_HEIGHT_METERS ?? env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT26_TOTALIZER_MULTIPLIER,
       };
+    default:
+      return {
+        ohtId,
+        topic: null,
+        defaultBootId: `rtu-${ohtId.toLowerCase()}`,
+        ltMode: 'inverted_pct',
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: 1,
+      };
   }
 }
 
@@ -617,9 +631,109 @@ class MqttGateway {
   private client: MqttClient | null = null;
   private deviceTrackers = new Map<string, DeviceTracker>();
   private minuteBatches = new Map<string, MinuteBatch>();
-  private bucketWriteQueues = new Map<string, Promise<void>>();
+  private dirtyMinuteKeys = new Set<string>();
+  private minuteFlushTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeFlushPromise: Promise<void> | null = null;
+  private registryRefreshTimer: ReturnType<typeof setInterval> | null = null;
+  private registryById = new Map<string, OhtCalibrationConfig>();
+  private hasFlowMeterById = new Map<string, { hasFlowMeter: boolean }>();
+  private topicToOhtMap = new Map<string, OhtCalibrationConfig>();
+  private topicMapInitialized = false;
+
+  private ensureTopicMap(): void {
+    if (this.topicMapInitialized) return;
+    this.rebuildTopicMap();
+  }
+
+  private rebuildTopicMap(): void {
+    const nextMap = new Map<string, OhtCalibrationConfig>();
+    // Seed OHT-01..26 from env first (exact casing preserved)
+    for (const ohtId of CALIBRATED_RTU_OHT_IDS) {
+      const cfg = getOhtCalibration(ohtId);
+      const override = this.registryById.get(ohtId);
+      const effective = override ?? cfg;
+      if (effective.topic) {
+        nextMap.set(effective.topic, effective);
+      }
+      if (cfg.topic && !nextMap.has(cfg.topic)) {
+        nextMap.set(cfg.topic, effective);
+      }
+    }
+    // Add all DB-registered OHTs (including OHT-27..9999)
+    for (const cfg of this.registryById.values()) {
+      if (cfg.topic) {
+        nextMap.set(cfg.topic, cfg);
+      }
+    }
+    this.topicToOhtMap = nextMap;
+    this.topicMapInitialized = true;
+  }
+
+  /**
+   * Register DB-driven OHT calibration & topic mappings in O(1) Map lookup without restart.
+   * Exact string casing on MQTT topics is strictly preserved.
+   */
+  public registerOhtRegistry(rows: readonly OhtRegistryRow[]): number {
+    let addedOrUpdated = 0;
+    for (const row of rows) {
+      const parsedId = OhtIdSchema.safeParse(row.id);
+      if (!parsedId.success) continue;
+      const ohtId = parsedId.data;
+      const base = getOhtCalibration(ohtId);
+      const rawTopic = row.mqttTopic?.trim() || base.topic;
+      const cfg: OhtCalibrationConfig = {
+        ohtId,
+        topic: rawTopic || null,
+        defaultBootId: base.defaultBootId,
+        ltMode: row.ltMode ?? base.ltMode,
+        ltFullOffsetMeters: row.ltFullOffsetMeters ?? base.ltFullOffsetMeters,
+        ltTankHeightMeters: row.ltTankHeightMeters ?? base.ltTankHeightMeters,
+        totalizerMultiplier:
+          Number.isFinite(row.totalizerMultiplier) && row.totalizerMultiplier > 0
+            ? row.totalizerMultiplier
+            : base.totalizerMultiplier,
+      };
+      this.registryById.set(ohtId, cfg);
+      this.hasFlowMeterById.set(ohtId, { hasFlowMeter: row.hasFlowMeter });
+      addedOrUpdated++;
+    }
+    this.rebuildTopicMap();
+    return addedOrUpdated;
+  }
+
+  public getTopicMapSize(): number {
+    this.ensureTopicMap();
+    return this.topicToOhtMap.size;
+  }
+
+  private getEffectiveCalibration(ohtId: OhtId): OhtCalibrationConfig {
+    return this.registryById.get(ohtId) ?? getOhtCalibration(ohtId);
+  }
+
+  private supportsFlowMeter(ohtId: OhtId): boolean {
+    return ohtHasFlowMeter(ohtId, this.hasFlowMeterById);
+  }
+
+  private startRegistryRefreshLoop(): void {
+    if (this.registryRefreshTimer) return;
+    this.registryRefreshTimer = setInterval(() => {
+      scadaDb
+        .getOhtRegistry()
+        .then((rows) => {
+          if (rows.length > 0) {
+            liveTelemetryStore.registerOhts(rows);
+            this.registerOhtRegistry(rows);
+          }
+        })
+        .catch((err) => {
+          console.warn('[MQTT] Periodic OHT registry refresh warning:', (err as Error).message);
+        });
+    }, REGISTRY_REFRESH_INTERVAL_MS);
+    this.registryRefreshTimer.unref();
+  }
 
   start(): void {
+    this.ensureTopicMap();
     const explicitClientId = process.env.MQTT_CLIENT_ID?.trim();
     const usePersistentSession = env.NODE_ENV === 'production' && Boolean(explicitClientId);
     const clientId = usePersistentSession
@@ -641,11 +755,19 @@ class MqttGateway {
 
     this.client.on('connect', () => {
       const now = Date.now();
+      this.ensureTopicMap();
       wsManager.isBrokerConnected = true;
       intakeStore.setConnected(true);
       wtpStore.setConnected(true);
-      const rtuTopics = getConfiguredRtuTopics().map((entry) => entry.topic);
-      const topics = Array.from(new Set([...rtuTopics, `${env.MQTT_TOPIC_PREFIX}/+/telemetry`]));
+      const rtuTopics = Array.from(this.topicToOhtMap.keys());
+      const topics = Array.from(
+        new Set([
+          ...rtuTopics,
+          'dbl/oht/#',
+          'dbl/glmbr/#',
+          `${env.MQTT_TOPIC_PREFIX}/+/telemetry`,
+        ])
+      );
       if (env.MQTT_INTAKE_TOPIC) topics.push(env.MQTT_INTAKE_TOPIC);
       for (const { topic, store } of Object.values(ipsStations)) {
         if (!topic) continue;
@@ -668,10 +790,12 @@ class MqttGateway {
           const accepted = new Set((grants ?? []).filter(grant => grant.qos <= 2).map(grant => grant.topic));
           const missing = topics.filter(topic => !accepted.has(topic));
           if (missing.length) console.warn(`[MQTT] No subscription grant for: ${missing.join(', ')}`);
-          if (accepted.size) console.log(`[MQTT] Subscribed to live topics: ${[...accepted].join(', ')}`);
+          if (accepted.size) console.log(`[MQTT] Subscribed to live topics (${accepted.size} total)`);
         }
       });
     });
+
+    this.startRegistryRefreshLoop();
 
     this.client.on('close', () => {
       // Do NOT immediately slam sampled process signals to OFFLINE on a brief
@@ -701,7 +825,8 @@ class MqttGateway {
     isDemo: boolean;
     isRtuTopic: boolean;
   } {
-    const rtuMatch = getConfiguredRtuTopics().find((entry) => entry.topic === topic);
+    this.ensureTopicMap();
+    const rtuMatch = this.topicToOhtMap.get(topic);
     if (rtuMatch) {
       return { allowed: true, expectedOhtId: rtuMatch.ohtId, isDemo: false, isRtuTopic: true };
     }
@@ -746,7 +871,7 @@ class MqttGateway {
       typeof rawObj.device_id === 'string' ? rawObj.device_id : defaultDeviceId;
     const parsedExplicitId = OhtIdSchema.safeParse(explicitDeviceId);
     const effectiveOhtId = parsedExplicitId.success ? parsedExplicitId.data : defaultDeviceId;
-    const supportsFlowMeter = ohtHasFlowMeter(effectiveOhtId);
+    const supportsFlowMeter = this.supportsFlowMeter(effectiveOhtId);
 
     if (!topicTarget.isRtuTopic && !hasRData) {
       const fields = isSafePlainObject(rawObj.metrics) ? rawObj.metrics : undefined;
@@ -786,7 +911,7 @@ class MqttGateway {
       return Number.isFinite(n) ? n : undefined;
     };
 
-    const calibration = getOhtCalibration(defaultDeviceId);
+    const calibration = this.getEffectiveCalibration(defaultDeviceId);
     const trackerLookupKey = `${topicTarget.isDemo ? 'demo' : 'live'}:${defaultDeviceId}`;
     const prevSeq =
       this.deviceTrackers.get(trackerLookupKey)?.lastSeq ??
@@ -1094,7 +1219,7 @@ class MqttGateway {
         lastSampledAt: data.ts,
       });
 
-      const supportsFlowMeter = ohtHasFlowMeter(data.device_id);
+      const supportsFlowMeter = this.supportsFlowMeter(data.device_id);
       const effectiveMetrics = supportsFlowMeter
         ? data.metrics
         : {
@@ -1146,9 +1271,11 @@ class MqttGateway {
         wsManager.broadcastAlarm(alarm);
       }
 
-      // 9. Instant WebSocket fan-out delta
-      const fleetSummary = liveTelemetryStore.getFleetSummary(isDemo);
-      wsManager.broadcastDelta(updatedState, fleetSummary);
+      // 9. Instant WebSocket fan-out delta (FleetSummary throttled to <= 1x/sec inside wsManager)
+      const maybeSummary = wsManager.shouldRefreshSummary()
+        ? liveTelemetryStore.getFleetSummary(isDemo)
+        : undefined;
+      wsManager.broadcastDelta(updatedState, maybeSummary);
 
       // 10. Buffer aggregate for one-minute historical bucket (never persist demo data)
       if (!isDemo) {
@@ -1161,7 +1288,7 @@ class MqttGateway {
 
   private pruneMinuteBatches(nowMs: number): void {
     for (const [k, batch] of this.minuteBatches.entries()) {
-      if (this.bucketWriteQueues.has(k)) continue;
+      if (this.dirtyMinuteKeys.has(k)) continue;
       if (nowMs - batch.bucketMs > MINUTE_BATCH_TTL_MS) {
         this.minuteBatches.delete(k);
       }
@@ -1169,7 +1296,7 @@ class MqttGateway {
     while (this.minuteBatches.size >= MAX_MINUTE_BATCHES) {
       let evicted = false;
       for (const oldestKey of this.minuteBatches.keys()) {
-        if (!this.bucketWriteQueues.has(oldestKey)) {
+        if (!this.dirtyMinuteKeys.has(oldestKey)) {
           this.minuteBatches.delete(oldestKey);
           evicted = true;
           break;
@@ -1203,6 +1330,8 @@ class MqttGateway {
       let batch = this.minuteBatches.get(key);
       if (!batch) {
         batch = {
+          ohtId,
+          bucketAt,
           bucketMs,
           hydrated: false,
           level: null,
@@ -1217,13 +1346,24 @@ class MqttGateway {
         this.minuteBatches.set(key, batch);
       }
       if (!batch.hydrated) {
-        mergeDbRecordIntoBatch(batch, rec, ohtHasFlowMeter(ohtId));
+        mergeDbRecordIntoBatch(batch, rec, this.supportsFlowMeter(ohtId));
         batch.hydrated = true;
         hydratedCount++;
       }
     }
 
     return hydratedCount;
+  }
+
+  private scheduleMinuteFlush(): void {
+    if (this.minuteFlushTimer) return;
+    this.minuteFlushTimer = setTimeout(() => {
+      this.minuteFlushTimer = null;
+      this.flushPendingWrites().catch((err) => {
+        console.warn('[Storage] Scheduled batched minute flush warning:', err);
+      });
+    }, MINUTE_FLUSH_INTERVAL_MS);
+    this.minuteFlushTimer.unref?.();
   }
 
   private bufferMinuteSample(
@@ -1250,6 +1390,8 @@ class MqttGateway {
     let batch = this.minuteBatches.get(key);
     if (!batch) {
       batch = {
+        ohtId,
+        bucketAt,
         bucketMs,
         hydrated: false,
         level: null,
@@ -1264,7 +1406,7 @@ class MqttGateway {
       this.minuteBatches.set(key, batch);
     }
 
-    const supportsFlowMeter = ohtHasFlowMeter(ohtId);
+    const supportsFlowMeter = this.supportsFlowMeter(ohtId);
 
     batch.sampleCount += 1;
     const coreQualities = supportsFlowMeter
@@ -1300,48 +1442,114 @@ class MqttGateway {
       batch.hasValidMetric = true;
     }
 
-    const targetBatch = batch;
-    const prevTask = this.bucketWriteQueues.get(key) ?? Promise.resolve();
-    const writeTask = prevTask
-      .catch(() => {})
-      .then(async () => {
-        if (!targetBatch.hydrated) {
-          try {
-            const existing = await scadaDb.getMinuteBucketForHydration(ohtId, bucketAt);
-            if (!targetBatch.hydrated && existing) {
-              mergeDbRecordIntoBatch(targetBatch, existing, supportsFlowMeter);
-            }
-            targetBatch.hydrated = true;
-          } catch (err) {
-            console.warn(
-              `[Storage] Minute bucket hydration deferred for ${ohtId} ${bucketAt}; will retry:`,
-              (err as Error).message
-            );
-          }
-        }
-        const record = buildMinuteRecordFromBatch(ohtId, bucketAt, targetBatch, supportsFlowMeter);
-        await scadaDb.saveMinuteRecord(record);
-      });
+    this.dirtyMinuteKeys.add(key);
+    this.scheduleMinuteFlush();
+  }
 
-    const tracked = writeTask.catch((err) => {
-      console.warn('[Storage] Asynchronous one-minute persistence warning:', err);
-    });
-    this.bucketWriteQueues.set(key, tracked);
-    tracked.finally(() => {
-      if (this.bucketWriteQueues.get(key) === tracked) {
-        this.bucketWriteQueues.delete(key);
+  private async runBatchedMinuteFlush(): Promise<void> {
+    while (this.dirtyMinuteKeys.size > 0) {
+      const keys = Array.from(this.dirtyMinuteKeys);
+      this.dirtyMinuteKeys.clear();
+
+      const batches: MinuteBatch[] = [];
+      for (const k of keys) {
+        const b = this.minuteBatches.get(k);
+        if (b) batches.push(b);
       }
-    });
+      if (batches.length === 0) continue;
+
+      const unhydrated = batches.filter((b) => !b.hydrated);
+      if (unhydrated.length === 1) {
+        const target = unhydrated[0];
+        try {
+          const existing = await scadaDb.getMinuteBucketForHydration(
+            target.ohtId,
+            target.bucketAt
+          );
+          if (!target.hydrated && existing) {
+            mergeDbRecordIntoBatch(target, existing, this.supportsFlowMeter(target.ohtId));
+          }
+          target.hydrated = true;
+        } catch (err) {
+          console.warn(
+            `[Storage] Minute bucket hydration deferred for ${target.ohtId} ${target.bucketAt}; will retry:`,
+            (err as Error).message
+          );
+        }
+      } else if (unhydrated.length > 1) {
+        const distinctBucketAts = Array.from(new Set(unhydrated.map((b) => b.bucketAt)));
+        try {
+          const existingRows = await scadaDb.hydrateActiveMinuteBuckets(distinctBucketAts);
+          const existingByKey = new Map<string, MinuteRecord>();
+          for (const rec of existingRows) {
+            const ms = Date.parse(rec.bucket_at);
+            if (!Number.isFinite(ms)) continue;
+            existingByKey.set(`${rec.oht_id}-${new Date(ms).toISOString()}`, rec);
+          }
+          for (const target of unhydrated) {
+            const rec = existingByKey.get(`${target.ohtId}-${target.bucketAt}`);
+            if (!target.hydrated && rec) {
+              mergeDbRecordIntoBatch(target, rec, this.supportsFlowMeter(target.ohtId));
+            }
+            target.hydrated = true;
+          }
+        } catch (err) {
+          console.warn(
+            `[Storage] Batched minute bucket hydration deferred (${unhydrated.length} buckets):`,
+            (err as Error).message
+          );
+        }
+      }
+
+      const records = batches.map((b) =>
+        buildMinuteRecordFromBatch(
+          b.ohtId,
+          b.bucketAt,
+          b,
+          this.supportsFlowMeter(b.ohtId)
+        )
+      );
+
+      try {
+        await scadaDb.saveMinuteRecordsBatch(records);
+      } catch (err) {
+        console.warn('[Storage] Asynchronous batched one-minute persistence warning:', err);
+      }
+    }
   }
 
   async flushPendingWrites(): Promise<void> {
-    while (this.bucketWriteQueues.size > 0) {
-      await Promise.allSettled(Array.from(this.bucketWriteQueues.values()));
+    if (this.minuteFlushTimer) {
+      clearTimeout(this.minuteFlushTimer);
+      this.minuteFlushTimer = null;
+    }
+    while (this.activeFlushPromise || this.dirtyMinuteKeys.size > 0) {
+      if (!this.activeFlushPromise) {
+        const run = this.runBatchedMinuteFlush();
+        this.activeFlushPromise = run;
+        try {
+          await run;
+        } finally {
+          if (this.activeFlushPromise === run) {
+            this.activeFlushPromise = null;
+          }
+        }
+      } else {
+        await this.activeFlushPromise;
+      }
     }
     await scadaDb.flushPendingMinuteWrites();
   }
 
   async stop(): Promise<void> {
+    if (this.registryRefreshTimer) {
+      clearInterval(this.registryRefreshTimer);
+      this.registryRefreshTimer = null;
+    }
+    if (this.minuteFlushTimer) {
+      clearTimeout(this.minuteFlushTimer);
+      this.minuteFlushTimer = null;
+    }
     if (this.client) {
       const client = this.client;
       this.client = null;

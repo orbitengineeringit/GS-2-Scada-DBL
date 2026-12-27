@@ -93,13 +93,32 @@ describe('Report Email Contracts', () => {
       }),
     ).toThrow();
 
-    // Unknown OHT rejected (must be OHT-01..OHT-26)
+    // Dynamic OHT-318 accepted; malformed OHT IDs rejected
+    expect(
+      CreateReportEmailScheduleSchema.parse({
+        name: 'Dynamic OHTs',
+        recipients: ['a@example.com'],
+        modules: ['oht'],
+        ohtIds: ['OHT-27', 'OHT-318'],
+        windowPreset: '24h',
+      }).ohtIds,
+    ).toEqual(['OHT-27', 'OHT-318']);
+
     expect(() =>
       CreateReportEmailScheduleSchema.parse({
         name: 'Bad OHT',
         recipients: ['a@example.com'],
         modules: ['oht'],
-        ohtIds: ['OHT-27'],
+        ohtIds: ['OHT-00'],
+        windowPreset: '24h',
+      }),
+    ).toThrow();
+    expect(() =>
+      CreateReportEmailScheduleSchema.parse({
+        name: 'Bad OHT Alpha',
+        recipients: ['a@example.com'],
+        modules: ['oht'],
+        ohtIds: ['OHT-XYZ'],
         windowPreset: '24h',
       }),
     ).toThrow();

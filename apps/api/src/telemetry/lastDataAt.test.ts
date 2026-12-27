@@ -76,7 +76,7 @@ describe('OHT lastDataAt hydration & contracts', () => {
     store.hydrateLastDataTimes(
       new Map([
         ['OHT-01', ts],
-        ['OHT-99', '2026-12-20T11:00:00.000Z'],
+        ['OHT-00', '2026-12-20T11:00:00.000Z'],
       ])
     );
     // Attempting to hydrate an older timestamp or invalid timestamp must not regress lastDataAt
@@ -192,7 +192,7 @@ describe('OHT lastDataAt hydration & contracts', () => {
       rows: [
         { oht_id: 'OHT-01', bucket_at: new Date('2026-12-20T12:34:00.000Z') },
         { oht_id: 'OHT-06', bucket_at: '2026-12-23T19:00:00+05:30' },
-        { oht_id: 'OHT-99', bucket_at: new Date('2026-12-23T19:00:00.000Z') },
+        { oht_id: 'OHT-00', bucket_at: new Date('2026-12-23T19:00:00.000Z') },
         { oht_id: 'OHT-02', bucket_at: null },
       ],
     });
@@ -217,7 +217,7 @@ describe('OHT lastDataAt hydration & contracts', () => {
     expect(result.get('OHT-01')).toBe('2026-12-20T12:34:00.000Z');
     expect(result.get('OHT-06')).toBe('2026-12-23T13:30:00.000Z');
     expect(result.has('OHT-02')).toBe(false);
-    expect(result.has('OHT-99')).toBe(false);
+    expect(result.has('OHT-00')).toBe(false);
     expect(result.size).toBe(2);
 
     // Query failure returns empty map gracefully

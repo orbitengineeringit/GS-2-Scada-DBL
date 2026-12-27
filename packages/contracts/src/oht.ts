@@ -29,9 +29,15 @@ export const OHT_IDS = [
   'OHT-26',
 ] as const;
 
-export type OhtId = (typeof OHT_IDS)[number];
+export type ConfiguredOhtId = (typeof OHT_IDS)[number];
 
-export const OhtIdSchema = z.enum(OHT_IDS);
+export const OHT_ID_REGEX = /^OHT-(?:0[1-9]|[1-9]\d{1,3})$/;
+
+export const OhtIdSchema = z
+  .string()
+  .regex(OHT_ID_REGEX, 'Expected OHT ID in range OHT-01..OHT-9999');
+
+export type OhtId = z.infer<typeof OhtIdSchema>;
 
 export const OhtMetadataSchema = z.object({
   id: OhtIdSchema,
@@ -44,7 +50,7 @@ export const OhtMetadataSchema = z.object({
   longitude: z.number().finite().min(-180).max(180).nullable().optional(),
   hasFlowMeter: z.boolean().default(true),
   active: z.boolean().default(true),
-  displayOrder: z.number().int().min(1).max(26),
+  displayOrder: z.number().int().min(1).max(9999),
 });
 
 export type OhtMetadata = z.infer<typeof OhtMetadataSchema>;
@@ -390,7 +396,7 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
   },
 ] as const;
 
-const OHT_FLOW_METER_BY_ID = new Map<OhtId, boolean>(
+const OHT_FLOW_METER_BY_ID = new Map<string, boolean>(
   CONFIGURED_OHTS.map((oht) => [oht.id, oht.hasFlowMeter])
 );
 
@@ -413,24 +419,41 @@ function normalizeCoordinates(
   return null;
 }
 
-const OHT_COORDINATES_BY_ID = new Map<OhtId, { latitude: number; longitude: number } | null>(
+const OHT_COORDINATES_BY_ID = new Map<string, { latitude: number; longitude: number } | null>(
   CONFIGURED_OHTS.map((oht) => [oht.id, normalizeCoordinates(oht.latitude, oht.longitude)])
 );
+
+export type OhtFlowMeterRegistry =
+  | ReadonlyMap<string, Pick<OhtMetadata, 'hasFlowMeter'>>
+  | ReadonlyArray<Pick<OhtMetadata, 'id' | 'hasFlowMeter'>>;
 
 /**
  * Returns whether the given OHT asset has a physical flow meter / totalizer installed.
  * OHT-03 (OHMBR-01 Besala) and OHT-15 (OHT N03 Besla) are LT + CL2 only (hasFlowMeter: false).
+ * Unknown dynamic OHTs default to true unless overridden in the optional registry.
  */
 export function ohtHasFlowMeter(
-  ohtOrId: OhtId | (Pick<OhtMetadata, 'id'> & { hasFlowMeter?: boolean })
+  ohtOrId: OhtId | (Pick<OhtMetadata, 'id'> & { hasFlowMeter?: boolean }),
+  registry?: OhtFlowMeterRegistry
 ): boolean {
-  if (typeof ohtOrId === 'string') {
-    return OHT_FLOW_METER_BY_ID.get(ohtOrId) ?? true;
-  }
-  if (typeof ohtOrId.hasFlowMeter === 'boolean') {
+  if (typeof ohtOrId !== 'string' && typeof ohtOrId.hasFlowMeter === 'boolean') {
     return ohtOrId.hasFlowMeter;
   }
-  return OHT_FLOW_METER_BY_ID.get(ohtOrId.id) ?? true;
+  const id = typeof ohtOrId === 'string' ? ohtOrId : ohtOrId.id;
+  if (registry) {
+    if (registry instanceof Map) {
+      const entry = registry.get(id);
+      if (typeof entry?.hasFlowMeter === 'boolean') {
+        return entry.hasFlowMeter;
+      }
+    } else if (Array.isArray(registry)) {
+      const entry = registry.find((item) => item.id === id);
+      if (typeof entry?.hasFlowMeter === 'boolean') {
+        return entry.hasFlowMeter;
+      }
+    }
+  }
+  return OHT_FLOW_METER_BY_ID.get(id) ?? true;
 }
 
 /**

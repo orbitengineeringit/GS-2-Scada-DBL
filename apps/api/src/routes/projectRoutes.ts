@@ -1,6 +1,7 @@
 import { FastifyPluginAsync } from 'fastify';
 import { type ProjectIdentity } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
+import { liveTelemetryStore } from '../telemetry/liveStore.js';
 
 export const projectRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/', async (_request, reply) => {
@@ -12,7 +13,7 @@ export const projectRoutes: FastifyPluginAsync = async (fastify) => {
       projectTitle: 'Gandhisagar Package',
       district: 'District Neemuch, Madhya Pradesh',
       systemName: 'DBL Gandhisagar SCADA',
-      totalOhts: 26,
+      totalOhts: liveTelemetryStore.getOhtCount(),
       environment: env.NODE_ENV === 'production' ? 'production' : 'development',
       isDemo: env.ENABLE_DEMO_SIMULATOR,
       brokerType: isTlsBroker ? 'private-tls' : 'public-prototype',

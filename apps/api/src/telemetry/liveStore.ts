@@ -1,9 +1,11 @@
 import {
+  CONFIGURED_OHTS,
   OHT_IDS,
   OhtIdSchema,
   ohtHasFlowMeter,
   type OhtId,
   type OhtLiveState,
+  type OhtMetadata,
   type FleetSummary,
   type SensorQuality,
   type TelemetryStatus,
@@ -28,55 +30,81 @@ function pickNewerIso(
 
 export class LiveTelemetryStore {
   private states = new Map<OhtId, OhtLiveState>();
-  private activeAlarms = new Set<string>();
+  private hasFlowMeterById = new Map<string, { hasFlowMeter: boolean }>();
 
   constructor() {
     this.initDefaultStates();
   }
 
+  private createDefaultState(id: OhtId): OhtLiveState {
+    return {
+      ohtId: id,
+      status: 'OFFLINE',
+      metrics: {
+        level_pct: null,
+        chlorine_mg_l: null,
+        flow_m3h: null,
+        totalizer_m3: null,
+        temperature_c: null,
+      },
+      quality: {
+        level_pct: 'missing',
+        chlorine_mg_l: 'missing',
+        flow_m3h: 'missing',
+        totalizer_m3: 'missing',
+        temperature_c: 'missing',
+      },
+      sampledAt: null,
+      lastDataAt: null,
+      receivedAt: null,
+      ageSeconds: null,
+      seq: null,
+      bootId: null,
+      isDemo: false,
+      activeAlarmsCount: 0,
+    };
+  }
+
   private initDefaultStates(): void {
+    for (const oht of CONFIGURED_OHTS) {
+      this.states.set(oht.id, this.createDefaultState(oht.id));
+      this.hasFlowMeterById.set(oht.id, { hasFlowMeter: oht.hasFlowMeter });
+    }
     for (const id of OHT_IDS) {
-      this.states.set(id, {
-        ohtId: id,
-        status: 'OFFLINE',
-        metrics: {
-          level_pct: null,
-          chlorine_mg_l: null,
-          flow_m3h: null,
-          totalizer_m3: null,
-          temperature_c: null,
-        },
-        quality: {
-          level_pct: 'missing',
-          chlorine_mg_l: 'missing',
-          flow_m3h: 'missing',
-          totalizer_m3: 'missing',
-          temperature_c: 'missing',
-        },
-        sampledAt: null,
-        lastDataAt: null,
-        receivedAt: null,
-        ageSeconds: null,
-        seq: null,
-        bootId: null,
-        isDemo: false,
-        activeAlarmsCount: 0,
-      });
+      if (!this.states.has(id)) {
+        this.states.set(id, this.createDefaultState(id));
+      }
     }
   }
 
-  private getActiveAlarmCountsByOht(): Map<OhtId, number> {
-    const counts = new Map<OhtId, number>();
-    for (const evt of alarmEngine.events) {
-      if (evt.state === 'ACTIVE_UNACK' || evt.state === 'ACTIVE_ACK') {
-        counts.set(evt.ohtId, (counts.get(evt.ohtId) ?? 0) + 1);
+  /**
+   * Dynamically register additional OHT IDs (OHT-01..OHT-9999) without disturbing existing live state.
+   */
+  registerOhts(
+    ohts: ReadonlyArray<Pick<OhtMetadata, 'id'> & { hasFlowMeter?: boolean }>
+  ): number {
+    let added = 0;
+    for (const oht of ohts) {
+      const parsed = OhtIdSchema.safeParse(oht.id);
+      if (!parsed.success) continue;
+      const id = parsed.data;
+      if (typeof oht.hasFlowMeter === 'boolean') {
+        this.hasFlowMeterById.set(id, { hasFlowMeter: oht.hasFlowMeter });
+      }
+      if (!this.states.has(id)) {
+        this.states.set(id, this.createDefaultState(id));
+        added++;
       }
     }
-    return counts;
+    return added;
+  }
+
+  getOhtCount(): number {
+    return this.states.size;
   }
 
   getSnapshot(): Record<OhtId, OhtLiveState> {
-    const activeByOht = this.getActiveAlarmCountsByOht();
+    const activeByOht = alarmEngine.getActiveCountsByOht();
     const obj: Partial<Record<OhtId, OhtLiveState>> = {};
     for (const [id, state] of this.states.entries()) {
       obj[id] = {
@@ -92,14 +120,11 @@ export class LiveTelemetryStore {
   getOhtState(id: OhtId): OhtLiveState | null {
     const s = this.states.get(id);
     if (!s) return null;
-    const activeCount = alarmEngine.events.filter(
-      (evt) => evt.ohtId === id && (evt.state === 'ACTIVE_UNACK' || evt.state === 'ACTIVE_ACK')
-    ).length;
     return {
       ...s,
       metrics: { ...s.metrics },
       quality: { ...s.quality },
-      activeAlarmsCount: activeCount,
+      activeAlarmsCount: alarmEngine.getActiveCountForOht(id),
     };
   }
 
@@ -192,7 +217,7 @@ export class LiveTelemetryStore {
       };
     };
 
-    const supportsFlowMeter = ohtHasFlowMeter(ohtId);
+    const supportsFlowMeter = ohtHasFlowMeter(ohtId, this.hasFlowMeterById);
     const levelResolved = explicitEmptyLevel
       ? { value: null, quality: 'missing' as const }
       : resolveMetric(metrics.level_pct, quality.level_pct, existing?.metrics.level_pct, existing?.quality.level_pct);
@@ -205,9 +230,7 @@ export class LiveTelemetryStore {
       : { value: null, quality: 'missing' as SensorQuality };
     const tempResolved = resolveMetric(metrics.temperature_c, quality.temperature_c, existing?.metrics.temperature_c, existing?.quality.temperature_c);
 
-    const activeAlarmsCount = alarmEngine.events.filter(
-      (evt) => evt.ohtId === ohtId && (evt.state === 'ACTIVE_UNACK' || evt.state === 'ACTIVE_ACK')
-    ).length;
+    const activeAlarmsCount = alarmEngine.getActiveCountForOht(ohtId);
 
     const updated: OhtLiveState = {
       ohtId,
@@ -320,7 +343,7 @@ export class LiveTelemetryStore {
 
         // Flow
         if (
-          ohtHasFlowMeter(state.ohtId) &&
+          ohtHasFlowMeter(state.ohtId, this.hasFlowMeterById) &&
           typeof state.metrics.flow_m3h === 'number' &&
           Number.isFinite(state.metrics.flow_m3h) &&
           state.quality.flow_m3h !== 'bad' &&
@@ -340,7 +363,7 @@ export class LiveTelemetryStore {
     const alarmSummary = alarmEngine.getSummary();
 
     return {
-      totalOhts: 26,
+      totalOhts: this.states.size,
       onlineCount,
       validLevelCount,
       fleetAverageLevelPct,

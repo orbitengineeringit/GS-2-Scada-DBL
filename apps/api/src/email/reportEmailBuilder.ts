@@ -18,6 +18,7 @@ import {
   type ReportEmailCadence,
 } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
+import { scadaDb } from '../storage/db.js';
 import { historyService } from '../history/historyService.js';
 import { intakeHistory, wtpHistory, ipsHistory } from '../history/intakeHistory.js';
 import { intakeStore } from '../telemetry/intakeStore.js';
@@ -356,13 +357,14 @@ function renderReportEmailContent(params: {
   generatedAtIst: string;
   format: ReportEmailFormat;
   isDemo: boolean;
+  ohtCount: number;
   statusNote?: string;
 }): { subject: string; text: string; html: string } {
   const moduleSummary = params.modules.map((m) => MODULE_DISPLAY_NAMES[m]).join(', ');
   const demoPrefix = params.isDemo ? '[DEMO] ' : '';
   const subject = `${demoPrefix}Orbit WebSCADA Report — ${params.reportName} (${moduleSummary} · ${params.window.labelIst})`;
 
-  const ohtScope = params.ohtIds ? `${params.ohtIds.length} selected (${params.ohtIds.join(', ')})` : `All ${OHT_IDS.length} OHTs`;
+  const ohtScope = params.ohtIds ? `${params.ohtIds.length} selected (${params.ohtIds.join(', ')})` : `All ${params.ohtCount} OHTs`;
   const ipsScope = params.ipsIds ? `${params.ipsIds.length} selected (${params.ipsIds.join(', ')})` : `All ${IPS_STATION_IDS.length} IPS stations`;
 
   const moduleLines = params.modules.map((mod) => {
@@ -567,14 +569,20 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
     createdFiles.length = 0;
   };
 
-  try {
+  const runBuildAttempt = async (
+    ohtResolutionOverride?: HistoryResolution,
+    autoRollupNote?: string,
+  ): Promise<ReportEmailBuildResult> => {
     const nowUtc = spec.nowUtc ?? new Date();
-    const window = computeReportWindow(
+    const baseWindow = computeReportWindow(
       spec.windowPreset,
       nowUtc,
       spec.peakHourStart,
       spec.peakHourEnd,
     );
+    const window: ComputedReportWindow = ohtResolutionOverride
+      ? { ...baseWindow, resolution: ohtResolutionOverride }
+      : baseWindow;
     const modules = Array.from(new Set(spec.modules));
     if (modules.length === 0) {
       throw new Error('At least one report module must be selected');
@@ -588,8 +596,10 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
     const wantXlsx = spec.format === 'xlsx' || spec.format === 'both';
     const wantCsv = spec.format === 'csv' || spec.format === 'both';
 
+    const registeredOhtIds = scadaDb.getOhts().map((o) => o.id);
+    const allOhtIds: OhtId[] = registeredOhtIds.length > 0 ? registeredOhtIds : [...OHT_IDS];
     const effectiveOhtIds: OhtId[] =
-      spec.ohtIds && spec.ohtIds.length > 0 ? spec.ohtIds : [...OHT_IDS];
+      spec.ohtIds && spec.ohtIds.length > 0 ? spec.ohtIds : allOhtIds;
     const effectiveIpsIds: IpsStationId[] =
       spec.ipsIds && spec.ipsIds.length > 0 ? spec.ipsIds : [...IPS_STATION_IDS];
 
@@ -635,12 +645,15 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
           value: sanitizeSpreadsheetText(`${window.timeOfDayStart} – ${window.timeOfDayEnd}`),
         }).commit();
       }
+      if (autoRollupNote) {
+        summary.addRow({ param: 'Resolution Note', value: sanitizeSpreadsheetText(autoRollupNote) }).commit();
+      }
       summary.addRow({ param: 'Generated At (IST)', value: sanitizeSpreadsheetText(formatIstTimestamp(nowUtc)) }).commit();
       summary.addRow({ param: 'Source Mode', value: isDemo ? 'DEMO / SIMULATION' : 'RTU Archive' }).commit();
       if (modules.includes('oht')) {
         summary.addRow({
           param: 'OHT Scope',
-          value: spec.ohtIds ? sanitizeSpreadsheetText(effectiveOhtIds.join(', ')) : `All ${OHT_IDS.length} OHTs`,
+          value: spec.ohtIds ? sanitizeSpreadsheetText(effectiveOhtIds.join(', ')) : `All ${allOhtIds.length} OHTs`,
         }).commit();
       }
       if (modules.includes('ips')) {
@@ -975,12 +988,22 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
       await cleanup();
       const limitMb = (spec.maxAttachmentBytes / (1024 * 1024)).toFixed(1);
       const actualMb = (totalBytes / (1024 * 1024)).toFixed(1);
+      if (
+        !ohtResolutionOverride &&
+        modules.includes('oht') &&
+        effectiveOhtIds.length > 50 &&
+        (window.resolution === '1m' || window.resolution === '5m')
+      ) {
+        const note = `Auto-rolled up OHT data from ${window.resolution} to 1h because the initial attachment (${actualMb} MiB) exceeded the ${limitMb} MiB limit for ${effectiveOhtIds.length} OHTs.`;
+        return runBuildAttempt('1h', note);
+      }
       const content = renderReportEmailContent({
         reportName: spec.reportName,
         window,
         modules,
         ohtIds: spec.ohtIds,
         ipsIds: spec.ipsIds,
+        ohtCount: allOhtIds.length,
         rowCounts,
         totalRows,
         generatedAtIst,
@@ -1007,11 +1030,13 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
       modules,
       ohtIds: spec.ohtIds,
       ipsIds: spec.ipsIds,
+      ohtCount: allOhtIds.length,
       rowCounts,
       totalRows,
       generatedAtIst,
       format: spec.format,
       isDemo,
+      statusNote: autoRollupNote,
     });
 
     if (totalRows === 0) {
@@ -1040,6 +1065,10 @@ export async function buildEmailReport(spec: ReportEmailBuildSpec): Promise<Repo
       isDemo,
       cleanup,
     };
+  };
+
+  try {
+    return await runBuildAttempt();
   } catch (err) {
     await cleanup();
     throw err;

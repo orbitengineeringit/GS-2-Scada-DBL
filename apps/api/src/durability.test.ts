@@ -922,7 +922,8 @@ describe('SCADA Backend Durability, DiskSpool WAL, Hydration & Static SPA Servin
       );
       await mqttGateway.flushPendingWrites();
       expect(hydrationCalls).toBe(2);
-      const lastInsert = pgInserts[pgInserts.length - 1];
+      const minuteInserts = pgInserts.filter((q) => q.sql.includes('INSERT INTO telemetry_minute'));
+      const lastInsert = minuteInserts[minuteInserts.length - 1];
       expect(lastInsert?.values?.[13]).toBe(4); // 2 DB prior + 2 live samples
     } finally {
       env.ENABLE_DEMO_SIMULATOR = origDemo;

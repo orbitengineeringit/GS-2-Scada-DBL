@@ -35,7 +35,7 @@ export type SpoolBatchHandler = (
   entries: SpoolEntry[]
 ) => Promise<number | void | SpoolBatchOutcome>;
 
-const DEFAULT_MAX_BYTES = 536_870_912; // 512 MiB
+const DEFAULT_MAX_BYTES = 2_147_483_648; // 2 GiB
 const DEFAULT_CHUNK_ROTATE_BYTES = 10 * 1024 * 1024; // 10 MiB
 const DEFAULT_MIN_FREE_BYTES = 256 * 1024 * 1024; // 256 MiB
 const DEFAULT_PRIORITY_HEADROOM_BYTES = 16 * 1024 * 1024; // 16 MiB reserved for alarm/audit

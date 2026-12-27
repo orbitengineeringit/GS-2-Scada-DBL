@@ -22,7 +22,7 @@ import {
   type OhtId,
   type OhtMetadata,
 } from '@dbl-scada/contracts';
-import { env } from '../config/env.js';
+import { env, type LtMode } from '../config/env.js';
 import { historySort } from './historySort.js';
 import type { AuditRecord } from '../auth/audit.js';
 import { DiskSpool, type SpoolReplayResult } from './diskSpool.js';
@@ -109,9 +109,36 @@ export interface PersistedSessionRecord {
   csrfToken: string;
 }
 
-function sanitizeMinuteRecordForOht(record: MinuteRecord): MinuteRecord {
+export interface OhtRegistryRow extends OhtMetadata {
+  mqttTopic: string | null;
+  ltMode: LtMode;
+  ltFullOffsetMeters: number | null;
+  ltTankHeightMeters: number | null;
+  totalizerMultiplier: number;
+  lastDataAt: string | null;
+}
+
+export interface ProcessStateEventRow {
+  stationId: string;
+  sampledAt: string;
+  signal: string;
+  value: unknown;
+  quality: string;
+}
+
+export interface ScadaHealthMeta {
+  spoolPending: number;
+  spoolBytes: number;
+  registeredOhts: number;
+  compactTablesAvailable: boolean;
+}
+
+function sanitizeMinuteRecordForOht(
+  record: MinuteRecord,
+  registry?: ReadonlyMap<string, Pick<OhtMetadata, 'hasFlowMeter'>>
+): MinuteRecord {
   const parsedOht = OhtIdSchema.safeParse(record.oht_id);
-  if (parsedOht.success && !ohtHasFlowMeter(parsedOht.data)) {
+  if (parsedOht.success && !ohtHasFlowMeter(parsedOht.data, registry)) {
     return {
       ...record,
       flow_m3h_avg: null,
@@ -123,7 +150,10 @@ function sanitizeMinuteRecordForOht(record: MinuteRecord): MinuteRecord {
   return record;
 }
 
-function mapPgMinuteRow(r: any): MinuteRecord {
+function mapPgMinuteRow(
+  r: any,
+  registry?: ReadonlyMap<string, Pick<OhtMetadata, 'hasFlowMeter'>>
+): MinuteRecord {
   const toNum = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
   return sanitizeMinuteRecordForOht({
     oht_id: String(r.oht_id),
@@ -142,7 +172,7 @@ function mapPgMinuteRow(r: any): MinuteRecord {
     sample_count: Number(r.sample_count),
     quality_coverage: String(r.quality_coverage ?? 'missing'),
     created_at: r.created_at ? new Date(r.created_at).toISOString() : new Date(r.bucket_at).toISOString(),
-  });
+  }, registry);
 }
 
 function getResolutionStepSeconds(resolution?: HistoryResolution): number | null {
@@ -258,7 +288,9 @@ function aggregateMinuteRecordsByStep(records: MinuteRecord[], stepSeconds: numb
   return aggregated;
 }
 
-const MAX_PG_MINUTE_CACHE_RECORDS = 260;
+const MAX_PG_MINUTE_CACHE_RECORDS = 2000;
+const MINUTE_BATCH_CHUNK_SIZE = 500;
+const TELEMETRY_HOUR_BOUNDS_TTL_MS = 60_000;
 
 function isNonTransientSpoolError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
@@ -269,7 +301,7 @@ function isNonTransientSpoolError(err: unknown): boolean {
 
 /**
  * Resilient SCADA Storage Engine
- * Manages minute and hour rollups, 26 OHT metadata, alarm history, and audit logs.
+ * Manages minute and hour rollups, dynamic OHT metadata (OHT-01..OHT-9999), alarm history, and audit logs.
  */
 class ScadaDatabase {
   public ohts: Map<string, OhtMetadata> = new Map();
@@ -289,6 +321,11 @@ class ScadaDatabase {
   private spool: DiskSpool | null = null;
   private spoolReplayTimer: NodeJS.Timeout | null = null;
   private maintenancePaused = false;
+  private registryById = new Map<string, OhtRegistryRow>();
+  private compactTablesAvailable: boolean | null = null;
+  private ohtsRegistryColumnsAvailable: boolean | null = null;
+  private ohtsHasLastDataAtColumn: boolean | null = null;
+  private telemetryHourBoundsCache: { minMs: number; maxMs: number; checkedAt: number } | null = null;
 
   constructor() {
     this.seedOhts();
@@ -332,6 +369,72 @@ class ScadaDatabase {
     return this.spool ? this.spool.getPendingCount() : 0;
   }
 
+  public hasCompactProcessTables(): boolean {
+    return this.compactTablesAvailable === true;
+  }
+
+  public setCompactTablesAvailableForTests(available: boolean | null): void {
+    this.compactTablesAvailable = available;
+  }
+
+  public getHealthMeta(): ScadaHealthMeta {
+    return {
+      spoolPending: this.getSpoolPendingCount(),
+      spoolBytes: this.spool ? this.spool.getTotalBytes() : 0,
+      registeredOhts: this.ohts.size,
+      compactTablesAvailable: this.compactTablesAvailable === true,
+    };
+  }
+
+  public async probeSchemaCapabilities(): Promise<{
+    compactTables: boolean;
+    ohtsRegistryColumns: boolean;
+    ohtsLastDataAt: boolean;
+  }> {
+    const queryPool = this.pool ?? this.readPool;
+    if (!queryPool || this.isMaintenancePaused()) {
+      return {
+        compactTables: this.compactTablesAvailable === true,
+        ohtsRegistryColumns: this.ohtsRegistryColumnsAvailable === true,
+        ohtsLastDataAt: this.ohtsHasLastDataAtColumn === true,
+      };
+    }
+
+    try {
+      const compactRes = await queryPool.query(
+        `SELECT to_regclass('public.process_minute_snapshots') AS snap_tbl,
+                to_regclass('public.process_state_events') AS evt_tbl`
+      );
+      const row = compactRes.rows[0];
+      this.compactTablesAvailable = Boolean(row?.snap_tbl && row?.evt_tbl);
+    } catch {
+      this.compactTablesAvailable = false;
+    }
+
+    try {
+      const colRes = await queryPool.query(
+        `SELECT column_name
+         FROM information_schema.columns
+         WHERE table_schema = 'public'
+           AND table_name = 'ohts'
+           AND column_name IN ('mqtt_topic', 'lt_mode', 'has_flow_meter', 'last_data_at')`
+      );
+      const cols = new Set(colRes.rows.map((r) => String(r.column_name)));
+      this.ohtsRegistryColumnsAvailable =
+        cols.has('mqtt_topic') && cols.has('lt_mode') && cols.has('has_flow_meter');
+      this.ohtsHasLastDataAtColumn = cols.has('last_data_at');
+    } catch {
+      this.ohtsRegistryColumnsAvailable = false;
+      this.ohtsHasLastDataAtColumn = false;
+    }
+
+    return {
+      compactTables: this.compactTablesAvailable === true,
+      ohtsRegistryColumns: this.ohtsRegistryColumnsAvailable === true,
+      ohtsLastDataAt: this.ohtsHasLastDataAtColumn === true,
+    };
+  }
+
   public setMaintenancePause(paused: boolean): void {
     this.maintenancePaused = paused;
   }
@@ -357,10 +460,12 @@ class ScadaDatabase {
     }
     try {
       const ssl = resolvePostgresSslConfig(env.DATABASE_URL);
+      const writePoolMax = env.DB_WRITE_POOL_MAX;
+      const readPoolMax = env.DB_READ_POOL_MAX;
       this.pool = new Pool({
         connectionString: env.DATABASE_URL,
         ssl,
-        max: 6,
+        max: writePoolMax,
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 10000,
         query_timeout: 20000,
@@ -375,7 +480,7 @@ class ScadaDatabase {
       this.readPool = new Pool({
         connectionString: env.DATABASE_URL,
         ssl,
-        max: 6,
+        max: readPoolMax,
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 10000,
         query_timeout: 125000,
@@ -388,9 +493,12 @@ class ScadaDatabase {
 
       this.pool
         .query('SELECT 1')
-        .then(() => {
-          console.log('[Supabase/Postgres] Connected to PostgreSQL database (writePool=6, readPool=6)');
+        .then(async () => {
+          console.log(
+            `[Supabase/Postgres] Connected to PostgreSQL database (writePool=${writePoolMax}, readPool=${readPoolMax})`
+          );
           this.isHealthy = true;
+          await this.probeSchemaCapabilities();
         })
         .catch((err) => {
           this.isHealthy = false;
@@ -410,12 +518,153 @@ class ScadaDatabase {
 
   private enrichOhtMetadata(oht: OhtMetadata): OhtMetadata {
     const coords = getOhtCoordinates(oht.id);
+    const registryEntry = this.registryById.get(oht.id);
+    const hasFlowMeter =
+      typeof registryEntry?.hasFlowMeter === 'boolean'
+        ? registryEntry.hasFlowMeter
+        : typeof oht.hasFlowMeter === 'boolean'
+          ? oht.hasFlowMeter
+          : ohtHasFlowMeter(oht.id, this.registryById);
+    const latitude = oht.latitude ?? registryEntry?.latitude ?? coords?.latitude ?? null;
+    const longitude = oht.longitude ?? registryEntry?.longitude ?? coords?.longitude ?? null;
     return {
       ...oht,
-      hasFlowMeter: ohtHasFlowMeter(oht.id),
-      latitude: coords?.latitude ?? null,
-      longitude: coords?.longitude ?? null,
+      hasFlowMeter,
+      latitude,
+      longitude,
     };
+  }
+
+  private buildFallbackRegistryRows(): OhtRegistryRow[] {
+    return this.getOhts().map((oht) => {
+      const existing = this.registryById.get(oht.id);
+      return {
+        ...oht,
+        mqttTopic: existing?.mqttTopic ?? null,
+        ltMode: existing?.ltMode ?? 'inverted_pct',
+        ltFullOffsetMeters: existing?.ltFullOffsetMeters ?? null,
+        ltTankHeightMeters: existing?.ltTankHeightMeters ?? null,
+        totalizerMultiplier: existing?.totalizerMultiplier ?? 1,
+        lastDataAt: existing?.lastDataAt ?? null,
+      };
+    });
+  }
+
+  public getOhtRegistrySync(): OhtRegistryRow[] {
+    return this.buildFallbackRegistryRows();
+  }
+
+  /**
+   * Load dynamic OHT registry rows from public.ohts.
+   * Gracefully falls back to configured defaults if DB is unavailable or pre-015 columns are absent.
+   */
+  async getOhtRegistry(): Promise<OhtRegistryRow[]> {
+    const queryPool = this.readPool ?? this.pool;
+    if (!queryPool || this.isMaintenancePaused()) {
+      return this.buildFallbackRegistryRows();
+    }
+
+    if (this.ohtsRegistryColumnsAvailable === null || this.ohtsHasLastDataAtColumn === null) {
+      await this.probeSchemaCapabilities();
+    }
+
+    const toNumOrNull = (v: unknown): number | null => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    const normalizeLtMode = (v: unknown): LtMode =>
+      v === 'meters_ullage' || v === 'direct_pct' ? v : 'inverted_pct';
+
+    try {
+      const useExtended = this.ohtsRegistryColumnsAvailable === true;
+      const includeLastDataAt = this.ohtsHasLastDataAtColumn === true;
+      const sql = useExtended
+        ? `SELECT id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order,
+                  mqtt_topic, lt_mode, lt_full_offset_meters, lt_tank_height_meters,
+                  totalizer_multiplier, latitude, longitude, has_flow_meter
+                  ${includeLastDataAt ? ', last_data_at' : ''}
+           FROM public.ohts
+           WHERE active = TRUE
+           ORDER BY display_order ASC, id ASC`
+        : `SELECT id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order
+           FROM public.ohts
+           WHERE active = TRUE
+           ORDER BY display_order ASC, id ASC`;
+
+      const res = await queryPool.query(sql);
+      if (res.rows.length === 0) {
+        return this.buildFallbackRegistryRows();
+      }
+
+      const configuredById = new Map<string, OhtMetadata>(CONFIGURED_OHTS.map((o) => [o.id, o]));
+      const loaded: OhtRegistryRow[] = [];
+      for (const r of res.rows) {
+        const parsedId = OhtIdSchema.safeParse(String(r.id ?? '').trim());
+        if (!parsedId.success) continue;
+        const id = parsedId.data;
+        const fallback = configuredById.get(id);
+        const rawTopic = useExtended && typeof r.mqtt_topic === 'string' ? r.mqtt_topic.trim() : '';
+        const lat = useExtended ? toNumOrNull(r.latitude) : (fallback?.latitude ?? null);
+        const lng = useExtended ? toNumOrNull(r.longitude) : (fallback?.longitude ?? null);
+        const hasFlowMeter =
+          useExtended && typeof r.has_flow_meter === 'boolean'
+            ? r.has_flow_meter
+            : (fallback?.hasFlowMeter ?? true);
+        const lastDataMs =
+          includeLastDataAt && r.last_data_at ? new Date(r.last_data_at).getTime() : Number.NaN;
+        const displayOrderRaw = Number(r.display_order);
+        const displayOrder =
+          Number.isInteger(displayOrderRaw) && displayOrderRaw >= 1 && displayOrderRaw <= 9999
+            ? displayOrderRaw
+            : (fallback?.displayOrder ?? loaded.length + 1);
+
+        const row: OhtRegistryRow = {
+          id,
+          name: String(r.name ?? fallback?.name ?? id),
+          siteLabel: String(r.site_label ?? fallback?.siteLabel ?? id),
+          zone: String(r.zone ?? fallback?.zone ?? 'Neemuch Sector'),
+          capacityKl: toNumOrNull(r.capacity_kl) ?? fallback?.capacityKl ?? null,
+          stagedHeightMeters: toNumOrNull(r.staged_height_meters) ?? fallback?.stagedHeightMeters ?? null,
+          latitude: lat ?? fallback?.latitude ?? null,
+          longitude: lng ?? fallback?.longitude ?? null,
+          hasFlowMeter,
+          active: r.active !== false,
+          displayOrder,
+          mqttTopic: rawTopic || null,
+          ltMode: useExtended ? normalizeLtMode(r.lt_mode) : 'inverted_pct',
+          ltFullOffsetMeters: useExtended ? toNumOrNull(r.lt_full_offset_meters) : null,
+          ltTankHeightMeters: useExtended ? toNumOrNull(r.lt_tank_height_meters) : null,
+          totalizerMultiplier: useExtended ? (toNumOrNull(r.totalizer_multiplier) ?? 1) : 1,
+          lastDataAt: Number.isFinite(lastDataMs) ? new Date(lastDataMs).toISOString() : null,
+        };
+        loaded.push(row);
+        this.registryById.set(id, row);
+        this.ohts.set(id, {
+          id: row.id,
+          name: row.name,
+          siteLabel: row.siteLabel,
+          zone: row.zone,
+          capacityKl: row.capacityKl,
+          stagedHeightMeters: row.stagedHeightMeters,
+          latitude: row.latitude,
+          longitude: row.longitude,
+          hasFlowMeter: row.hasFlowMeter,
+          active: row.active,
+          displayOrder: row.displayOrder,
+        });
+      }
+
+      return loaded.length > 0 ? loaded : this.buildFallbackRegistryRows();
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === '42703') {
+        this.ohtsRegistryColumnsAvailable = false;
+        this.ohtsHasLastDataAtColumn = false;
+      }
+      console.warn('[Supabase/Postgres] getOhtRegistry fallback:', (err as Error).message);
+      return this.buildFallbackRegistryRows();
+    }
   }
 
   private seedOhts(): void {
@@ -486,7 +735,7 @@ class ScadaDatabase {
   }
 
   async saveMinuteRecord(record: MinuteRecord): Promise<void> {
-    const sanitized = sanitizeMinuteRecordForOht(record);
+    const sanitized = sanitizeMinuteRecordForOht(record, this.registryById);
     const key = `${sanitized.oht_id}:${sanitized.bucket_at}`;
     const prev = this.minuteWriteQueues.get(key) ?? Promise.resolve();
     const writeOp = prev
@@ -502,6 +751,355 @@ class ScadaDatabase {
     });
 
     return writeOp;
+  }
+
+  /**
+   * Batch-upsert one-minute OHT aggregates in a single multi-row INSERT per chunk,
+   * then best-effort advance ohts.last_data_at without rolling back telemetry writes.
+   */
+  async saveMinuteRecordsBatch(records: MinuteRecord[]): Promise<void> {
+    if (!records.length) return;
+
+    // Deduplicate within the batch keeping the highest sample_count (or latest created_at on tie)
+    const deduped = new Map<string, MinuteRecord>();
+    for (const raw of records) {
+      const sanitized = sanitizeMinuteRecordForOht(raw, this.registryById);
+      const key = `${sanitized.oht_id}|${sanitized.bucket_at}`;
+      const existing = deduped.get(key);
+      if (
+        !existing ||
+        sanitized.sample_count > existing.sample_count ||
+        (sanitized.sample_count === existing.sample_count &&
+          sanitized.created_at >= existing.created_at)
+      ) {
+        deduped.set(key, sanitized);
+      }
+    }
+
+    const batch = Array.from(deduped.values());
+    for (const rec of batch) {
+      this.upsertMinuteInMemory(rec);
+    }
+
+    if (this.isMaintenancePaused()) {
+      for (const rec of batch) {
+        if (!this.spool?.append('minute', rec)) {
+          console.error(
+            `[DiskSpool] Maintenance pause active and spool refused minute record for ${rec.oht_id} ${rec.bucket_at}`
+          );
+        }
+      }
+      return;
+    }
+
+    if (!this.pool) {
+      return;
+    }
+
+    const latestByOht = new Map<string, string>();
+    for (let offset = 0; offset < batch.length; offset += MINUTE_BATCH_CHUNK_SIZE) {
+      const chunk = batch.slice(offset, offset + MINUTE_BATCH_CHUNK_SIZE);
+      try {
+        await this.upsertMinuteRecordsChunkToPg(chunk);
+        this.isHealthy = true;
+        for (const rec of chunk) {
+          const prevIso = latestByOht.get(rec.oht_id);
+          if (!prevIso || Date.parse(rec.bucket_at) > Date.parse(prevIso)) {
+            latestByOht.set(rec.oht_id, rec.bucket_at);
+          }
+        }
+      } catch (err) {
+        this.isHealthy = false;
+        let allSpooled = true;
+        for (const rec of chunk) {
+          if (!(this.spool?.append('minute', rec) ?? false)) {
+            allSpooled = false;
+          }
+        }
+        if (!allSpooled) {
+          throw err;
+        }
+        console.warn(
+          `[Supabase/Postgres] Batched minute write failed (${chunk.length} rows), safely spooled to WAL:`,
+          (err as Error).message
+        );
+      }
+    }
+
+    if (latestByOht.size > 0 && this.ohtsHasLastDataAtColumn !== false) {
+      await this.updateOhtsLastDataAt(latestByOht);
+    }
+  }
+
+  private async upsertMinuteRecordsChunkToPg(chunk: MinuteRecord[]): Promise<void> {
+    if (!this.pool || !chunk.length) return;
+    if (chunk.length === 1) {
+      await this.upsertMinuteRecordToPg(chunk[0]);
+      return;
+    }
+
+    const placeholders: string[] = [];
+    const values: unknown[] = [];
+    for (const record of chunk) {
+      const base = values.length;
+      placeholders.push(
+        `($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5},$${base + 6},$${base + 7},$${base + 8},$${base + 9},$${base + 10},$${base + 11},$${base + 12},$${base + 13},$${base + 14},$${base + 15})`
+      );
+      values.push(
+        record.oht_id,
+        record.bucket_at,
+        record.level_pct_avg,
+        record.level_pct_min,
+        record.level_pct_max,
+        record.chlorine_mg_l_avg,
+        record.chlorine_mg_l_min,
+        record.chlorine_mg_l_max,
+        record.flow_m3h_avg,
+        record.flow_m3h_min,
+        record.flow_m3h_max,
+        record.last_totalizer_m3,
+        record.temperature_c_avg ?? null,
+        record.sample_count,
+        record.quality_coverage
+      );
+    }
+
+    await this.pool.query(
+      `INSERT INTO telemetry_minute (
+        oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
+        chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
+        flow_m3h_avg, flow_m3h_min, flow_m3h_max,
+        last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage
+      ) VALUES ${placeholders.join(',')}
+      ON CONFLICT (oht_id, bucket_at) DO UPDATE SET
+        level_pct_avg = EXCLUDED.level_pct_avg,
+        level_pct_min = EXCLUDED.level_pct_min,
+        level_pct_max = EXCLUDED.level_pct_max,
+        chlorine_mg_l_avg = EXCLUDED.chlorine_mg_l_avg,
+        chlorine_mg_l_min = EXCLUDED.chlorine_mg_l_min,
+        chlorine_mg_l_max = EXCLUDED.chlorine_mg_l_max,
+        flow_m3h_avg = EXCLUDED.flow_m3h_avg,
+        flow_m3h_min = EXCLUDED.flow_m3h_min,
+        flow_m3h_max = EXCLUDED.flow_m3h_max,
+        last_totalizer_m3 = EXCLUDED.last_totalizer_m3,
+        temperature_c_avg = EXCLUDED.temperature_c_avg,
+        sample_count = EXCLUDED.sample_count,
+        quality_coverage = EXCLUDED.quality_coverage
+      WHERE EXCLUDED.sample_count >= telemetry_minute.sample_count`,
+      values
+    );
+  }
+
+  private async updateOhtsLastDataAt(latestByOht: Map<string, string>): Promise<void> {
+    if (!this.pool || latestByOht.size === 0) return;
+    const rows = Array.from(latestByOht.entries()).map(([oht_id, bucket_at]) => ({
+      oht_id,
+      bucket_at,
+    }));
+    try {
+      await this.pool.query(
+        `UPDATE public.ohts AS o
+         SET last_data_at = GREATEST(COALESCE(o.last_data_at, v.max_bucket), v.max_bucket)
+         FROM (
+           SELECT oht_id, MAX(bucket_at) AS max_bucket
+           FROM jsonb_to_recordset($1::jsonb) AS r(oht_id text, bucket_at timestamptz)
+           GROUP BY oht_id
+         ) v
+         WHERE o.id = v.oht_id
+           AND (o.last_data_at IS NULL OR o.last_data_at < v.max_bucket)`,
+        [JSON.stringify(rows)]
+      );
+      if (this.ohtsHasLastDataAtColumn === null) {
+        this.ohtsHasLastDataAtColumn = true;
+      }
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === '42703') {
+        this.ohtsHasLastDataAtColumn = false;
+        return;
+      }
+      console.warn('[Supabase/Postgres] Non-fatal last_data_at update warning:', (err as Error).message);
+    }
+  }
+
+  /**
+   * Compact wide-row dual-write into public.process_minute_snapshots (1 row per station per UTC minute).
+   * Safe no-op when pool unavailable, paused, or migration 016 is absent.
+   */
+  async upsertProcessMinuteSnapshot(
+    stationId: string,
+    bucketAtIso: string,
+    payload: Record<string, unknown>,
+    qualityMap: Record<string, string>,
+    sampleCount = 1
+  ): Promise<boolean> {
+    if (!this.pool || this.isMaintenancePaused() || this.compactTablesAvailable !== true) {
+      return false;
+    }
+    const safeCount = Math.max(1, Math.trunc(sampleCount));
+    try {
+      await this.pool.query(
+        `INSERT INTO public.process_minute_snapshots (station_id, bucket_at, payload, quality_map, sample_count)
+         VALUES ($1, $2, $3::jsonb, $4::jsonb, $5)
+         ON CONFLICT (station_id, bucket_at) DO UPDATE SET
+           payload = public.process_minute_snapshots.payload || EXCLUDED.payload,
+           quality_map = COALESCE(public.process_minute_snapshots.quality_map, '{}'::jsonb) || COALESCE(EXCLUDED.quality_map, '{}'::jsonb),
+           sample_count = GREATEST(public.process_minute_snapshots.sample_count, 0) + EXCLUDED.sample_count`,
+        [stationId, bucketAtIso, JSON.stringify(payload), JSON.stringify(qualityMap), safeCount]
+      );
+      return true;
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === '42P01') {
+        this.compactTablesAvailable = false;
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Batch insert instant discrete state transitions (*_run / *_trip / boolean) into public.process_state_events.
+   * Safe no-op when pool unavailable, paused, or migration 016 is absent.
+   */
+  async insertProcessStateEvents(events: ProcessStateEventRow[]): Promise<boolean> {
+    if (!events.length || !this.pool || this.isMaintenancePaused() || this.compactTablesAvailable !== true) {
+      return false;
+    }
+    try {
+      await this.pool.query(
+        `INSERT INTO public.process_state_events (station_id, sampled_at, signal, value, quality)
+         SELECT "stationId", "sampledAt", signal, value, quality
+         FROM jsonb_to_recordset($1::jsonb)
+           AS r("stationId" text, "sampledAt" timestamptz, signal text, value jsonb, quality text)
+         ON CONFLICT (station_id, sampled_at, signal) DO NOTHING`,
+        [JSON.stringify(events)]
+      );
+      return true;
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === '42P01') {
+        this.compactTablesAvailable = false;
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Idempotently aggregate completed UTC hours from telemetry_minute into telemetry_hour.
+   * Zero deletion; bounds each run to maxHoursPerRun to stay safely within statement_timeout.
+   */
+  async rollupCompletedHours(maxHoursPerRun = 168): Promise<number> {
+    if (!this.pool || this.isMaintenancePaused()) {
+      return 0;
+    }
+    const safeMaxHours = Math.max(1, Math.min(Math.trunc(maxHoursPerRun), 720));
+    const endCapRes = await this.pool.query(
+      `SELECT date_trunc('hour', NOW()) AS current_hour,
+              (SELECT MAX(bucket_at) FROM telemetry_hour) AS max_hour`
+    );
+    const currentHourMs = new Date(endCapRes.rows[0]?.current_hour ?? Date.now()).getTime();
+    if (!Number.isFinite(currentHourMs)) return 0;
+
+    let startMs: number;
+    if (endCapRes.rows[0]?.max_hour) {
+      const maxHourMs = new Date(endCapRes.rows[0].max_hour).getTime();
+      if (!Number.isFinite(maxHourMs)) return 0;
+      startMs = maxHourMs - 2 * 3_600_000;
+    } else {
+      const minMinRes = await this.pool.query(
+        `SELECT date_trunc('hour', MIN(bucket_at)) AS min_hour
+         FROM telemetry_minute
+         WHERE bucket_at < $1`,
+        [new Date(currentHourMs).toISOString()]
+      );
+      if (!minMinRes.rows[0]?.min_hour) {
+        return 0;
+      }
+      startMs = new Date(minMinRes.rows[0].min_hour).getTime();
+      if (!Number.isFinite(startMs)) return 0;
+    }
+
+    const endMs = Math.min(currentHourMs, startMs + safeMaxHours * 3_600_000);
+    if (endMs <= startMs) return 0;
+
+    const res = await this.pool.query(
+      `INSERT INTO telemetry_hour (
+         oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
+         chlorine_mg_l_avg, flow_m3h_avg, last_totalizer_m3, total_flow_m3, sample_count
+       )
+       SELECT
+         oht_id,
+         date_trunc('hour', bucket_at) AS hour_bucket,
+         CASE WHEN SUM(CASE WHEN level_pct_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
+              THEN ROUND((SUM(CASE WHEN level_pct_avg IS NOT NULL THEN level_pct_avg * GREATEST(sample_count, 1) ELSE 0 END) /
+                          SUM(CASE WHEN level_pct_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 2)
+              ELSE NULL END AS level_pct_avg,
+         MIN(level_pct_min) AS level_pct_min,
+         MAX(level_pct_max) AS level_pct_max,
+         CASE WHEN SUM(CASE WHEN chlorine_mg_l_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
+              THEN ROUND((SUM(CASE WHEN chlorine_mg_l_avg IS NOT NULL THEN chlorine_mg_l_avg * GREATEST(sample_count, 1) ELSE 0 END) /
+                          SUM(CASE WHEN chlorine_mg_l_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 3)
+              ELSE NULL END AS chlorine_mg_l_avg,
+         CASE WHEN SUM(CASE WHEN flow_m3h_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
+              THEN ROUND((SUM(CASE WHEN flow_m3h_avg IS NOT NULL THEN flow_m3h_avg * GREATEST(sample_count, 1) ELSE 0 END) /
+                          SUM(CASE WHEN flow_m3h_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 2)
+              ELSE NULL END AS flow_m3h_avg,
+         (ARRAY_AGG(last_totalizer_m3 ORDER BY bucket_at DESC) FILTER (WHERE last_totalizer_m3 IS NOT NULL))[1] AS last_totalizer_m3,
+         CASE WHEN MIN(last_totalizer_m3) IS NOT NULL AND MAX(last_totalizer_m3) >= MIN(last_totalizer_m3)
+              THEN ROUND((MAX(last_totalizer_m3) - MIN(last_totalizer_m3))::numeric, 2)
+              ELSE NULL END AS total_flow_m3,
+         SUM(sample_count)::int AS sample_count
+       FROM telemetry_minute
+       WHERE bucket_at >= $1 AND bucket_at < $2
+       GROUP BY oht_id, date_trunc('hour', bucket_at)
+       ON CONFLICT (oht_id, bucket_at) DO UPDATE SET
+         level_pct_avg = EXCLUDED.level_pct_avg,
+         level_pct_min = EXCLUDED.level_pct_min,
+         level_pct_max = EXCLUDED.level_pct_max,
+         chlorine_mg_l_avg = EXCLUDED.chlorine_mg_l_avg,
+         flow_m3h_avg = EXCLUDED.flow_m3h_avg,
+         last_totalizer_m3 = EXCLUDED.last_totalizer_m3,
+         total_flow_m3 = EXCLUDED.total_flow_m3,
+         sample_count = EXCLUDED.sample_count
+       WHERE EXCLUDED.sample_count >= telemetry_hour.sample_count`,
+      [new Date(startMs).toISOString(), new Date(endMs).toISOString()]
+    );
+    this.telemetryHourBoundsCache = null;
+    return res.rowCount ?? 0;
+  }
+
+  private async getTelemetryHourCoverage(client: {
+    query: (sql: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
+  }): Promise<{ minMs: number; maxMs: number } | null> {
+    const now = Date.now();
+    if (
+      this.telemetryHourBoundsCache &&
+      now - this.telemetryHourBoundsCache.checkedAt < TELEMETRY_HOUR_BOUNDS_TTL_MS
+    ) {
+      return {
+        minMs: this.telemetryHourBoundsCache.minMs,
+        maxMs: this.telemetryHourBoundsCache.maxMs,
+      };
+    }
+    try {
+      const res = await client.query(
+        `SELECT MIN(bucket_at) AS min_b, MAX(bucket_at) AS max_b FROM telemetry_hour`
+      );
+      const minRaw = res.rows[0]?.min_b;
+      const maxRaw = res.rows[0]?.max_b;
+      if (!minRaw || !maxRaw) {
+        return null;
+      }
+      const minMs = new Date(minRaw as string | Date).getTime();
+      const maxMs = new Date(maxRaw as string | Date).getTime();
+      if (!Number.isFinite(minMs) || !Number.isFinite(maxMs) || maxMs < minMs) {
+        return null;
+      }
+      this.telemetryHourBoundsCache = { minMs, maxMs, checkedAt: now };
+      return { minMs, maxMs };
+    } catch {
+      return null;
+    }
   }
 
   async flushPendingMinuteWrites(): Promise<void> {
@@ -954,7 +1552,7 @@ class ScadaDatabase {
            WHERE bucket_at = ANY($1::timestamptz[])`,
           [normalized]
         );
-        const mapped = res.rows.map(mapPgMinuteRow);
+        const mapped = res.rows.map((r) => mapPgMinuteRow(r, this.registryById));
         for (const rec of mapped) {
           this.upsertMinuteInMemory(rec);
         }
@@ -1427,7 +2025,123 @@ class ScadaDatabase {
         const whereSql = conditions.join(' AND ');
         let source = `telemetry_minute WHERE ${whereSql}`;
         let prefix = '';
-        if (stepSeconds !== null) {
+        const canUseHourRollup =
+          (params.resolution === '1h' || params.resolution === '1d') &&
+          !params.quality &&
+          !params.timeOfDayStart &&
+          !params.timeOfDayEnd;
+
+        if (canUseHourRollup) {
+          const hourCoverage = await this.getTelemetryHourCoverage(client);
+          const isUtcHourAligned =
+            fromTime % 3_600_000 === 0 && toTime % 3_600_000 === 0;
+          if (
+            hourCoverage &&
+            params.resolution === '1h' &&
+            isUtcHourAligned &&
+            hourCoverage.minMs <= fromTime &&
+            hourCoverage.maxMs + 3_600_000 >= toTime
+          ) {
+            source = `telemetry_hour WHERE ${whereSql}`;
+            const countRes = await client.query(
+              `SELECT COUNT(*)::int AS cnt FROM ${source}`,
+              values
+            );
+            const total = countRes.rows[0]?.cnt ?? 0;
+            const dataValues = [...values];
+            const { seek, orderBy } = sort.sql(dataValues);
+            const limitIndex = dataValues.push(safeLimit + 1);
+            const { rows } = await client.query(
+              `SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
+                      chlorine_mg_l_avg, NULL::numeric AS chlorine_mg_l_min, NULL::numeric AS chlorine_mg_l_max,
+                      flow_m3h_avg, NULL::numeric AS flow_m3h_min, NULL::numeric AS flow_m3h_max,
+                      last_totalizer_m3, NULL::numeric AS temperature_c_avg,
+                      sample_count, 'good'::varchar AS quality_coverage, created_at
+               FROM ${source}${seek}
+               ORDER BY ${orderBy}
+               LIMIT $${limitIndex}`,
+              dataValues
+            );
+            const mapped: MinuteRecord[] = rows
+              .slice(0, safeLimit)
+              .map((r) => mapPgMinuteRow(r, this.registryById));
+            this.isHealthy = true;
+            const hasMore = rows.length > safeLimit;
+            const lastRow = mapped[mapped.length - 1];
+            const nextCursor = hasMore && lastRow ? sort.cursorFor(lastRow) : null;
+            return { records: mapped, nextCursor, total };
+          }
+          if (hourCoverage && params.resolution === '1d') {
+            const ceilHourMs = Math.ceil(fromTime / 3_600_000) * 3_600_000;
+            const floorHourMs = Math.floor(toTime / 3_600_000) * 3_600_000;
+            const midFromMs = Math.max(ceilHourMs, hourCoverage.minMs);
+            const midToMs = Math.min(floorHourMs, hourCoverage.maxMs + 3_600_000);
+            if (midToMs > midFromMs) {
+              const stepIdx = values.push(stepSeconds);
+              const midFromIdx = values.push(new Date(midFromMs).toISOString());
+              const midToIdx = values.push(new Date(midToMs).toISOString());
+              const ohtFilterSql =
+                validatedOhtIds && validatedOhtIds.length > 0
+                  ? ' AND oht_id = ANY($3::text[])'
+                  : '';
+              source = 'grouped WHERE TRUE';
+              prefix = `
+                WITH base AS (
+                  SELECT oht_id,
+                         date_bin(make_interval(secs => $${stepIdx}::double precision), bucket_at, timestamptz '2000-01-01 00:00:00+05:30') AS agg_bucket_at,
+                         bucket_at,
+                         level_pct_avg, level_pct_min, level_pct_max,
+                         chlorine_mg_l_avg, NULL::numeric AS chlorine_mg_l_min, NULL::numeric AS chlorine_mg_l_max,
+                         flow_m3h_avg, NULL::numeric AS flow_m3h_min, NULL::numeric AS flow_m3h_max,
+                         last_totalizer_m3, NULL::numeric AS temperature_c_avg,
+                         sample_count, 'good'::varchar AS quality_coverage, created_at
+                  FROM telemetry_hour
+                  WHERE bucket_at >= $${midFromIdx} AND bucket_at < $${midToIdx}${ohtFilterSql}
+                  UNION ALL
+                  SELECT oht_id,
+                         date_bin(make_interval(secs => $${stepIdx}::double precision), bucket_at, timestamptz '2000-01-01 00:00:00+05:30') AS agg_bucket_at,
+                         bucket_at,
+                         level_pct_avg, level_pct_min, level_pct_max,
+                         chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
+                         flow_m3h_avg, flow_m3h_min, flow_m3h_max,
+                         last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at
+                  FROM telemetry_minute
+                  WHERE ${whereSql} AND (bucket_at < $${midFromIdx} OR bucket_at >= $${midToIdx})
+                ),
+                rollup AS (
+                  SELECT oht_id,
+                         agg_bucket_at AS bucket_at,
+                         CASE WHEN SUM(CASE WHEN level_pct_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
+                              THEN ROUND((SUM(CASE WHEN level_pct_avg IS NOT NULL THEN level_pct_avg * GREATEST(sample_count, 1) ELSE 0 END) / SUM(CASE WHEN level_pct_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 1)
+                              ELSE NULL END AS level_pct_avg,
+                         MIN(level_pct_min) AS level_pct_min,
+                         MAX(level_pct_max) AS level_pct_max,
+                         CASE WHEN SUM(CASE WHEN chlorine_mg_l_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
+                              THEN ROUND((SUM(CASE WHEN chlorine_mg_l_avg IS NOT NULL THEN chlorine_mg_l_avg * GREATEST(sample_count, 1) ELSE 0 END) / SUM(CASE WHEN chlorine_mg_l_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 3)
+                              ELSE NULL END AS chlorine_mg_l_avg,
+                         MIN(chlorine_mg_l_min) AS chlorine_mg_l_min,
+                         MAX(chlorine_mg_l_max) AS chlorine_mg_l_max,
+                         CASE WHEN SUM(CASE WHEN flow_m3h_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
+                              THEN ROUND((SUM(CASE WHEN flow_m3h_avg IS NOT NULL THEN flow_m3h_avg * GREATEST(sample_count, 1) ELSE 0 END) / SUM(CASE WHEN flow_m3h_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 1)
+                              ELSE NULL END AS flow_m3h_avg,
+                         MIN(flow_m3h_min) AS flow_m3h_min,
+                         MAX(flow_m3h_max) AS flow_m3h_max,
+                         (ARRAY_AGG(last_totalizer_m3 ORDER BY bucket_at DESC) FILTER (WHERE last_totalizer_m3 IS NOT NULL))[1] AS last_totalizer_m3,
+                         CASE WHEN SUM(CASE WHEN temperature_c_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END) > 0
+                              THEN ROUND((SUM(CASE WHEN temperature_c_avg IS NOT NULL THEN temperature_c_avg * GREATEST(sample_count, 1) ELSE 0 END) / SUM(CASE WHEN temperature_c_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 2)
+                              ELSE NULL END AS temperature_c_avg,
+                         SUM(sample_count)::int AS sample_count,
+                         'good'::varchar AS quality_coverage,
+                         MAX(created_at) AS created_at
+                  FROM base
+                  GROUP BY oht_id, agg_bucket_at
+                ), grouped AS (SELECT * FROM rollup)
+              `;
+            }
+          }
+        }
+
+        if (!prefix && stepSeconds !== null) {
           const stepIdx = values.push(stepSeconds);
           source = 'grouped WHERE TRUE';
           prefix = `
@@ -1499,7 +2213,9 @@ class ScadaDatabase {
           dataValues
         );
 
-        const mapped: MinuteRecord[] = rows.slice(0, safeLimit).map(mapPgMinuteRow);
+        const mapped: MinuteRecord[] = rows
+          .slice(0, safeLimit)
+          .map((r) => mapPgMinuteRow(r, this.registryById));
 
         this.isHealthy = true;
         const hasMore = rows.length > safeLimit;
@@ -1566,7 +2282,7 @@ class ScadaDatabase {
     const resultRows = aggregated
       .filter(r => !params.quality || r.quality_coverage === params.quality ||
         (params.quality === 'uncertain' && r.quality_coverage === 'partial'))
-      .map(sanitizeMinuteRecordForOht)
+      .map((r) => sanitizeMinuteRecordForOht(r, this.registryById))
       .sort(sort.compare);
     const total = resultRows.length;
     const startIndex = params.cursor ? resultRows.findIndex(sort.after) : 0;
