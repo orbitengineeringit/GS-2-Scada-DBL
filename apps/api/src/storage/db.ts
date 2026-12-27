@@ -1045,7 +1045,9 @@ class ScadaDatabase {
                           SUM(CASE WHEN flow_m3h_avg IS NOT NULL THEN GREATEST(sample_count, 1) ELSE 0 END))::numeric, 2)
               ELSE NULL END AS flow_m3h_avg,
          (ARRAY_AGG(last_totalizer_m3 ORDER BY bucket_at DESC) FILTER (WHERE last_totalizer_m3 IS NOT NULL))[1] AS last_totalizer_m3,
-         CASE WHEN MIN(last_totalizer_m3) IS NOT NULL AND MAX(last_totalizer_m3) >= MIN(last_totalizer_m3)
+         CASE WHEN MIN(last_totalizer_m3) IS NOT NULL
+                   AND MAX(last_totalizer_m3) >= MIN(last_totalizer_m3)
+                   AND (MAX(last_totalizer_m3) - MIN(last_totalizer_m3)) <= 99999999.99
               THEN ROUND((MAX(last_totalizer_m3) - MIN(last_totalizer_m3))::numeric, 2)
               ELSE NULL END AS total_flow_m3,
          SUM(sample_count)::int AS sample_count
