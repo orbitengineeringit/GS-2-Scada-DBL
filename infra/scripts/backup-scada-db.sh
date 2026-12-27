@@ -5,8 +5,10 @@ set -euo pipefail
 # Single-KVM PostgreSQL Backup Script (pgBackRest + pg_dump -Fc fallback)
 # Policy:
 #   - ZERO auto-delete of live DB rows (never DELETE FROM telemetry_* / alarm / audit)
-#   - zstd compression, pgBackRest retention (full=1, diff=7), WAL expiry for
+#   - zstd compression, pgBackRest retention (full=2, diff=7), WAL expiry for
 #     superseded archive files ONLY
+#   - Full pg_dump -Fc runs weekly on Sundays (or FORCE_PG_DUMP=true / no dump yet);
+#     schema .sql.zst snapshot runs daily to avoid duplicate daily KVM dumps
 #   - 80% disk watermark circuit breaker prevents filling the local KVM disk
 #   - Zero external cloud buckets (no S3/R2/B2) and zero Slack/Email alerts
 # =============================================================================
@@ -15,6 +17,7 @@ SCADAS_BASE="${SCADAS_BASE_DIR:-/srv/scadas}"
 BACKUP_BASE="${BACKUP_BASE_DIR:-/var/backups/scada}"
 DISK_WATERMARK_PCT="${DISK_WATERMARK_PCT:-80}"
 DUMP_RETENTION_DAYS="${DUMP_RETENTION_DAYS:-7}"
+FORCE_PG_DUMP="${FORCE_PG_DUMP:-false}"
 LOG_FILE="${BACKUP_LOG_FILE:-/var/log/scada-backup.log}"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DAY_OF_WEEK="$(date -u +%u)" # 7 = Sunday
@@ -95,7 +98,7 @@ check_disk_circuit_breaker() {
   local pct
   pct="$(disk_usage_pct "${path_to_check}")"
   if [ "${pct}" -ge "${DISK_WATERMARK_PCT}" ]; then
-    log "CIRCUIT BREAKER TRIGGERED: Disk usage on ${path_to_check} is ${pct}% (>= ${DISK_WATERMARK_PCT}% watermark). Aborting new backup writes."
+    log "CRITICAL: Disk usage on ${path_to_check} is ${pct}% (>= ${DISK_WATERMARK_PCT}% watermark). Aborting new backup writes — immediate operator attention required (zero live DB rows deleted)."
     return 1
   fi
   return 0
@@ -138,7 +141,8 @@ DECLARE
   c BIGINT;
 BEGIN
   FOREACH t IN ARRAY ARRAY[
-    'ohts', 'telemetry_minute', 'intake_observations', 'wtp_observations',
+    'ohts', 'telemetry_minute', 'process_minute_snapshots', 'process_state_events',
+    'intake_observations', 'wtp_observations',
     'ips01_observations', 'ips03_observations', 'ips04_observations', 'ips06_observations',
     'ips071_observations', 'ips08_observations', 'ips12_observations', 'ips17_observations',
     'ips18_observations', 'ips20_observations', 'process_trip_events'
@@ -146,7 +150,18 @@ BEGIN
     IF to_regclass('public.' || t) IS NULL THEN
       INSERT INTO _bk_counts VALUES (t, -1);
     ELSE
-      EXECUTE format('SELECT COUNT(*) FROM public.%I', t) INTO c;
+      -- Fast pg_class.reltuples / pg_stat_user_tables.n_live_tup estimate across leaf partitions
+      SELECT COALESCE(SUM(
+        GREATEST(
+          COALESCE(NULLIF(s.n_live_tup, 0), GREATEST(c.reltuples::bigint, 0)),
+          0
+        )
+      ), 0)::bigint
+      INTO c
+      FROM pg_partition_tree(to_regclass('public.' || t)) pt
+      JOIN pg_class c ON c.oid = pt.relid
+      LEFT JOIN pg_stat_user_tables s ON s.relid = pt.relid
+      WHERE pt.isleaf;
       INSERT INTO _bk_counts VALUES (t, c);
     END IF;
   END LOOP;
@@ -154,13 +169,15 @@ END $$;
 SELECT
   'ohts=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'ohts') ||
   ' telemetry_minute=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'telemetry_minute') ||
+  ' compact_snaps=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'process_minute_snapshots') ||
+  ' state_events=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'process_state_events') ||
   ' intake=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'intake_observations') ||
   ' wtp=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'wtp_observations') ||
   ' ips_total=' || (SELECT COALESCE(SUM(GREATEST(cnt, 0)), 0) FROM _bk_counts WHERE tbl LIKE 'ips%_observations') ||
   ' process_trip_events=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'process_trip_events');
 SQL
 )"
-  log "INFO ${slug} (${phase}, zero-auto-delete): ${counts}"
+  log "INFO ${slug} (${phase}, zero-auto-delete, est=reltuples/n_live_tup): ${counts}"
 }
 
 check_wal_and_archiver() {
@@ -219,24 +236,28 @@ backup_pod() {
   # Prune superseded local dump artifacts first (never touches live DB tables)
   prune_old_dumps_only "${pod_backup_dir}"
 
-  # Expire superseded pgBackRest backups/WAL archives ONLY (retains full=1, diff=7)
+  # Expire superseded pgBackRest backups/WAL archives ONLY (retains full=2, diff=7)
+  local has_pgbackrest="false"
   if docker exec "${db_container}" sh -c 'command -v pgbackrest >/dev/null 2>&1'; then
+    has_pgbackrest="true"
     docker exec -u postgres "${db_container}" pgbackrest --stanza=scada expire || \
       log "WARNING ${slug}: pgbackrest expire returned non-zero (continuing to watermark check)."
   fi
 
   # Enforce 80% disk watermark circuit breaker BEFORE writing any backup bytes
   if ! check_disk_circuit_breaker "${BACKUP_BASE}"; then
+    log "CRITICAL ${slug}: Skipping backup run because ${BACKUP_BASE} reached >= ${DISK_WATERMARK_PCT}% disk usage."
     return 1
   fi
   if [ -n "${pod_dir}" ] && [ -d "${pod_dir}" ]; then
     if ! check_disk_circuit_breaker "${pod_dir}"; then
+      log "CRITICAL ${slug}: Skipping backup run because ${pod_dir} reached >= ${DISK_WATERMARK_PCT}% disk usage."
       return 1
     fi
   fi
 
   # 1. pgBackRest backup (Full on Sunday or if no full exists yet; otherwise Differential)
-  if docker exec "${db_container}" sh -c 'command -v pgbackrest >/dev/null 2>&1'; then
+  if [ "${has_pgbackrest}" = "true" ]; then
     local backup_type="diff"
     if [ "${DAY_OF_WEEK}" = "7" ]; then
       backup_type="full"
@@ -259,26 +280,35 @@ backup_pod() {
 
   # Re-check 80% watermark before writing custom pg_dump fallback & schema/config bundle
   if ! check_disk_circuit_breaker "${BACKUP_BASE}"; then
+    log "CRITICAL ${slug}: Aborting dump/schema backup writes because ${BACKUP_BASE} reached >= ${DISK_WATERMARK_PCT}% disk usage."
     return 1
   fi
 
-  # 2. Atomic custom-format pg_dump (-Fc) fallback
-  local dump_file="${pod_backup_dir}/scada_${slug}_${TIMESTAMP}.dump"
-  local dump_tmp="${dump_file}.tmp"
-  CURRENT_DUMP_TMP="${dump_tmp}"
-  rm -f "${dump_tmp}"
-  log "INFO ${slug}: Writing custom-format pg_dump -Fc fallback to ${dump_file}..."
-  if ! docker exec "${db_container}" pg_dump -U "${pg_user}" -d "${pg_db}" -Fc -Z 6 > "${dump_tmp}" \
-    || [ ! -s "${dump_tmp}" ] \
-    || ! docker exec -i "${db_container}" pg_restore --list < "${dump_tmp}" >/dev/null; then
+  # 2. Atomic custom-format pg_dump (-Fc): weekly on Sundays, when FORCE_PG_DUMP=true,
+  #    when no dump exists yet, or when pgBackRest is unavailable (avoids huge duplicate
+  #    daily dumps alongside daily pgBackRest diffs on the same KVM disk).
+  local existing_dump
+  existing_dump="$(ls -1t "${pod_backup_dir}"/scada_*.dump 2>/dev/null | head -n 1 || true)"
+  if [ "${DAY_OF_WEEK}" = "7" ] || [ "${FORCE_PG_DUMP}" = "true" ] || [ -z "${existing_dump}" ] || [ "${has_pgbackrest}" != "true" ]; then
+    local dump_file="${pod_backup_dir}/scada_${slug}_${TIMESTAMP}.dump"
+    local dump_tmp="${dump_file}.tmp"
+    CURRENT_DUMP_TMP="${dump_tmp}"
     rm -f "${dump_tmp}"
+    log "INFO ${slug}: Writing custom-format pg_dump -Fc to ${dump_file}..."
+    if ! docker exec "${db_container}" pg_dump -U "${pg_user}" -d "${pg_db}" -Fc -Z 6 > "${dump_tmp}" \
+      || [ ! -s "${dump_tmp}" ] \
+      || ! docker exec -i "${db_container}" pg_restore --list < "${dump_tmp}" >/dev/null; then
+      rm -f "${dump_tmp}"
+      CURRENT_DUMP_TMP=""
+      log "ERROR ${slug}: Atomic pg_dump -Fc or pg_restore --list validation failed; removed partial dump."
+      return 1
+    fi
+    chmod 600 "${dump_tmp}"
+    mv -f "${dump_tmp}" "${dump_file}"
     CURRENT_DUMP_TMP=""
-    log "ERROR ${slug}: Atomic pg_dump -Fc or pg_restore --list validation failed; removed partial dump."
-    return 1
+  else
+    log "INFO ${slug}: Skipping daily pg_dump -Fc (runs weekly on Sundays, FORCE_PG_DUMP=true, or when missing; latest=$(basename "${existing_dump}"))."
   fi
-  chmod 600 "${dump_tmp}"
-  mv -f "${dump_tmp}" "${dump_file}"
-  CURRENT_DUMP_TMP=""
 
   # 3. Atomic schema + non-secret config backup (zero DB rows deleted)
   local schema_file="${pod_backup_dir}/schema_${slug}_${TIMESTAMP}.sql.zst"

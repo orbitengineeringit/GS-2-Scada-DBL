@@ -4,7 +4,7 @@ set -euo pipefail
 PGDATA_PATH="${PGDATA:-/var/lib/postgresql/data/pgdata}"
 STANZA="${PGBACKREST_STANZA:-scada}"
 REPO1_PATH="${PGBACKREST_REPO1_PATH:-/var/lib/pgbackrest}"
-RETENTION_FULL="${PGBACKREST_RETENTION_FULL:-1}"
+RETENTION_FULL="${PGBACKREST_RETENTION_FULL:-2}"
 RETENTION_DIFF="${PGBACKREST_RETENTION_DIFF:-7}"
 PG_USER="${POSTGRES_USER:-postgres}"
 PG_DB="${POSTGRES_DB:-postgres}"
@@ -106,9 +106,11 @@ if [ "${1:-postgres}" = "postgres" ]; then
   bootstrap_stanza &
   exec /usr/local/bin/docker-entrypoint.sh "$@" \
     -c "archive_command=pgbackrest --stanza=${STANZA} archive-push %p" \
-    -c "shared_buffers=${PG_SHARED_BUFFERS:-256MB}" \
-    -c "effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1GB}" \
-    -c "work_mem=${PG_WORK_MEM:-8MB}" \
+    -c "shared_buffers=${PG_SHARED_BUFFERS:-768MB}" \
+    -c "effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-2GB}" \
+    -c "work_mem=${PG_WORK_MEM:-16MB}" \
+    -c "random_page_cost=${PG_RANDOM_PAGE_COST:-1.1}" \
+    -c "effective_io_concurrency=${PG_EFFECTIVE_IO_CONCURRENCY:-200}" \
     ${SSL_ARGS[@]+"${SSL_ARGS[@]}"}
 fi
 

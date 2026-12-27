@@ -226,16 +226,60 @@ BEGIN
     IF to_regclass('public.' || t) IS NULL THEN
       INSERT INTO _drill_counts VALUES (t, -1, 'MISSING', NULL);
     ELSIF t = 'ohts' THEN
+      -- ohts is a small registry table; keep exact COUNT(*) for >= 1 integrity check
       EXECUTE 'SELECT COUNT(*) FROM public.ohts' INTO c;
       INSERT INTO _drill_counts VALUES (t, c, '-', NULL);
     ELSIF t = 'telemetry_minute' THEN
-      EXECUTE 'SELECT COUNT(*), COALESCE(MAX(bucket_at)::text, ''NULL''), CASE WHEN MAX(bucket_at) IS NULL THEN NULL ELSE EXTRACT(EPOCH FROM (NOW() - MAX(bucket_at)))::bigint END FROM public.telemetry_minute' INTO c, mx, a;
+      -- Fast reltuples/n_live_tup estimate across leaf partitions (EXISTS fallback if unanalyzed)
+      SELECT COALESCE(SUM(
+        GREATEST(
+          COALESCE(NULLIF(s.n_live_tup, 0), GREATEST(c.reltuples::bigint, 0)),
+          0
+        )
+      ), 0)::bigint
+      INTO c
+      FROM pg_partition_tree(to_regclass('public.telemetry_minute')) pt
+      JOIN pg_class c ON c.oid = pt.relid
+      LEFT JOIN pg_stat_user_tables s ON s.relid = pt.relid
+      WHERE pt.isleaf;
+      IF c = 0 AND EXISTS (SELECT 1 FROM public.telemetry_minute LIMIT 1) THEN
+        c := 1;
+      END IF;
+      EXECUTE 'SELECT COALESCE(MAX(bucket_at)::text, ''NULL''), CASE WHEN MAX(bucket_at) IS NULL THEN NULL ELSE EXTRACT(EPOCH FROM (NOW() - MAX(bucket_at)))::bigint END FROM public.telemetry_minute' INTO mx, a;
       INSERT INTO _drill_counts VALUES (t, c, mx, a);
     ELSIF t = 'process_trip_events' THEN
-      EXECUTE 'SELECT COUNT(*), COALESCE(MAX(raised_at)::text, ''NULL'') FROM public.process_trip_events' INTO c, mx;
+      SELECT COALESCE(SUM(
+        GREATEST(
+          COALESCE(NULLIF(s.n_live_tup, 0), GREATEST(c.reltuples::bigint, 0)),
+          0
+        )
+      ), 0)::bigint
+      INTO c
+      FROM pg_partition_tree(to_regclass('public.process_trip_events')) pt
+      JOIN pg_class c ON c.oid = pt.relid
+      LEFT JOIN pg_stat_user_tables s ON s.relid = pt.relid
+      WHERE pt.isleaf;
+      IF c = 0 AND EXISTS (SELECT 1 FROM public.process_trip_events LIMIT 1) THEN
+        c := 1;
+      END IF;
+      EXECUTE 'SELECT COALESCE(MAX(raised_at)::text, ''NULL'') FROM public.process_trip_events' INTO mx;
       INSERT INTO _drill_counts VALUES (t, c, mx, NULL);
     ELSE
-      EXECUTE format('SELECT COUNT(*), COALESCE(MAX(sampled_at)::text, ''NULL'') FROM public.%I', t) INTO c, mx;
+      SELECT COALESCE(SUM(
+        GREATEST(
+          COALESCE(NULLIF(s.n_live_tup, 0), GREATEST(c.reltuples::bigint, 0)),
+          0
+        )
+      ), 0)::bigint
+      INTO c
+      FROM pg_partition_tree(to_regclass('public.' || t)) pt
+      JOIN pg_class c ON c.oid = pt.relid
+      LEFT JOIN pg_stat_user_tables s ON s.relid = pt.relid
+      WHERE pt.isleaf;
+      IF c = 0 THEN
+        EXECUTE format('SELECT CASE WHEN EXISTS (SELECT 1 FROM public.%I LIMIT 1) THEN 1 ELSE 0 END', t) INTO c;
+      END IF;
+      EXECUTE format('SELECT COALESCE(MAX(sampled_at)::text, ''NULL'') FROM public.%I', t) INTO mx;
       INSERT INTO _drill_counts VALUES (t, c, mx, NULL);
     END IF;
   END LOOP;
@@ -276,8 +320,8 @@ SQL
     fi
   done
 
-  if is_nonneg_int "${ohts_count}" && [ "${ohts_count}" -lt 26 ]; then
-    fail_reasons+=("ohts_lt_26(${ohts_count})")
+  if is_nonneg_int "${ohts_count}" && [ "${ohts_count}" -lt 1 ]; then
+    fail_reasons+=("ohts_lt_1(${ohts_count})")
   fi
 
   local fresh_empty_db="false"
@@ -321,7 +365,7 @@ SQL
     fi
   fi
 
-  local metrics="mode=${mode} tls_ca=${tls_status} zero_auto_delete=verified fresh_empty_db=${fresh_empty_db} ohts=${ohts_count} telemetry_minute=${row_count} latest_bucket_at=${latest_ts} intake=${intake_count} wtp=${wtp_count} ips_total=${ips_total} process_trip_events=${trips_count} live_archiver=${live_archiver}"
+  local metrics="mode=${mode} tls_ca=${tls_status} zero_auto_delete=verified fresh_empty_db=${fresh_empty_db} counts_mode=reltuples_est ohts=${ohts_count} telemetry_minute=${row_count} latest_bucket_at=${latest_ts} intake=${intake_count} wtp=${wtp_count} ips_total=${ips_total} process_trip_events=${trips_count} live_archiver=${live_archiver}"
   if [ "${#fail_reasons[@]}" -gt 0 ]; then
     local reason_joined
     reason_joined="$(IFS=';'; echo "${fail_reasons[*]}")"

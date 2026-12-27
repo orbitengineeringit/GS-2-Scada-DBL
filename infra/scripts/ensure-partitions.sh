@@ -3,17 +3,17 @@ set -euo pipefail
 
 # =============================================================================
 # Idempotent Monthly Partition Manager
-# Ensures partitions exist for the current month and next 6 UTC months across
+# Ensures partitions exist for the current month and next 24 UTC months across
 # all active pods under /srv/scadas/*/ for:
-#   - telemetry_minute, telemetry_hour (key: bucket_at)
-#   - intake_observations, wtp_observations, and all 10 ips*_observations
-#     (ips01, ips03, ips04, ips06, ips071 [IPS-07.1], ips08, ips12, ips17,
-#      ips18, ips20; key: sampled_at)
+#   - telemetry_minute, telemetry_hour, process_minute_snapshots (key: bucket_at)
+#   - process_state_events, intake_observations, wtp_observations, and all 10
+#     ips*_observations (ips01, ips03, ips04, ips06, ips071 [IPS-07.1], ips08,
+#     ips12, ips17, ips18, ips20; key: sampled_at)
 # Safe no-op for any table that does not exist or is unpartitioned (relkind != 'p').
 # =============================================================================
 
 SCADAS_BASE="${SCADAS_BASE_DIR:-/srv/scadas}"
-MONTHS_AHEAD="${PARTITION_MONTHS_AHEAD:-6}"
+MONTHS_AHEAD="${PARTITION_MONTHS_AHEAD:-24}"
 
 read_env_var() {
   local env_file="$1"
@@ -57,6 +57,8 @@ BEGIN
   FOREACH tbl IN ARRAY ARRAY[
     'telemetry_minute',
     'telemetry_hour',
+    'process_minute_snapshots',
+    'process_state_events',
     'intake_observations',
     'wtp_observations',
     'ips01_observations',
@@ -82,7 +84,7 @@ BEGIN
     END IF;
 
     ts_col := CASE
-      WHEN tbl IN ('telemetry_minute', 'telemetry_hour') THEN 'bucket_at'
+      WHEN tbl IN ('telemetry_minute', 'telemetry_hour', 'process_minute_snapshots') THEN 'bucket_at'
       ELSE 'sampled_at'
     END;
 
@@ -116,7 +118,7 @@ BEGIN
           EXECUTE format('REVOKE ALL ON TABLE public.%I FROM authenticated', part_name);
         END IF;
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
-          IF tbl IN ('telemetry_minute', 'telemetry_hour') THEN
+          IF tbl IN ('telemetry_minute', 'telemetry_hour', 'process_minute_snapshots', 'process_state_events') THEN
             EXECUTE format('GRANT ALL ON TABLE public.%I TO service_role', part_name);
           ELSE
             EXECUTE format('GRANT SELECT, INSERT ON TABLE public.%I TO service_role', part_name);
@@ -144,6 +146,8 @@ BEGIN
   FOREACH tbl IN ARRAY ARRAY[
     'telemetry_minute',
     'telemetry_hour',
+    'process_minute_snapshots',
+    'process_state_events',
     'intake_observations',
     'wtp_observations',
     'ips01_observations',
