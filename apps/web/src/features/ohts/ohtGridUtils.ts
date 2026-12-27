@@ -52,6 +52,8 @@ export interface OhtGridCardItem {
   siteLabel: string;
   zone: string;
   capacityKl: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
   hasFlowMeter: boolean;
   status: OhtLiveState['status'];
   isLive: boolean;
@@ -210,6 +212,8 @@ export function buildOhtGridItem(
       meta.capacityKl > 0
         ? meta.capacityKl
         : null,
+    latitude: meta.latitude,
+    longitude: meta.longitude,
     hasFlowMeter,
     status,
     isLive,
@@ -366,4 +370,96 @@ export function countActiveGridFilters(filters: OhtGridFilterState): number {
   if (filters.zoneFilter !== 'All Zones') count++;
   if (filters.sortBy !== 'default') count++;
   return count;
+}
+
+export type GridPageSizeOption = 24 | 48 | 96 | 'all';
+
+export const GRID_PAGE_SIZE_OPTIONS: readonly GridPageSizeOption[] = [24, 48, 96, 'all'];
+export const DEFAULT_GRID_PAGE_SIZE: GridPageSizeOption = 48;
+
+export function paginateOhtItems<T>(
+  items: readonly T[],
+  page: number,
+  pageSize: GridPageSizeOption
+): {
+  pageItems: T[];
+  currentPage: number;
+  totalPages: number;
+  startIndex: number;
+  endIndex: number;
+} {
+  const total = items.length;
+  if (total === 0) {
+    return {
+      pageItems: [],
+      currentPage: 1,
+      totalPages: 1,
+      startIndex: 0,
+      endIndex: 0,
+    };
+  }
+  if (pageSize === 'all') {
+    return {
+      pageItems: [...items],
+      currentPage: 1,
+      totalPages: 1,
+      startIndex: 0,
+      endIndex: total,
+    };
+  }
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.max(1, Math.min(totalPages, Math.floor(page) || 1));
+  const startIndex = (currentPage - 1) * pageSize;
+  const endIndex = Math.min(total, startIndex + pageSize);
+  return {
+    pageItems: items.slice(startIndex, endIndex),
+    currentPage,
+    totalPages,
+    startIndex,
+    endIndex,
+  };
+}
+
+export function shouldShowGridPagination(
+  totalCount: number,
+  filteredCount: number,
+  pageSize: GridPageSizeOption
+): boolean {
+  return totalCount > 24 || (pageSize !== 'all' && filteredCount > pageSize);
+}
+
+export const TOP_FLOW_CHART_LIMIT = 20;
+
+export function selectTopFlowItems<T>(
+  items: readonly T[],
+  getFlowValue: (item: T) => number | null,
+  limit = TOP_FLOW_CHART_LIMIT
+): {
+  items: T[];
+  totalCount: number;
+  isCapped: boolean;
+} {
+  const totalCount = items.length;
+  const sorted = [...items].sort((a, b) => {
+    const av = getFlowValue(a);
+    const bv = getFlowValue(b);
+    const aValid = typeof av === 'number' && Number.isFinite(av);
+    const bValid = typeof bv === 'number' && Number.isFinite(bv);
+    if (aValid && bValid) return bv - av;
+    if (aValid) return -1;
+    if (bValid) return 1;
+    return 0;
+  });
+  const isCapped = totalCount > limit;
+  return {
+    items: isCapped ? sorted.slice(0, limit) : sorted,
+    totalCount,
+    isCapped,
+  };
+}
+
+export const COMPACT_SWITCHER_THRESHOLD = 30;
+
+export function shouldUseCompactOhtSwitcher(count: number): boolean {
+  return count > COMPACT_SWITCHER_THRESHOLD;
 }

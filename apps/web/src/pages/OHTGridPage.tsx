@@ -8,13 +8,20 @@ import {
   buildOhtGridItem,
   countActiveGridFilters,
   DEFAULT_GRID_FILTERS,
+  DEFAULT_GRID_PAGE_SIZE,
   extractDynamicZones,
   filterAndSortOhtGridItems,
-  summarizeGrid,
   GRID_LEVEL_BAND_OPTIONS,
+  GRID_PAGE_SIZE_OPTIONS,
   GRID_SORT_OPTIONS,
   GRID_STATUS_OPTIONS,
+  paginateOhtItems,
+  selectTopFlowItems,
+  shouldShowGridPagination,
+  summarizeGrid,
+  TOP_FLOW_CHART_LIMIT,
   type GridLevelBandFilter,
+  type GridPageSizeOption,
   type GridSortOption,
   type GridStatusFilter,
   type OhtGridCardItem,
@@ -39,6 +46,8 @@ import {
   RotateCcw,
   Gauge,
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 const totalizerFormat = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -180,6 +189,159 @@ function decorateTankCard(item: OhtGridCardItem): DecoratedTankCard {
   };
 }
 
+interface OhtGridCardProps {
+  id: DecoratedTankCard['id'];
+  name: string;
+  displayName: string;
+  zone: string;
+  siteLabel: string;
+  capacityKl: number | null;
+  latitude: number | null | undefined;
+  longitude: number | null | undefined;
+  hasFlowMeter: boolean;
+  status: DecoratedTankCard['status'];
+  badgeText: string;
+  badgeClass: string;
+  dotClass: string;
+  ringColor: string;
+  activeAlarmsCount: number;
+  levelVal: number | null;
+  chlorineMgL: number | null;
+  flowM3h: number | null;
+  totalizerM3: number | null;
+  lastUpdatedIst: string | null;
+  lastDataSlashIst: string | null;
+  ageLabel: string;
+}
+
+const OhtGridCard = React.memo<OhtGridCardProps>(function OhtGridCard(tank) {
+  const locationTarget = useMemo(
+    () => ({
+      id: tank.id,
+      name: tank.name,
+      siteLabel: tank.siteLabel,
+      latitude: tank.latitude,
+      longitude: tank.longitude,
+    }),
+    [tank.id, tank.name, tank.siteLabel, tank.latitude, tank.longitude]
+  );
+
+  return (
+    <div
+      data-oht-id={tank.id}
+      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-2xs hover:shadow-sm transition-all min-w-0 flex flex-col justify-between"
+    >
+      <div>
+        <div className="flex items-center justify-between gap-2 mb-0.5">
+          <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+            {tank.displayName}
+          </h3>
+          <div className="flex items-center gap-1 shrink-0">
+            {tank.activeAlarmsCount > 0 && (
+              <span
+                title={`${tank.activeAlarmsCount} active alarm(s)`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+              >
+                <AlertTriangle className="w-3 h-3" />
+                <span>{tank.activeAlarmsCount}</span>
+              </span>
+            )}
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${tank.badgeClass}`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${tank.dotClass}`} />
+              {tank.badgeText}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-3 min-w-0">
+          <span className="truncate min-w-0">
+            {tank.siteLabel && tank.siteLabel !== tank.zone
+              ? `${tank.zone} · ${tank.siteLabel}`
+              : tank.zone}
+          </span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 max-w-full min-w-0 break-words tabular-nums">
+            {tank.status === 'OFFLINE'
+              ? tank.lastDataSlashIst
+                ? `Last data: ${tank.lastDataSlashIst}`
+                : 'Last data: No data'
+              : tank.lastUpdatedIst
+                ? `${tank.lastUpdatedIst} IST`
+                : tank.ageLabel}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2.5 min-w-0">
+        <div className={`w-[54px] h-[54px] min-[420px]:w-[62px] min-[420px]:h-[62px] rounded-xl overflow-hidden shrink-0 border border-slate-100 dark:border-slate-800 shadow-2xs bg-sky-50 dark:bg-slate-800 ${tankPhotoTint}`}>
+          <img
+            src={tankPhoto}
+            alt={tank.displayName}
+            className="w-full h-full object-cover object-[72%_35%] scale-110 select-none dark:mix-blend-multiply"
+            loading="lazy"
+          />
+        </div>
+
+        <div className="flex-1 min-w-0 space-y-0.5 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200">
+          <div className="truncate tabular-nums">
+            Level:{' '}
+            <span className="font-bold text-slate-900 dark:text-white">
+              {tank.levelVal !== null ? `${tank.levelVal}%` : '—'}
+            </span>
+          </div>
+          <div className="truncate tabular-nums">
+            Cl₂:{' '}
+            <span className="font-bold text-slate-900 dark:text-white">
+              {tank.chlorineMgL !== null ? `${tank.chlorineMgL.toFixed(2)} mg/L` : '—'}
+            </span>
+          </div>
+          {tank.hasFlowMeter && (
+            <>
+              <div className="truncate tabular-nums">
+                Flow:{' '}
+                <span className="font-bold text-slate-900 dark:text-white">
+                  {tank.flowM3h !== null ? `${tank.flowM3h.toFixed(1)} m³/h` : '—'}
+                </span>
+              </div>
+              <div className="truncate tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                Tot:{' '}
+                <span className="font-bold text-slate-700 dark:text-slate-200">
+                  {tank.totalizerM3 !== null
+                    ? `${totalizerFormat.format(tank.totalizerM3)} m³`
+                    : '—'}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+
+        <RadialProgressGauge
+          percentage={tank.levelVal}
+          color={tank.ringColor}
+          size={64}
+        />
+      </div>
+
+      <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate min-w-0">
+          {tank.id} · {tank.capacityKl !== null ? `${tank.capacityKl} KL` : tank.siteLabel || '—'} · {tank.status === 'OFFLINE' ? 'Offline' : tank.ageLabel}
+        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <GoogleMapsLocationButton oht={locationTarget} variant="compact" stopPropagation />
+          <Link
+            to={`/oht/${tank.id}`}
+            className="inline-flex items-center gap-1 min-h-[44px] px-2.5 -my-2 -mr-2 rounded-xl text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 transition-colors cursor-pointer shrink-0"
+          >
+            <span>View Details</span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export const OHTGridPage: React.FC = () => {
   const ohtsLiveState = useLiveTelemetryStore((state) => state.ohts);
   const connected = useLiveTelemetryStore((state) => state.wsConnected);
@@ -191,6 +353,8 @@ export const OHTGridPage: React.FC = () => {
   const [levelBandFilter, setLevelBandFilter] = useState<GridLevelBandFilter>('All');
   const [zoneFilter, setZoneFilter] = useState<string>('All Zones');
   const [sortBy, setSortBy] = useState<GridSortOption>('default');
+  const [pageSize, setPageSize] = useState<GridPageSizeOption>(DEFAULT_GRID_PAGE_SIZE);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const filterDrawerButtonRef = useRef<HTMLButtonElement>(null);
@@ -260,6 +424,26 @@ export const OHTGridPage: React.FC = () => {
     () => filterAndSortOhtGridItems(tanks, filterState) as DecoratedTankCard[],
     [tanks, filterState]
   );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, levelBandFilter, zoneFilter, sortBy, pageSize]);
+
+  const pagination = useMemo(
+    () => paginateOhtItems(filteredTanks, currentPage, pageSize),
+    [filteredTanks, currentPage, pageSize]
+  );
+
+  const showPaginationBar = shouldShowGridPagination(
+    tanks.length,
+    filteredTanks.length,
+    pageSize
+  );
+
+  const topFlowSummary = useMemo(() => {
+    const activeFlowTanks = tanks.filter((t) => t.hasFlowMeter && !t.isOffline);
+    return selectTopFlowItems(activeFlowTanks, (t) => t.flowKld, TOP_FLOW_CHART_LIMIT);
+  }, [tanks]);
 
   const activeFiltersCount = countActiveGridFilters(filterState);
   const hasAnyActiveFilter = activeFiltersCount > 0 || searchQuery.trim().length > 0;
@@ -800,123 +984,102 @@ export const OHTGridPage: React.FC = () => {
           </button>
         </div>
       ) : (
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 min-[1440px]:grid-cols-4 gap-3.5">
-          {filteredTanks.map((tank) => (
-            <div
-              key={tank.id}
-              data-oht-id={tank.id}
-              className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-2xs hover:shadow-sm transition-all min-w-0 flex flex-col justify-between"
+        <>
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 min-[1440px]:grid-cols-4 gap-3.5">
+            {pagination.pageItems.map((tank) => (
+              <OhtGridCard
+                key={tank.id}
+                id={tank.id}
+                name={tank.name}
+                displayName={tank.displayName}
+                zone={tank.zone}
+                siteLabel={tank.siteLabel}
+                capacityKl={tank.capacityKl}
+                latitude={tank.latitude}
+                longitude={tank.longitude}
+                hasFlowMeter={tank.hasFlowMeter}
+                status={tank.status}
+                badgeText={tank.badgeText}
+                badgeClass={tank.badgeClass}
+                dotClass={tank.dotClass}
+                ringColor={tank.ringColor}
+                activeAlarmsCount={tank.activeAlarmsCount}
+                levelVal={tank.levelVal}
+                chlorineMgL={tank.chlorineMgL}
+                flowM3h={tank.flowM3h}
+                totalizerM3={tank.totalizerM3}
+                lastUpdatedIst={tank.lastUpdatedIst}
+                lastDataSlashIst={tank.lastDataSlashIst}
+                ageLabel={tank.ageLabel}
+              />
+            ))}
+          </section>
+
+          {showPaginationBar && (
+            <nav
+              aria-label="OHT grid pagination"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 shadow-2xs"
             >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-0.5">
-                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
-                    {tank.displayName}
-                  </h3>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {tank.activeAlarmsCount > 0 && (
-                      <span
-                        title={`${tank.activeAlarmsCount} active alarm(s)`}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                Showing {pagination.startIndex + 1}–{pagination.endIndex} of {filteredTanks.length} OHTs
+              </span>
+
+              <div className="flex flex-wrap items-center gap-2 ml-auto">
+                <div
+                  role="group"
+                  aria-label="Cards per page"
+                  className="inline-flex items-center gap-1 rounded-xl p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700"
+                >
+                  {GRID_PAGE_SIZE_OPTIONS.map((opt) => {
+                    const active = pageSize === opt;
+                    const label = opt === 'all' ? 'All' : String(opt);
+                    return (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => setPageSize(opt)}
+                        aria-pressed={active}
+                        className={`min-h-[44px] lg:min-h-[32px] px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                          active
+                            ? 'bg-scada-primary text-white shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        }`}
                       >
-                        <AlertTriangle className="w-3 h-3" />
-                        <span>{tank.activeAlarmsCount}</span>
-                      </span>
-                    )}
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${tank.badgeClass}`}
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {pagination.totalPages > 1 && (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      disabled={pagination.currentPage <= 1}
+                      aria-label="Previous OHT page"
+                      className="min-h-[44px] min-w-[44px] lg:min-h-[32px] lg:min-w-[32px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full ${tank.dotClass}`} />
-                      {tank.badgeText}
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 tabular-nums px-1">
+                      Page {pagination.currentPage} of {pagination.totalPages}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((p) => Math.min(pagination.totalPages, p + 1))}
+                      disabled={pagination.currentPage >= pagination.totalPages}
+                      aria-label="Next OHT page"
+                      className="min-h-[44px] min-w-[44px] lg:min-h-[32px] lg:min-w-[32px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
                   </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-3 min-w-0">
-                  <span className="truncate min-w-0">
-                    {tank.siteLabel && tank.siteLabel !== tank.zone
-                      ? `${tank.zone} · ${tank.siteLabel}`
-                      : tank.zone}
-                  </span>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 max-w-full min-w-0 break-words tabular-nums">
-                    {tank.status === 'OFFLINE'
-                      ? tank.lastDataSlashIst
-                        ? `Last data: ${tank.lastDataSlashIst}`
-                        : 'Last data: No data'
-                      : tank.lastUpdatedIst
-                        ? `${tank.lastUpdatedIst} IST`
-                        : tank.ageLabel}
-                  </span>
-                </div>
+                )}
               </div>
-
-              <div className="flex items-center justify-between gap-2.5 min-w-0">
-                <div className={`w-[54px] h-[54px] min-[420px]:w-[62px] min-[420px]:h-[62px] rounded-xl overflow-hidden shrink-0 border border-slate-100 dark:border-slate-800 shadow-2xs bg-sky-50 dark:bg-slate-800 ${tankPhotoTint}`}>
-                  <img
-                    src={tankPhoto}
-                    alt={tank.displayName}
-                    className="w-full h-full object-cover object-[72%_35%] scale-110 select-none dark:mix-blend-multiply"
-                    loading="lazy"
-                  />
-                </div>
-
-                <div className="flex-1 min-w-0 space-y-0.5 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200">
-                  <div className="truncate tabular-nums">
-                    Level:{' '}
-                    <span className="font-bold text-slate-900 dark:text-white">
-                      {tank.levelVal !== null ? `${tank.levelVal}%` : '—'}
-                    </span>
-                  </div>
-                  <div className="truncate tabular-nums">
-                    Cl₂:{' '}
-                    <span className="font-bold text-slate-900 dark:text-white">
-                      {tank.chlorineMgL !== null ? `${tank.chlorineMgL.toFixed(2)} mg/L` : '—'}
-                    </span>
-                  </div>
-                  {tank.hasFlowMeter && (
-                    <>
-                      <div className="truncate tabular-nums">
-                        Flow:{' '}
-                        <span className="font-bold text-slate-900 dark:text-white">
-                          {tank.flowM3h !== null ? `${tank.flowM3h.toFixed(1)} m³/h` : '—'}
-                        </span>
-                      </div>
-                      <div className="truncate tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
-                        Tot:{' '}
-                        <span className="font-bold text-slate-700 dark:text-slate-200">
-                          {tank.totalizerM3 !== null
-                            ? `${totalizerFormat.format(tank.totalizerM3)} m³`
-                            : '—'}
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                <RadialProgressGauge
-                  percentage={tank.levelVal}
-                  color={tank.ringColor}
-                  size={64}
-                />
-              </div>
-
-              <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate min-w-0">
-                  {tank.id} · {tank.capacityKl !== null ? `${tank.capacityKl} KL` : tank.siteLabel || '—'} · {tank.status === 'OFFLINE' ? 'Offline' : tank.ageLabel}
-                </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <GoogleMapsLocationButton oht={tank} variant="compact" stopPropagation />
-                  <Link
-                    to={`/oht/${tank.id}`}
-                    className="inline-flex items-center gap-1 min-h-[44px] px-2.5 -my-2 -mr-2 rounded-xl text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 transition-colors cursor-pointer shrink-0"
-                  >
-                    <span>View Details</span>
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                </div>
-              </div>
-            </div>
-          ))}
-        </section>
+            </nav>
+          )}
+        </>
       )}
 
       {/* ======================================================== */}
@@ -1093,7 +1256,7 @@ export const OHTGridPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Analytics Card 3: Live Flow Summary (OHT-01..26) */}
+        {/* Analytics Card 3: Live Flow Summary (Top 20 when > 20) */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center min-w-0">
@@ -1102,6 +1265,11 @@ export const OHTGridPage: React.FC = () => {
                 Flow Summary (KLD)
               </h2>
             </div>
+            {topFlowSummary.isCapped && (
+              <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
+                Top {TOP_FLOW_CHART_LIMIT} of {topFlowSummary.totalCount}
+              </span>
+            )}
           </div>
 
           <div className="w-full h-36 flex items-center justify-center">
@@ -1109,14 +1277,18 @@ export const OHTGridPage: React.FC = () => {
               <svg viewBox="0 0 300 130" className="w-full h-full overflow-visible select-none">
                 <line x1="30" y1="105" x2="292" y2="105" stroke="#e2e8f0" className="dark:stroke-slate-800" />
                 {(() => {
-                  const flowTanks = tanks.filter((t) => t.hasFlowMeter && !t.isOffline);
+                  const flowTanks = topFlowSummary.items;
                   const maxKld = Math.max(100, ...flowTanks.map((t) => t.flowKld ?? 0));
-                  const step = flowTanks.length > 1 ? 244 / (flowTanks.length - 1) : 0;
+                  const step = flowTanks.length > 1 ? 248 / (flowTanks.length - 1) : 0;
                   const barWidth =
                     flowTanks.length > 1 ? Math.min(12, Math.max(6, step * 0.62)) : 12;
                   return flowTanks.map((t, i) => {
                     const x = 34 + i * step;
                     const h = t.flowKld !== null ? Math.max(2, (t.flowKld / maxKld) * 85) : 0;
+                    const labelClass =
+                      flowTanks.length > 15 && String(t.displayOrder).length >= 3
+                        ? 'text-[7px] fill-slate-400'
+                        : 'text-[8px] fill-slate-400';
                     return (
                       <g key={t.id}>
                         <title>{`${t.id} · ${t.displayName}: ${t.flowKld !== null ? `${t.flowKld} KLD` : '—'}`}</title>
@@ -1128,7 +1300,7 @@ export const OHTGridPage: React.FC = () => {
                           rx="2"
                           fill={t.flowKld !== null ? '#0284c7' : '#cbd5e1'}
                         />
-                        <text x={x + barWidth / 2} y="120" textAnchor="middle" className="text-[8px] fill-slate-400">
+                        <text x={x + barWidth / 2} y="120" textAnchor="middle" className={labelClass}>
                           {t.displayOrder}
                         </text>
                       </g>

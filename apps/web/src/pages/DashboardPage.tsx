@@ -11,6 +11,10 @@ import {
   isFlowMeterSupported,
   useOhtMetadataMap,
 } from '../features/ohts/ohtMetadata.js';
+import {
+  selectTopFlowItems,
+  TOP_FLOW_CHART_LIMIT,
+} from '../features/ohts/ohtGridUtils.js';
 import { PlantOverview, PlantSummary } from './PlantOverview.js';
 import { NetworkOverview } from './NetworkOverview.js';
 
@@ -132,13 +136,19 @@ function OhtOverview() {
     });
   }, [ohtsState, flowCapableOhtIds, wsConnected]);
 
+  const topFlowChart = useMemo(
+    () => selectTopFlowItems(liveFlowBars, (b) => b.flow, TOP_FLOW_CHART_LIMIT),
+    [liveFlowBars],
+  );
+  const plottedFlowBars = topFlowChart.items;
+
   const maxLiveFlow = useMemo(() => {
-    const vals = liveFlowBars
+    const vals = plottedFlowBars
       .map((b) => b.flow)
       .filter((v): v is number => v !== null);
     if (vals.length === 0) return 40;
     return Math.max(20, Math.ceil(Math.max(...vals) / 10) * 10);
-  }, [liveFlowBars]);
+  }, [plottedFlowBars]);
 
   const hasAnyLiveFlow = liveFlowBars.some((b) => b.flow !== null);
 
@@ -235,8 +245,10 @@ function OhtOverview() {
             <h3 className="font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm">
               Measured Flow ({liveFlowBars.length} Flow-Metered OHTs)
             </h3>
-            <span className="text-[10.5px] font-semibold text-blue-600 dark:text-blue-400">
-              m³/h (Live)
+            <span className="text-[10.5px] font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+              {topFlowChart.isCapped
+                ? `Top ${TOP_FLOW_CHART_LIMIT} of ${topFlowChart.totalCount} · m³/h`
+                : 'm³/h (Live)'}
             </span>
           </div>
 
@@ -282,13 +294,13 @@ function OhtOverview() {
                   strokeWidth="1"
                   className="dark:stroke-slate-700"
                 />
-                {liveFlowBars.map((bar, idx) => {
+                {plottedFlowBars.map((bar, idx) => {
                   const step =
-                    liveFlowBars.length > 1
-                      ? 264 / (liveFlowBars.length - 1)
+                    plottedFlowBars.length > 1
+                      ? 264 / (plottedFlowBars.length - 1)
                       : 0;
                   const barWidth =
-                    liveFlowBars.length > 1
+                    plottedFlowBars.length > 1
                       ? Math.min(12, Math.max(6, step * 0.62))
                       : 12;
                   const x = 34 + idx * step;
@@ -296,6 +308,10 @@ function OhtOverview() {
                     bar.flow !== null
                       ? Math.max(2, (bar.flow / maxLiveFlow) * 80)
                       : 0;
+                  const labelClass =
+                    plottedFlowBars.length > 15 && bar.shortLabel.length >= 3
+                      ? 'text-[7px] fill-slate-400 font-sans'
+                      : 'text-[8.5px] fill-slate-400 font-sans';
                   return (
                     <g key={bar.id}>
                       <title>{`${bar.id} · ${getOhtPrimaryName(ohtMetadataMap[bar.id])}: ${bar.flow !== null ? `${bar.flow.toFixed(1)} m³/h` : 'Offline'}`}</title>
@@ -324,7 +340,7 @@ function OhtOverview() {
                         x={x + barWidth / 2}
                         y="108"
                         textAnchor="middle"
-                        className="text-[8.5px] fill-slate-400 font-sans"
+                        className={labelClass}
                       >
                         {bar.shortLabel}
                       </text>
