@@ -98,7 +98,7 @@ curl -fsS http://127.0.0.1:3001/health/ready
 
 ## 5. Backups & Point-in-Time Recovery (pgBackRest)
 
-`db` runs continuous WAL archiving (`zstd` compressed) into the `scada_pgbackrest` Docker volume (`repo1-retention-full=1`, `repo1-retention-diff=7`).
+`db` runs continuous WAL archiving (`zstd` compressed) into the `scada_pgbackrest` Docker volume (`repo1-retention-full=2`, `repo1-retention-diff=7`).
 
 Run an immediate full backup:
 ```bash

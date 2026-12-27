@@ -22,11 +22,13 @@ RUN chmod 644 /etc/postgresql/postgresql.conf /etc/pgbackrest/pgbackrest.conf.tm
 ENV PGDATA=/var/lib/postgresql/data/pgdata \
     PGBACKREST_STANZA=scada \
     PGBACKREST_REPO1_PATH=/var/lib/pgbackrest \
-    PGBACKREST_RETENTION_FULL=1 \
+    PGBACKREST_RETENTION_FULL=2 \
     PGBACKREST_RETENTION_DIFF=7 \
-    PG_SHARED_BUFFERS=256MB \
-    PG_EFFECTIVE_CACHE_SIZE=1GB \
-    PG_WORK_MEM=8MB
+    PG_SHARED_BUFFERS=768MB \
+    PG_EFFECTIVE_CACHE_SIZE=2GB \
+    PG_WORK_MEM=16MB \
+    PG_RANDOM_PAGE_COST=1.1 \
+    PG_EFFECTIVE_IO_CONCURRENCY=200
 
 ENTRYPOINT ["/usr/local/bin/entrypoint-pg.sh"]
 CMD ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]

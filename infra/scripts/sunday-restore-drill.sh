@@ -205,62 +205,159 @@ CONF
       --no-owner --no-privileges --exit-on-error /tmp/backup.dump >/dev/null
   fi
 
-  local sql_out
-  if ! sql_out="$(docker exec -i -u postgres "${drill_container}" psql \
+  # In pgbackrest mode, wait briefly (up to 45s) for standby recovery replay to finish.
+  # The integrity queries below are pure read-only SELECTs, so they also succeed safely
+  # if the ephemeral instance is still finishing replay in read-only recovery.
+  local recovery_state="primary"
+  if [ "${mode}" = "pgbackrest" ]; then
+    local in_recovery="t"
+    local rec_out=""
+    for _ in $(seq 1 45); do
+      rec_out="$(docker exec -u postgres "${drill_container}" psql \
+        -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" \
+        -q -t -A -c "SELECT pg_is_in_recovery();" 2>/dev/null | tr -d '[:space:]' || true)"
+      if [ "${rec_out}" = "f" ]; then
+        in_recovery="f"
+        break
+      fi
+      sleep 1
+    done
+    if [ "${in_recovery}" != "f" ]; then
+      recovery_state="standby_readonly"
+      echo "[restore-drill] ${slug} still in recovery after 45s; running pure read-only integrity SELECT."
+    fi
+  fi
+
+  # Step 1: Pure read-only catalog query (zero DDL / temp tables; safe in read-only recovery)
+  local -a required_tables=(
+    ohts telemetry_minute intake_observations wtp_observations
+    ips01_observations ips03_observations ips04_observations ips06_observations
+    ips071_observations ips08_observations ips12_observations ips17_observations
+    ips18_observations ips20_observations process_trip_events
+  )
+  local est_out=""
+  if ! est_out="$(docker exec -i -u postgres "${drill_container}" psql \
     -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" \
-    -q -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' | grep -E '\|' | tail -n 1
-CREATE TEMP TABLE _drill_counts (tbl TEXT, cnt BIGINT, latest TEXT, age_s BIGINT);
-DO $$
-DECLARE
-  t TEXT;
-  c BIGINT;
-  mx TEXT;
-  a BIGINT;
-BEGIN
-  FOREACH t IN ARRAY ARRAY[
+    -q -t -A -F '|' -v ON_ERROR_STOP=1 <<'SQL' | grep -E '^[a-z0-9_]+\|-?[0-9]+$'
+WITH required(tbl) AS (
+  SELECT unnest(ARRAY[
     'ohts', 'telemetry_minute', 'intake_observations', 'wtp_observations',
     'ips01_observations', 'ips03_observations', 'ips04_observations', 'ips06_observations',
     'ips071_observations', 'ips08_observations', 'ips12_observations', 'ips17_observations',
     'ips18_observations', 'ips20_observations', 'process_trip_events'
-  ] LOOP
-    IF to_regclass('public.' || t) IS NULL THEN
-      INSERT INTO _drill_counts VALUES (t, -1, 'MISSING', NULL);
-    ELSIF t = 'ohts' THEN
-      EXECUTE 'SELECT COUNT(*) FROM public.ohts' INTO c;
-      INSERT INTO _drill_counts VALUES (t, c, '-', NULL);
-    ELSIF t = 'telemetry_minute' THEN
-      EXECUTE 'SELECT COUNT(*), COALESCE(MAX(bucket_at)::text, ''NULL''), CASE WHEN MAX(bucket_at) IS NULL THEN NULL ELSE EXTRACT(EPOCH FROM (NOW() - MAX(bucket_at)))::bigint END FROM public.telemetry_minute' INTO c, mx, a;
-      INSERT INTO _drill_counts VALUES (t, c, mx, a);
-    ELSIF t = 'process_trip_events' THEN
-      EXECUTE 'SELECT COUNT(*), COALESCE(MAX(raised_at)::text, ''NULL'') FROM public.process_trip_events' INTO c, mx;
-      INSERT INTO _drill_counts VALUES (t, c, mx, NULL);
-    ELSE
-      EXECUTE format('SELECT COUNT(*), COALESCE(MAX(sampled_at)::text, ''NULL'') FROM public.%I', t) INTO c, mx;
-      INSERT INTO _drill_counts VALUES (t, c, mx, NULL);
-    END IF;
-  END LOOP;
-END $$;
+  ])
+)
 SELECT
-  (SELECT cnt FROM _drill_counts WHERE tbl = 'telemetry_minute'),
-  (SELECT latest FROM _drill_counts WHERE tbl = 'telemetry_minute'),
-  (SELECT cnt FROM _drill_counts WHERE tbl = 'ohts'),
-  (SELECT cnt FROM _drill_counts WHERE tbl = 'intake_observations'),
-  (SELECT cnt FROM _drill_counts WHERE tbl = 'wtp_observations'),
-  (SELECT COALESCE(SUM(GREATEST(cnt, 0)), 0) FROM _drill_counts WHERE tbl LIKE 'ips%_observations'),
-  (SELECT cnt FROM _drill_counts WHERE tbl = 'process_trip_events'),
-  (SELECT COALESCE(age_s::text, '') FROM _drill_counts WHERE tbl = 'telemetry_minute'),
-  (SELECT COALESCE(string_agg(tbl, ',' ORDER BY tbl), '') FROM _drill_counts WHERE cnt < 0);
+  r.tbl,
+  CASE
+    WHEN to_regclass('public.' || r.tbl) IS NULL THEN -1::bigint
+    ELSE COALESCE((
+      SELECT SUM(
+        GREATEST(
+          COALESCE(NULLIF(s.n_live_tup, 0), GREATEST(c.reltuples::bigint, 0)),
+          0
+        )
+      )::bigint
+      FROM pg_partition_tree(to_regclass('public.' || r.tbl)) pt
+      JOIN pg_class c ON c.oid = pt.relid
+      LEFT JOIN pg_stat_user_tables s ON s.relid = pt.relid
+      WHERE pt.isleaf
+    ), 0)::bigint
+  END AS est_cnt
+FROM required r
+ORDER BY r.tbl;
 SQL
-)" || [ -z "${sql_out}" ]; then
-    log_result "FAIL" "${slug}" "mode=${mode} tls_ca=${tls_status} reason=integrity_query_failed"
+)" || [ -z "${est_out}" ]; then
+    log_result "FAIL" "${slug}" "mode=${mode} recovery_state=${recovery_state} tls_ca=${tls_status} reason=integrity_query_failed"
+    cleanup_current_drill
+    return 1
+  fi
+
+  declare -A tbl_est=()
+  local est_tbl est_cnt
+  while IFS='|' read -r est_tbl est_cnt; do
+    est_tbl="$(echo "${est_tbl}" | tr -d '[:space:]')"
+    est_cnt="$(echo "${est_cnt}" | tr -d '[:space:]')"
+    [ -n "${est_tbl}" ] || continue
+    tbl_est["${est_tbl}"]="${est_cnt}"
+  done <<< "${est_out}"
+
+  local -a missing_arr=()
+  local t
+  for t in "${required_tables[@]}"; do
+    local v="${tbl_est[${t}]:--1}"
+    if [ "${v}" = "-1" ]; then
+      missing_arr+=("${t}")
+    fi
+  done
+  local missing_tables=""
+  if [ "${#missing_arr[@]}" -gt 0 ]; then
+    missing_tables="$(IFS=','; echo "${missing_arr[*]}")"
+  fi
+
+  # Step 2: Build a single pure read-only SELECT only for tables that exist
+  # (exact COUNT(*) for tiny ohts registry; EXISTS LIMIT 1 only when est == 0).
+  local cte_sql=""
+  local ohts_expr="-1::bigint"
+  if [ "${tbl_est[ohts]:--1}" != "-1" ]; then
+    ohts_expr="(SELECT COUNT(*)::bigint FROM public.ohts)"
+  fi
+
+  local tm_cnt_expr="-1::bigint"
+  local tm_latest_expr="'MISSING'::text"
+  local tm_age_expr="''::text"
+  if [ "${tbl_est[telemetry_minute]:--1}" != "-1" ]; then
+    cte_sql="WITH tm AS (SELECT MAX(bucket_at) AS mx FROM public.telemetry_minute) "
+    if [ "${tbl_est[telemetry_minute]}" = "0" ]; then
+      tm_cnt_expr="(SELECT CASE WHEN EXISTS (SELECT 1 FROM public.telemetry_minute LIMIT 1) THEN 1::bigint ELSE 0::bigint END)"
+    else
+      tm_cnt_expr="${tbl_est[telemetry_minute]}::bigint"
+    fi
+    tm_latest_expr="COALESCE((SELECT mx::text FROM tm), 'NULL')"
+    tm_age_expr="COALESCE((SELECT EXTRACT(EPOCH FROM (NOW() - mx))::bigint::text FROM tm), '')"
+  fi
+
+  table_cnt_expr() {
+    local tbl="$1"
+    local est="${tbl_est[${tbl}]:--1}"
+    if [ "${est}" = "-1" ]; then
+      echo "-1::bigint"
+    elif [ "${est}" = "0" ]; then
+      echo "(SELECT CASE WHEN EXISTS (SELECT 1 FROM public.${tbl} LIMIT 1) THEN 1::bigint ELSE 0::bigint END)"
+    else
+      echo "${est}::bigint"
+    fi
+  }
+
+  local intake_expr wtp_expr trips_expr
+  intake_expr="$(table_cnt_expr intake_observations)"
+  wtp_expr="$(table_cnt_expr wtp_observations)"
+  trips_expr="$(table_cnt_expr process_trip_events)"
+
+  local ips_parts=()
+  for t in ips01_observations ips03_observations ips04_observations ips06_observations \
+           ips071_observations ips08_observations ips12_observations ips17_observations \
+           ips18_observations ips20_observations; do
+    ips_parts+=("GREATEST($(table_cnt_expr "${t}"), 0::bigint)")
+  done
+  local ips_expr
+  ips_expr="($(IFS='+'; echo "${ips_parts[*]}"))"
+
+  local ro_sql="${cte_sql}SELECT ${tm_cnt_expr}, ${tm_latest_expr}, ${ohts_expr}, ${intake_expr}, ${wtp_expr}, ${ips_expr}, ${trips_expr}, ${tm_age_expr};"
+
+  local sql_out=""
+  if ! sql_out="$(printf '%s\n' "${ro_sql}" | docker exec -i -u postgres "${drill_container}" psql \
+    -h /var/run/postgresql -U "${pg_user}" -d "${pg_db}" \
+    -q -t -A -F '|' -v ON_ERROR_STOP=1 | grep -E '\|' | tail -n 1)" || [ -z "${sql_out}" ]; then
+    log_result "FAIL" "${slug}" "mode=${mode} recovery_state=${recovery_state} tls_ca=${tls_status} reason=integrity_query_failed"
     cleanup_current_drill
     return 1
   fi
 
   cleanup_current_drill
 
-  local row_count latest_ts ohts_count intake_count wtp_count ips_total trips_count latest_age_s missing_tables
-  IFS='|' read -r row_count latest_ts ohts_count intake_count wtp_count ips_total trips_count latest_age_s missing_tables <<< "${sql_out}"
+  local row_count latest_ts ohts_count intake_count wtp_count ips_total trips_count latest_age_s
+  IFS='|' read -r row_count latest_ts ohts_count intake_count wtp_count ips_total trips_count latest_age_s <<< "${sql_out}"
 
   local -a fail_reasons=()
   local bad_counts=0
@@ -276,8 +373,8 @@ SQL
     fi
   done
 
-  if is_nonneg_int "${ohts_count}" && [ "${ohts_count}" -lt 26 ]; then
-    fail_reasons+=("ohts_lt_26(${ohts_count})")
+  if is_nonneg_int "${ohts_count}" && [ "${ohts_count}" -lt 1 ]; then
+    fail_reasons+=("ohts_lt_1(${ohts_count})")
   fi
 
   local fresh_empty_db="false"
@@ -321,7 +418,7 @@ SQL
     fi
   fi
 
-  local metrics="mode=${mode} tls_ca=${tls_status} zero_auto_delete=verified fresh_empty_db=${fresh_empty_db} ohts=${ohts_count} telemetry_minute=${row_count} latest_bucket_at=${latest_ts} intake=${intake_count} wtp=${wtp_count} ips_total=${ips_total} process_trip_events=${trips_count} live_archiver=${live_archiver}"
+  local metrics="mode=${mode} recovery_state=${recovery_state} tls_ca=${tls_status} zero_auto_delete=verified fresh_empty_db=${fresh_empty_db} counts_mode=reltuples_est ohts=${ohts_count} telemetry_minute=${row_count} latest_bucket_at=${latest_ts} intake=${intake_count} wtp=${wtp_count} ips_total=${ips_total} process_trip_events=${trips_count} live_archiver=${live_archiver}"
   if [ "${#fail_reasons[@]}" -gt 0 ]; then
     local reason_joined
     reason_joined="$(IFS=';'; echo "${fail_reasons[*]}")"

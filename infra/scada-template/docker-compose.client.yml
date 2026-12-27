@@ -12,8 +12,8 @@ services:
     container_name: ${CLIENT_SLUG:?CLIENT_SLUG is required}-db
     restart: unless-stopped
     stop_grace_period: 30s
-    mem_limit: 1g
-    cpus: 1.5
+    mem_limit: 3g
+    cpus: 2.0
     pids_limit: 128
     networks:
       - db_internal
@@ -24,11 +24,13 @@ services:
       PGDATA: /var/lib/postgresql/data/pgdata
       PGBACKREST_STANZA: scada
       PGBACKREST_REPO1_PATH: /var/lib/pgbackrest
-      PGBACKREST_RETENTION_FULL: 1
+      PGBACKREST_RETENTION_FULL: 2
       PGBACKREST_RETENTION_DIFF: 7
-      PG_SHARED_BUFFERS: ${PG_SHARED_BUFFERS:-256MB}
-      PG_EFFECTIVE_CACHE_SIZE: ${PG_EFFECTIVE_CACHE_SIZE:-1GB}
-      PG_WORK_MEM: ${PG_WORK_MEM:-8MB}
+      PG_SHARED_BUFFERS: ${PG_SHARED_BUFFERS:-768MB}
+      PG_EFFECTIVE_CACHE_SIZE: ${PG_EFFECTIVE_CACHE_SIZE:-2GB}
+      PG_WORK_MEM: ${PG_WORK_MEM:-16MB}
+      PG_RANDOM_PAGE_COST: ${PG_RANDOM_PAGE_COST:-1.1}
+      PG_EFFECTIVE_IO_CONCURRENCY: ${PG_EFFECTIVE_IO_CONCURRENCY:-200}
     volumes:
       - ./data/pgdata:/var/lib/postgresql/data
       - ./backups/pgbackrest:/var/lib/pgbackrest
@@ -53,14 +55,14 @@ services:
     stop_grace_period: 30s
     read_only: true
     tmpfs:
-      - /tmp:noexec,nosuid,size=64m
+      - /tmp:noexec,nosuid,size=256m
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     pids_limit: 128
-    mem_limit: 512m
-    cpus: 0.75
+    mem_limit: 1g
+    cpus: 1.0
     depends_on:
       db:
         condition: service_healthy
@@ -80,7 +82,7 @@ services:
       WEB_DIST_DIR: /app/apps/web/dist
       PORT: "3001"
       HOST: "0.0.0.0"
-      NODE_OPTIONS: "--max-old-space-size=320"
+      NODE_OPTIONS: "--max-old-space-size=768"
       SPOOL_DIR: /var/lib/dbl-scada/spool
       EXPORT_TEMP_DIR: /var/lib/dbl-scada/exports
       DB_MAINTENANCE_PAUSE_FILE: /var/lib/dbl-scada/maintenance/pause
