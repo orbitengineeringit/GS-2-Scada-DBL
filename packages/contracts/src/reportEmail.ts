@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OHT_IDS, OhtIdSchema } from './oht.js';
+import { OhtIdSchema } from './oht.js';
 import { IPS_STATION_IDS, IpsStationIdSchema } from './ips.js';
 
 export const REPORT_EMAIL_MODULES = ['intake', 'wtp', 'ips', 'oht'] as const;
@@ -93,8 +93,8 @@ export const ReportEmailModulesSchema = z
 
 export const ReportEmailOhtIdsSchema = z
   .array(OhtIdSchema)
-  .min(1, 'Select at least one OHT or use null for all 26 OHTs')
-  .max(OHT_IDS.length)
+  .min(1, 'Select at least one OHT or use null for all OHTs')
+  .max(9999)
   .transform((ids) => Array.from(new Set(ids)))
   .nullable();
 

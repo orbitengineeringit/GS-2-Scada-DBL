@@ -269,6 +269,79 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
     });
   }
 
+  private async dualWriteCompact(batch: R[]): Promise<void> {
+    if (!env.PROCESS_DUAL_WRITE_COMPACT || !scadaDb.hasCompactProcessTables() || !batch.length) {
+      return;
+    }
+    try {
+      const buckets = new Map<
+        string,
+        {
+          payload: Record<string, unknown>;
+          qualityMap: Record<string, string>;
+          timestamps: Set<string>;
+        }
+      >();
+      const stateEvents: Array<{
+        stationId: string;
+        sampledAt: string;
+        signal: string;
+        value: unknown;
+        quality: string;
+      }> = [];
+
+      for (const r of batch) {
+        const d = new Date(r.sampledAt);
+        if (!Number.isFinite(d.getTime())) continue;
+        d.setUTCSeconds(0, 0);
+        const bucketIso = d.toISOString();
+        let entry = buckets.get(bucketIso);
+        if (!entry) {
+          entry = {
+            payload: {},
+            qualityMap: {},
+            timestamps: new Set<string>(),
+          };
+          buckets.set(bucketIso, entry);
+        }
+        entry.payload[r.signal] = r.value;
+        entry.qualityMap[r.signal] = r.quality;
+        entry.timestamps.add(r.sampledAt);
+
+        if (isProcessStateSignal(r.signal, r.value)) {
+          const prev = this.lastPersisted.get(r.signal);
+          if (!prev || prev.value !== r.value || prev.quality !== r.quality) {
+            stateEvents.push({
+              stationId: this.process,
+              sampledAt: r.sampledAt,
+              signal: r.signal,
+              value: r.value,
+              quality: r.quality,
+            });
+          }
+        }
+      }
+
+      for (const [bucketIso, entry] of buckets.entries()) {
+        await scadaDb.upsertProcessMinuteSnapshot(
+          this.process,
+          bucketIso,
+          entry.payload,
+          entry.qualityMap,
+          Math.max(1, entry.timestamps.size),
+        );
+      }
+
+      if (stateEvents.length > 0) {
+        await scadaDb.insertProcessStateEvents(stateEvents);
+      }
+    } catch (err) {
+      this.warnSaturation(
+        `Non-fatal compact dual-write skipped: ${(err as Error).message}`,
+      );
+    }
+  }
+
   private async runFlushLoop(): Promise<boolean> {
     let hadFailure = false;
     while (this.retryQueue.length > 0) {
@@ -288,6 +361,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
 
       if (persisted) {
         this.retryAttempts = 0;
+        await this.dualWriteCompact(batch);
         this.commitPersistedState(batch);
         if (this.retryQueue.length === 0) {
           this.queuedState.clear();

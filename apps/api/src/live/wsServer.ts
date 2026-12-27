@@ -22,6 +22,7 @@ const MAX_WS_BUFFERED_BYTES = 1024 * 1024; // 1 MiB soft backpressure threshold
 const MAX_WS_HARD_BUFFERED_BYTES = 2 * 1024 * 1024; // 2 MiB hard slow-client cutoff
 const MAX_CLIENT_MESSAGE_BYTES = 4096; // 4 KB max inbound client frame
 const WTP_BROADCAST_INTERVAL_MS = 1000; // Coalesce analog-only full WTP snapshots
+const SUMMARY_THROTTLE_MS = 1000; // Recompute/refresh FleetSummary at most 1x/sec during bursts
 
 function getRawDataByteLength(data: RawData): number {
   if (typeof data === 'string') return Buffer.byteLength(data, 'utf8');
@@ -48,6 +49,11 @@ class WebSocketManager {
   private wtpBroadcastTimer: ReturnType<typeof setTimeout> | null = null;
   private lastWtpSignalSignature = new Map<string, string>();
   private lastWtpSourceStatus: string | null | undefined = undefined;
+  private lastSummaryBroadcastAt = 0;
+  private cachedSummary: FleetSummary | null = null;
+  private pendingSummaryTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingSummaryOht: OhtLiveState | null = null;
+  private pendingSummaryDemo = false;
 
   private removeClient(ws: WebSocket): void {
     this.clients.delete(ws);
@@ -171,16 +177,89 @@ class WebSocketManager {
     };
   }
 
-  broadcastDelta(delta: OhtLiveState, summary: FleetSummary): void {
+  private resolveThrottledSummary(
+    delta: OhtLiveState,
+    provided?: FleetSummary
+  ): FleetSummary {
+    const now = Date.now();
+    const elapsed = now - this.lastSummaryBroadcastAt;
+    const isDemo = provided ? provided.isDemoFleet : delta.isDemo;
+    const demoFlipped =
+      this.cachedSummary !== null && this.cachedSummary.isDemoFleet !== isDemo;
+    const fleetSizeChanged =
+      this.cachedSummary !== null &&
+      this.cachedSummary.totalOhts !== liveTelemetryStore.getOhtCount();
+
+    if (!this.cachedSummary || demoFlipped || fleetSizeChanged || elapsed >= SUMMARY_THROTTLE_MS) {
+      const fresh = provided ?? liveTelemetryStore.getFleetSummary(isDemo);
+      this.cachedSummary = fresh;
+      this.lastSummaryBroadcastAt = now;
+      this.pendingSummaryOht = null;
+      if (this.pendingSummaryTimer !== null) {
+        clearTimeout(this.pendingSummaryTimer);
+        this.pendingSummaryTimer = null;
+      }
+      return fresh;
+    }
+
+    // Within throttle window: attach cached summary for full wire compatibility
+    // with WsDeltaMessageSchema, and schedule a single trailing-edge summary refresh.
+    this.pendingSummaryOht = delta;
+    this.pendingSummaryDemo = isDemo;
+    if (this.pendingSummaryTimer === null) {
+      const delay = Math.max(50, SUMMARY_THROTTLE_MS - elapsed);
+      this.pendingSummaryTimer = setTimeout(() => {
+        this.pendingSummaryTimer = null;
+        const targetDelta = this.pendingSummaryOht;
+        this.pendingSummaryOht = null;
+        if (!targetDelta || this.clients.size === 0) return;
+        const fresh = liveTelemetryStore.getFleetSummary(this.pendingSummaryDemo);
+        this.cachedSummary = fresh;
+        this.lastSummaryBroadcastAt = Date.now();
+        const trailingMessage: WsDeltaMessage = {
+          type: 'telemetry.delta',
+          schemaVersion: 1,
+          serverSentAt: new Date().toISOString(),
+          ohtId: targetDelta.ohtId,
+          delta: targetDelta,
+          summary: fresh,
+        };
+        const payload = JSON.stringify(trailingMessage);
+        for (const ws of Array.from(this.clients)) {
+          this.safeSend(ws, payload, false);
+        }
+      }, delay);
+      this.pendingSummaryTimer.unref?.();
+    }
+
+    return this.cachedSummary;
+  }
+
+  public shouldRefreshSummary(now = Date.now()): boolean {
+    return !this.cachedSummary || now - this.lastSummaryBroadcastAt >= SUMMARY_THROTTLE_MS;
+  }
+
+  public getSummaryThrottleState(): {
+    lastSummaryBroadcastAt: number;
+    hasPendingTrailingSummary: boolean;
+  } {
+    return {
+      lastSummaryBroadcastAt: this.lastSummaryBroadcastAt,
+      hasPendingTrailingSummary: this.pendingSummaryTimer !== null,
+    };
+  }
+
+  broadcastDelta(delta: OhtLiveState, summary?: FleetSummary): void {
     if (this.clients.size === 0) return;
 
+    const resolvedSummary = this.resolveThrottledSummary(delta, summary);
     const message: WsDeltaMessage = {
       type: 'telemetry.delta',
       schemaVersion: 1,
       serverSentAt: new Date().toISOString(),
       ohtId: delta.ohtId,
       delta,
-      summary,
+      summary: resolvedSummary,
     };
 
     const payload = JSON.stringify(message);

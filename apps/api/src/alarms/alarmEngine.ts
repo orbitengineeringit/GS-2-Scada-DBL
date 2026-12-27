@@ -15,9 +15,102 @@ const MAX_ALARM_EVENTS = 2000;
 class AlarmEngine {
   public rules: Map<string, AlarmRule> = new Map();
   public events: AlarmEvent[] = [];
+  private activeCountByOht = new Map<OhtId, number>();
+  private cachedGlobalSummary: {
+    todayStartMs: number;
+    todayCount: number;
+    unacknowledgedCount: number;
+    highPriorityCount: number;
+    lowPriorityCount: number;
+    totalActiveCount: number;
+  } | null = null;
+  private countsDirty = true;
+  private lastEventsLength = 0;
 
   constructor() {
     this.seedDefaultRules();
+  }
+
+  private invalidateCountsCache(): void {
+    this.countsDirty = true;
+    this.cachedGlobalSummary = null;
+  }
+
+  private computeTodayStartMs(): number {
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+    const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+    nowIst.setUTCHours(0, 0, 0, 0);
+    return nowIst.getTime() - IST_OFFSET_MS;
+  }
+
+  private ensureCountsCache(): {
+    todayStartMs: number;
+    todayCount: number;
+    unacknowledgedCount: number;
+    highPriorityCount: number;
+    lowPriorityCount: number;
+    totalActiveCount: number;
+  } {
+    const todayStartMs = this.computeTodayStartMs();
+    if (
+      !this.countsDirty &&
+      this.lastEventsLength === this.events.length &&
+      this.cachedGlobalSummary &&
+      this.cachedGlobalSummary.todayStartMs === todayStartMs
+    ) {
+      return this.cachedGlobalSummary;
+    }
+
+    const activeByOht = new Map<OhtId, number>();
+    let todayCount = 0;
+    let unacknowledgedCount = 0;
+    let highPriorityCount = 0;
+    let lowPriorityCount = 0;
+    let totalActiveCount = 0;
+
+    for (const event of this.events) {
+      const raisedMs = Date.parse(event.raisedAt);
+      if (raisedMs >= todayStartMs) {
+        todayCount++;
+      }
+
+      if (event.state === 'ACTIVE_UNACK' || event.state === 'CLEARED_UNACK') {
+        unacknowledgedCount++;
+      }
+
+      if (event.state === 'ACTIVE_UNACK' || event.state === 'ACTIVE_ACK') {
+        totalActiveCount++;
+        activeByOht.set(event.ohtId, (activeByOht.get(event.ohtId) ?? 0) + 1);
+        if (event.severity === 'CRITICAL' || event.severity === 'HIGH') {
+          highPriorityCount++;
+        } else {
+          lowPriorityCount++;
+        }
+      }
+    }
+
+    this.activeCountByOht = activeByOht;
+    this.cachedGlobalSummary = {
+      todayStartMs,
+      todayCount,
+      unacknowledgedCount,
+      highPriorityCount,
+      lowPriorityCount,
+      totalActiveCount,
+    };
+    this.countsDirty = false;
+    this.lastEventsLength = this.events.length;
+    return this.cachedGlobalSummary;
+  }
+
+  public getActiveCountForOht(ohtId: OhtId): number {
+    this.ensureCountsCache();
+    return this.activeCountByOht.get(ohtId) ?? 0;
+  }
+
+  public getActiveCountsByOht(): ReadonlyMap<OhtId, number> {
+    this.ensureCountsCache();
+    return this.activeCountByOht;
   }
 
   /**
@@ -155,6 +248,7 @@ class AlarmEngine {
         };
         this.events.unshift(event);
         this.pruneEvents();
+        this.invalidateCountsCache();
         newEvents.push(event);
         scadaDb.recordAlarmEvent({ ...event }).catch((err) => {
           console.warn('[Alarms] Failed to persist raised alarm event:', (err as Error).message);
@@ -163,6 +257,7 @@ class AlarmEngine {
         // Condition cleared, but preserve acknowledge status
         existing.clearedAt = new Date().toISOString();
         existing.state = existing.state === 'ACTIVE_ACK' ? 'CLEARED_ACK' : 'CLEARED_UNACK';
+        this.invalidateCountsCache();
         scadaDb.recordAlarmEvent({ ...existing }).catch((err) => {
           console.warn('[Alarms] Failed to persist cleared alarm event:', (err as Error).message);
         });
@@ -193,6 +288,7 @@ class AlarmEngine {
         evictIdx = this.events.length - 1;
       }
       this.events.splice(evictIdx, 1);
+      this.invalidateCountsCache();
     }
   }
 
@@ -208,6 +304,7 @@ class AlarmEngine {
 
     event.acknowledgedAt = new Date().toISOString();
     event.acknowledgedBy = actor;
+    this.invalidateCountsCache();
 
     scadaDb.recordAlarmEvent({ ...event }).catch((err) => {
       console.warn('[Alarms] Failed to persist acknowledged alarm event:', (err as Error).message);
@@ -246,6 +343,7 @@ class AlarmEngine {
     }
 
     if (count > 0) {
+      this.invalidateCountsCache();
       auditService.log(actor, 'ALARM_BULK_ACKNOWLEDGE', { count, filter }).catch(() => {});
     }
 
@@ -253,11 +351,18 @@ class AlarmEngine {
   }
 
   getSummary(ohtId?: OhtId): AlarmSummary {
-    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-    const nowIst = new Date(Date.now() + IST_OFFSET_MS);
-    nowIst.setUTCHours(0, 0, 0, 0);
-    const todayMs = nowIst.getTime() - IST_OFFSET_MS;
+    if (!ohtId) {
+      const cached = this.ensureCountsCache();
+      return {
+        todayCount: cached.todayCount,
+        unacknowledgedCount: cached.unacknowledgedCount,
+        highPriorityCount: cached.highPriorityCount,
+        lowPriorityCount: cached.lowPriorityCount,
+        totalActiveCount: cached.totalActiveCount,
+      };
+    }
 
+    const todayMs = this.computeTodayStartMs();
     let todayCount = 0;
     let unacknowledgedCount = 0;
     let highPriorityCount = 0;
@@ -265,7 +370,7 @@ class AlarmEngine {
     let totalActiveCount = 0;
 
     for (const event of this.events) {
-      if (ohtId && event.ohtId !== ohtId) continue;
+      if (event.ohtId !== ohtId) continue;
       const raisedMs = new Date(event.raisedAt).getTime();
       if (raisedMs >= todayMs) {
         todayCount++;
@@ -349,6 +454,7 @@ class AlarmEngine {
     if (added > 0) {
       this.events.sort((a, b) => Date.parse(b.raisedAt) - Date.parse(a.raisedAt));
       this.pruneEvents();
+      this.invalidateCountsCache();
     }
     return added;
   }

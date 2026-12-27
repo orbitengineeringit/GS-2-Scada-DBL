@@ -64,7 +64,14 @@ interface EnqueueReportJob {
 }
 
 const SCHEDULER_INTERVAL_MS = 60_000;
-const LOCK_RATE_LIMIT_KEY = 'report-email-lock';
+
+function buildUnlockRateLimitKeys(ip: string, userId?: string): { ipKey: string; userKey: string } {
+  const safeUser = (userId || 'default').trim().toLowerCase().slice(0, 64) || 'default';
+  const userKey = `report-email-lock:${safeUser}`;
+  // Scope the IP component to the user as well so one admin's mistype behind a shared NAT IP
+  // never locks out another admin session; rotating IPs still trip the username-only limiter.
+  return { ipKey: `${(ip || 'unknown').slice(0, 64)}:${userKey}`, userKey };
+}
 
 class ReportEmailService {
   private unlocks = new Map<string, number>();
@@ -178,7 +185,8 @@ class ReportEmailService {
       };
     }
 
-    const lockState = this.unlockRateLimiter.isLocked(ip, LOCK_RATE_LIMIT_KEY);
+    const { ipKey, userKey } = buildUnlockRateLimitKeys(ip, actor);
+    const lockState = this.unlockRateLimiter.isLocked(ipKey, userKey);
     if (lockState.locked) {
       return {
         ok: false,
@@ -191,7 +199,7 @@ class ReportEmailService {
     const fp = getSessionFingerprint(sessionId);
     const valid = await verifyPassword(passcode, env.REPORT_EMAIL_LOCK_HASH);
     if (!valid) {
-      const failure = this.unlockRateLimiter.recordFailedAttempt(ip, LOCK_RATE_LIMIT_KEY);
+      const failure = this.unlockRateLimiter.recordFailedAttempt(ipKey, userKey);
       await auditService.log(actor, 'REPORT_EMAIL_UNLOCK_FAILED', { ip }, fp);
       if (failure.locked) {
         return {
@@ -209,7 +217,7 @@ class ReportEmailService {
       };
     }
 
-    this.unlockRateLimiter.recordSuccessfulLogin(ip, LOCK_RATE_LIMIT_KEY);
+    this.unlockRateLimiter.recordSuccessfulLogin(ipKey, userKey);
     const expiresAtMs = Date.now() + env.REPORT_EMAIL_LOCK_TTL_SECONDS * 1000;
     this.unlocks.set(fp, expiresAtMs);
     const unlockExpiresAt = new Date(expiresAtMs).toISOString();

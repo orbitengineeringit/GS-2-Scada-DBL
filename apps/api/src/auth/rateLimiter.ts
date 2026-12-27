@@ -7,10 +7,12 @@ interface RateLimitEntry {
 }
 
 const DEFAULT_MAX_ENTRIES = 10000;
+const DEFAULT_MAX_USER_ATTEMPTS = 15;
 
 export class LoginRateLimiter {
   private records = new Map<string, RateLimitEntry>();
   private readonly maxAttempts: number;
+  private readonly maxUserAttempts: number;
   private readonly windowMs: number;
   private readonly lockoutMs: number;
   private readonly maxEntries: number;
@@ -19,21 +21,27 @@ export class LoginRateLimiter {
     maxAttempts = 5,
     windowMinutes = 15,
     lockoutMinutes = 15,
-    maxEntries = DEFAULT_MAX_ENTRIES
+    maxEntries = DEFAULT_MAX_ENTRIES,
+    maxUserAttempts = DEFAULT_MAX_USER_ATTEMPTS
   ) {
     this.maxAttempts = Math.max(1, maxAttempts);
+    this.maxUserAttempts = Math.max(this.maxAttempts, maxUserAttempts);
     this.windowMs = Math.max(1, windowMinutes) * 60 * 1000;
     this.lockoutMs = Math.max(1, lockoutMinutes) * 60 * 1000;
     this.maxEntries = Math.max(100, maxEntries);
   }
 
-  private buildKeys(ip: string, username?: string): string[] {
+  private buildKeys(ip: string, username?: string): Array<{ key: string; limit: number }> {
     const cleanIp = (ip || 'unknown').slice(0, 64);
-    const keys = [`ip:${cleanIp}`];
+    const keys: Array<{ key: string; limit: number }> = [
+      { key: `ip:${cleanIp}`, limit: this.maxAttempts },
+    ];
     if (username && typeof username === 'string') {
       const cleanUser = username.trim().toLowerCase().slice(0, 128);
       if (cleanUser.length > 0) {
-        keys.push(`ip_user:${cleanIp}:${cleanUser}`);
+        keys.push({ key: `ip_user:${cleanIp}:${cleanUser}`, limit: this.maxAttempts });
+        // Username-only limiter prevents rotating-IP brute force against one account
+        keys.push({ key: `user:${cleanUser}`, limit: this.maxUserAttempts });
       }
     }
     return keys;
@@ -81,7 +89,11 @@ export class LoginRateLimiter {
     }
   }
 
-  private recordKeyFailure(key: string, now: number): { locked: boolean; attemptsLeft: number } {
+  private recordKeyFailure(
+    key: string,
+    now: number,
+    limit = this.maxAttempts
+  ): { locked: boolean; attemptsLeft: number } {
     let entry = this.records.get(key);
 
     if (!entry || now - entry.firstAttemptAt > this.windowMs) {
@@ -90,20 +102,20 @@ export class LoginRateLimiter {
       }
       entry = { attempts: 1, firstAttemptAt: now, lockedUntil: null };
       this.records.set(key, entry);
-      if (entry.attempts >= this.maxAttempts) {
+      if (entry.attempts >= limit) {
         entry.lockedUntil = now + this.lockoutMs;
         return { locked: true, attemptsLeft: 0 };
       }
-      return { locked: false, attemptsLeft: this.maxAttempts - 1 };
+      return { locked: false, attemptsLeft: limit - 1 };
     }
 
     entry.attempts += 1;
-    if (entry.attempts >= this.maxAttempts) {
+    if (entry.attempts >= limit) {
       entry.lockedUntil = now + this.lockoutMs;
       return { locked: true, attemptsLeft: 0 };
     }
 
-    return { locked: false, attemptsLeft: this.maxAttempts - entry.attempts };
+    return { locked: false, attemptsLeft: limit - entry.attempts };
   }
 
   isLocked(ip: string, username?: string): { locked: boolean; remainingSeconds: number } {
@@ -111,7 +123,7 @@ export class LoginRateLimiter {
     let maxRemaining = 0;
     let locked = false;
 
-    for (const key of this.buildKeys(ip, username)) {
+    for (const { key } of this.buildKeys(ip, username)) {
       const status = this.isKeyLocked(key, now);
       if (status.locked) {
         locked = true;
@@ -127,8 +139,8 @@ export class LoginRateLimiter {
     let locked = false;
     let minAttemptsLeft = this.maxAttempts;
 
-    for (const key of this.buildKeys(ip, username)) {
-      const result = this.recordKeyFailure(key, now);
+    for (const { key, limit } of this.buildKeys(ip, username)) {
+      const result = this.recordKeyFailure(key, now, limit);
       if (result.locked) locked = true;
       minAttemptsLeft = Math.min(minAttemptsLeft, result.attemptsLeft);
     }
@@ -137,7 +149,7 @@ export class LoginRateLimiter {
   }
 
   recordSuccessfulLogin(ip: string, username?: string): void {
-    for (const key of this.buildKeys(ip, username)) {
+    for (const { key } of this.buildKeys(ip, username)) {
       this.records.delete(key);
     }
   }

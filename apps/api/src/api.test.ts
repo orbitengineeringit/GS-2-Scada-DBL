@@ -452,13 +452,13 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     const invalidOhtRes = await server.inject({
       method: 'GET',
-      url: '/api/v1/ohts/OHT-27/snapshot',
+      url: '/api/v1/ohts/OHT-00/snapshot',
       headers: {
         cookie: authCookie,
       },
     });
     expect(invalidOhtRes.statusCode).toBe(400);
-    expect(JSON.parse(invalidOhtRes.payload).message).toContain('OHT-01 through OHT-26');
+    expect(JSON.parse(invalidOhtRes.payload).message).toContain('OHT-01 through OHT-9999');
   });
 
   it('A07: Ingests live telemetry and updates in-memory live store without DB blocking', async () => {
@@ -2556,7 +2556,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     const badOhtRes = await server.inject({
       method: 'GET',
-      url: '/api/v1/history?preset=today&ohtIds=OHT-99',
+      url: '/api/v1/history?preset=today&ohtIds=OHT-00',
       headers: { cookie: nextCookie },
     });
     expect(badOhtRes.statusCode).toBe(400);

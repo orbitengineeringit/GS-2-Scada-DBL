@@ -253,11 +253,15 @@ class ExportWorker {
     const effectiveIds =
       request.query.ohtIds && request.query.ohtIds.length > 0 ? request.query.ohtIds : OHT_IDS;
     const includeFlowColumns = effectiveIds.some((id) => ohtHasFlowMeter(id));
+    const exportOhtCount =
+      request.query.ohtIds && request.query.ohtIds.length > 0
+        ? request.query.ohtIds.length
+        : new Set(first.records.map((r) => r.ohtId)).size || OHT_IDS.length;
 
     if (request.format === 'csv') {
       await this.generateCsv(outPath, records, includeFlowColumns);
     } else {
-      await this.generateXlsx(outPath, records, historyRes, includeFlowColumns);
+      await this.generateXlsx(outPath, records, historyRes, includeFlowColumns, exportOhtCount);
     }
 
     job.totalRows = job.processedRows;
@@ -314,7 +318,8 @@ class ExportWorker {
     outPath: string,
     records: AsyncIterable<HistoryRecord>,
     meta: HistoryResponse,
-    includeFlowColumns: boolean
+    includeFlowColumns: boolean,
+    ohtCount: number
   ): Promise<void> {
     const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ filename: outPath, useStyles: true });
     workbook.creator = 'DBL Gandhisagar SCADA';
@@ -329,7 +334,7 @@ class ExportWorker {
     summarySheet.addRow({ param: 'Project Owner', value: 'Dilip Buildcon Limited (DBL)' });
     summarySheet.addRow({ param: 'Project Title', value: 'Gandhisagar Package' });
     summarySheet.addRow({ param: 'Jurisdiction', value: 'District Neemuch, Madhya Pradesh' });
-    summarySheet.addRow({ param: 'System Purpose', value: '26 Overhead Tanks (OHTs) Monitoring SCADA' });
+    summarySheet.addRow({ param: 'System Purpose', value: `${ohtCount} Overhead Tanks (OHTs) Monitoring SCADA` });
     summarySheet.addRow({
       param: 'Export Generated At (IST)',
       value: sanitizeSpreadsheetText(new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })),

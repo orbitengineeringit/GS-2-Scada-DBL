@@ -60,18 +60,40 @@ const PUBLIC_EXACT_PATHS = new Set([
   '/api/v1/project',
 ]);
 
-const CSP_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: blob:",
-  "connect-src 'self' ws: wss:",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join('; ');
+export function buildCspPolicy(
+  allowedOrigins: ReadonlySet<string>,
+  nodeEnv: string = env.NODE_ENV
+): string {
+  let connectSrc = "'self' ws: wss:";
+  if (nodeEnv === 'production') {
+    const wsHosts = new Set<string>();
+    for (const origin of allowedOrigins) {
+      try {
+        const parsed = new URL(origin);
+        if (parsed.protocol === 'https:') {
+          wsHosts.add(`wss://${parsed.host}`);
+        } else if (parsed.protocol === 'http:') {
+          wsHosts.add(`ws://${parsed.host}`);
+        }
+      } catch {
+        // Skip invalid origin entries
+      }
+    }
+    connectSrc = wsHosts.size > 0 ? `'self' ${Array.from(wsHosts).join(' ')}` : "'self'";
+  }
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob:",
+    `connect-src ${connectSrc}`,
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ');
+}
 
 function normalizeOrigin(origin: string): string | null {
   try {
@@ -120,6 +142,7 @@ export async function buildServer(): Promise<FastifyInstance> {
   });
 
   const allowedOrigins = buildAllowedOriginSet();
+  const cspPolicy = buildCspPolicy(allowedOrigins, env.NODE_ENV);
 
   const isOriginAllowed = (rawOrigin: string | string[] | undefined): boolean => {
     const candidate = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
@@ -155,7 +178,7 @@ export async function buildServer(): Promise<FastifyInstance> {
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
     reply.header('Cross-Origin-Opener-Policy', 'same-origin');
-    reply.header('Content-Security-Policy', CSP_POLICY);
+    reply.header('Content-Security-Policy', cspPolicy);
     if (env.NODE_ENV === 'production' || request.protocol === 'https') {
       reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }

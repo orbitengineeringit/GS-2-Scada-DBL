@@ -1,5 +1,5 @@
 import mqtt, { type MqttClient } from 'mqtt';
-import { OHT_IDS, ohtHasFlowMeter, type OhtId } from '@dbl-scada/contracts';
+import { OHT_IDS, ohtHasFlowMeter, type ConfiguredOhtId } from '@dbl-scada/contracts';
 import { env } from '../config/env.js';
 
 interface SimulatedTankState {
@@ -12,7 +12,7 @@ interface SimulatedTankState {
   bootId: string;
 }
 
-const TARGET_BASELINES: Record<OhtId, { level: number; flowM3h: number }> = {
+const TARGET_BASELINES: Record<ConfiguredOhtId, { level: number; flowM3h: number }> = {
   'OHT-01': { level: 82.0, flowM3h: 25.83 }, // 620 KLD
   'OHT-02': { level: 75.0, flowM3h: 20.00 }, // 480 KLD
   'OHT-03': { level: 68.0, flowM3h: 17.50 }, // 420 KLD
@@ -44,7 +44,7 @@ const TARGET_BASELINES: Record<OhtId, { level: number; flowM3h: number }> = {
 export class TelemetrySimulator {
   private client: MqttClient | null = null;
   private timer: NodeJS.Timeout | null = null;
-  private states = new Map<OhtId, SimulatedTankState>();
+  private states = new Map<ConfiguredOhtId, SimulatedTankState>();
   public isRunning = false;
 
   constructor() {

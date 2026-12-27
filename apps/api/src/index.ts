@@ -18,6 +18,8 @@ async function main(): Promise<void> {
   let isShuttingDown = false;
   let server: Awaited<ReturnType<typeof buildServer>> | null = null;
   let intakeTimer: NodeJS.Timeout | null = null;
+  let rollupInitialTimer: NodeJS.Timeout | null = null;
+  let rollupIntervalTimer: NodeJS.Timeout | null = null;
 
   const closeServerWithCap = async (target: Awaited<ReturnType<typeof buildServer>>): Promise<void> => {
     const wsClients = target.websocketServer?.clients;
@@ -74,6 +76,14 @@ async function main(): Promise<void> {
         clearInterval(intakeTimer);
         intakeTimer = null;
       }
+      if (rollupInitialTimer) {
+        clearTimeout(rollupInitialTimer);
+        rollupInitialTimer = null;
+      }
+      if (rollupIntervalTimer) {
+        clearInterval(rollupIntervalTimer);
+        rollupIntervalTimer = null;
+      }
       freshnessWatchdog.stop();
       if (server) {
         await closeServerWithCap(server);
@@ -122,20 +132,69 @@ async function main(): Promise<void> {
     void shutdown('unhandledRejection', 1);
   });
 
-  // Best-effort spool replay before hydrating alarms & active one-minute buckets
+  // Best-effort spool replay before loading registry, alarms & active one-minute buckets
   await scadaDb.replaySpoolNow();
+  let registeredOhtIds: string[] = CONFIGURED_OHTS.map((o) => o.id);
+  const registryLastData = new Map<string, string>();
+  try {
+    const registry = await scadaDb.getOhtRegistry();
+    if (registry.length > 0) {
+      liveTelemetryStore.registerOhts(registry);
+      mqttGateway.registerOhtRegistry(registry);
+      registeredOhtIds = registry.map((o) => o.id);
+      for (const row of registry) {
+        if (row.lastDataAt) {
+          registryLastData.set(row.id, row.lastDataAt);
+        }
+      }
+      console.log(`[API] Loaded dynamic OHT registry (${registry.length} active OHTs)`);
+    }
+  } catch (err) {
+    console.warn('[API] Dynamic OHT registry load failed; falling back to configured OHTs:', (err as Error).message);
+  }
   await alarmEngine.hydrateFromDb();
   await mqttGateway.hydrateActiveBuckets();
   try {
-    const lastTimes = await scadaDb.getLatestOhtBucketTimes(CONFIGURED_OHTS.map((o) => o.id));
-    liveTelemetryStore.hydrateLastDataTimes(lastTimes);
-    if (lastTimes.size > 0) {
-      console.log(`[API] Hydrated lastDataAt for ${lastTimes.size}/${CONFIGURED_OHTS.length} OHTs`);
+    if (registryLastData.size > 0) {
+      liveTelemetryStore.hydrateLastDataTimes(registryLastData);
+    }
+    const missingLastDataIds = registeredOhtIds.filter((id) => !registryLastData.has(id));
+    let fallbackCount = 0;
+    if (missingLastDataIds.length > 0) {
+      const lastTimes = await scadaDb.getLatestOhtBucketTimes(missingLastDataIds);
+      liveTelemetryStore.hydrateLastDataTimes(lastTimes);
+      fallbackCount = lastTimes.size;
+    }
+    const hydratedTotal = registryLastData.size + fallbackCount;
+    if (hydratedTotal > 0) {
+      console.log(
+        `[API] Hydrated lastDataAt for ${hydratedTotal}/${registeredOhtIds.length} OHTs (registry=${registryLastData.size}, fallback=${fallbackCount})`
+      );
     }
   } catch (err) {
     console.warn('[API] Failed to hydrate OHT lastDataAt on boot:', (err as Error).message);
   }
   scadaDb.startSpoolReplayLoop();
+
+  const runHourRollup = () => {
+    scadaDb
+      .rollupCompletedHours()
+      .then((rows) => {
+        if (rows > 0) {
+          console.log(`[Rollup] Upserted ${rows} completed UTC telemetry_hour rows`);
+        }
+      })
+      .catch((err) => {
+        console.warn('[Rollup] telemetry_hour rollup warning:', (err as Error).message);
+      });
+  };
+  rollupInitialTimer = setTimeout(() => {
+    rollupInitialTimer = null;
+    runHourRollup();
+  }, 60_000);
+  rollupInitialTimer.unref();
+  rollupIntervalTimer = setInterval(runHourRollup, 15 * 60 * 1000);
+  rollupIntervalTimer.unref();
 
   server = await buildServer();
   let demoTick = 0;

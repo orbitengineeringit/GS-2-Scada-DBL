@@ -490,7 +490,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
       expect(ohtHasFlowMeter(oht)).toBe(expectedFlow);
     }
 
-    // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder 26
+    // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder up to 9999
     const parsedDefaultFlow = OhtMetadataSchema.parse({
       id: 'OHT-26',
       name: 'OHT N13 Bharampura',
@@ -500,14 +500,26 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
     expect(
       OhtMetadataSchema.safeParse({
-        id: 'OHT-26',
-        name: 'OHT N13 Bharampura',
-        siteLabel: 'Bharampura',
-        displayOrder: 27,
+        id: 'OHT-318',
+        name: 'OHT Dynamic 318',
+        siteLabel: 'Dynamic Site',
+        displayOrder: 9999,
+      }).success
+    ).toBe(true);
+    expect(
+      OhtMetadataSchema.safeParse({
+        id: 'OHT-318',
+        name: 'OHT Dynamic 318',
+        siteLabel: 'Dynamic Site',
+        displayOrder: 10000,
       }).success
     ).toBe(false);
+    expect(ohtHasFlowMeter('OHT-318')).toBe(true);
+    expect(
+      ohtHasFlowMeter('OHT-318', new Map([['OHT-318', { hasFlowMeter: false }]]))
+    ).toBe(false);
 
-    // Confirm OhtIdSchema accepts valid IDs and rejects invalid
+    // Confirm OhtIdSchema accepts OHT-01..OHT-9999 and rejects invalid IDs
     expect(OhtIdSchema.safeParse('OHT-01').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-18').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-19').success).toBe(true);
@@ -518,7 +530,13 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OhtIdSchema.safeParse('OHT-24').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-25').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-26').success).toBe(true);
-    expect(OhtIdSchema.safeParse('OHT-27').success).toBe(false);
+    expect(OhtIdSchema.safeParse('OHT-27').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-318').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-9999').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-00').success).toBe(false);
+    expect(OhtIdSchema.safeParse('OHT-001').success).toBe(false);
+    expect(OhtIdSchema.safeParse('OHT-10000').success).toBe(false);
+    expect(OhtIdSchema.safeParse('OHT-XYZ').success).toBe(false);
     expect(OhtIdSchema.safeParse('INTAKE-01').success).toBe(false);
   });
 
@@ -611,6 +629,20 @@ describe('Contracts & Schema Acceptance Verification', () => {
       fleetAverageLevelPct: null,
     };
     expect(FleetSummarySchema.safeParse(zeroValidSummary).success).toBe(true);
+
+    // Dynamic 318-OHT fleet summary accepted; 0 and >9999 rejected
+    expect(
+      FleetSummarySchema.safeParse({
+        ...summary,
+        totalOhts: 318,
+        onlineCount: 318,
+        validLevelCount: 318,
+        validChlorineCount: 318,
+        totalInstantaneousFlow: 5000000,
+      }).success
+    ).toBe(true);
+    expect(FleetSummarySchema.safeParse({ ...summary, totalOhts: 0 }).success).toBe(false);
+    expect(FleetSummarySchema.safeParse({ ...summary, totalOhts: 10000 }).success).toBe(false);
   });
 
   it('SEC: Rejects prototype-pollution JSON keys via safeJsonParse & isSafePlainObject', () => {
@@ -706,7 +738,13 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(
       HistoryQuerySchema.safeParse({
         preset: 'today',
-        cursor: '2026-10-16T12:00:00.000Z|OHT-99',
+        cursor: '2026-10-16T12:00:00.000Z|OHT-318',
+      }).success
+    ).toBe(true);
+    expect(
+      HistoryQuerySchema.safeParse({
+        preset: 'today',
+        cursor: '2026-10-16T12:00:00.000Z|OHT-00',
       }).success
     ).toBe(false);
 
