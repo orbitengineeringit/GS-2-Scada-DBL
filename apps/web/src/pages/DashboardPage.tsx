@@ -1,7 +1,6 @@
 import { ScadaSelect } from '../components/ScadaSelect.js';
 import React, { useMemo } from 'react';
 import { usePlantScope } from '../features/process/usePlantScope.js';
-import { OHT_IDS } from '@dbl-scada/contracts';
 import {
   useFleetSummary,
   useLiveTelemetryStore,
@@ -9,6 +8,7 @@ import {
 import {
   getOhtPrimaryName,
   isFlowMeterSupported,
+  useOhtMetadataList,
   useOhtMetadataMap,
 } from '../features/ohts/ohtMetadata.js';
 import {
@@ -33,7 +33,11 @@ export const DashboardPage: React.FC = () => {
 function OhtOverview() {
   const fleet = useFleetSummary();
   const { oht, selectOht } = usePlantScope();
-  const ids = useMemo(() => (oht ? [oht] : OHT_IDS), [oht]);
+  const ohtMetadataList = useOhtMetadataList();
+  const ids = useMemo(
+    () => (oht ? [oht] : ohtMetadataList.map((m) => m.id)),
+    [oht, ohtMetadataList],
+  );
   const ohtsState = useLiveTelemetryStore((state) => state.ohts);
   const wsConnected = useLiveTelemetryStore((state) => state.wsConnected);
   const ohtMetadataMap = useOhtMetadataMap();
@@ -226,9 +230,9 @@ function OhtOverview() {
             onChange={(e) => selectOht(e.target.value)}
           >
             <option value="ALL">All OHTs</option>
-            {OHT_IDS.map((id) => (
-              <option value={id} key={id}>
-                {id} · {getOhtPrimaryName(ohtMetadataMap[id])}
+            {ohtMetadataList.map((meta) => (
+              <option value={meta.id} key={meta.id}>
+                {meta.id} · {getOhtPrimaryName(meta)}
               </option>
             ))}
           </ScadaSelect>
@@ -238,7 +242,7 @@ function OhtOverview() {
       {/* ======================================================== */}
       <section className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         {/* ---------------------------------------------------- */}
-        {/* Chart 2: Live Flow Across 26 OHTs (m³/h)             */}
+        {/* Chart 2: Live Flow Across OHTs (m³/h)                */}
         {/* ---------------------------------------------------- */}
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -366,7 +370,7 @@ function OhtOverview() {
         </div>
 
         {/* ---------------------------------------------------- */}
-        {/* Chart 3: Tank Level Distribution (26 OHTs)           */}
+        {/* Chart 3: Tank Level Distribution (OHTs)              */}
         {/* ---------------------------------------------------- */}
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-2 mb-2">

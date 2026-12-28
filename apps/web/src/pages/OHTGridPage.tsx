@@ -525,7 +525,16 @@ export const OHTGridPage: React.FC = () => {
     };
   }, [statusCounts]);
 
-  const sortLabel = GRID_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? 'Default (OHT-01..26)';
+  const defaultSortLabel =
+    tanks.length > 0
+      ? `Default (OHT-01..${String(tanks.length).padStart(2, '0')})`
+      : 'Default Order';
+  const getSortOptionLabel = (opt: (typeof GRID_SORT_OPTIONS)[number]) =>
+    opt.value === 'default' ? defaultSortLabel : opt.label;
+  const sortLabel =
+    sortBy === 'default'
+      ? defaultSortLabel
+      : (GRID_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? defaultSortLabel);
 
   return (
     <div className="space-y-4 pb-6 min-w-0">
@@ -731,7 +740,7 @@ export const OHTGridPage: React.FC = () => {
               >
                 {GRID_SORT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
-                    Sort: {opt.label}
+                    Sort: {getSortOptionLabel(opt)}
                   </option>
                 ))}
               </ScadaSelect>
@@ -933,7 +942,7 @@ export const OHTGridPage: React.FC = () => {
                           : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <span>{opt.label}</span>
+                      <span>{getSortOptionLabel(opt)}</span>
                       {sortBy === opt.value && <Check className="w-4 h-4 shrink-0" />}
                     </button>
                   ))}
@@ -965,7 +974,7 @@ export const OHTGridPage: React.FC = () => {
       )}
 
       {/* ======================================================== */}
-      {/* 3. 26 OHT CARDS GRID (1 / 2 / 3 / 4 Columns Fluid)        */}
+      {/* 3. OHT CARDS GRID (1 / 2 / 3 / 4 Columns Fluid)           */}
       {/* ======================================================== */}
       {filteredTanks.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center">

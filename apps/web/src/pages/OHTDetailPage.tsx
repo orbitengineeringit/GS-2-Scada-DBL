@@ -108,7 +108,7 @@ export function OHTDetailPage() {
 
   return (
     <div className="oht-process-page font-sans w-full max-w-[1380px] mx-auto min-w-0 overflow-x-hidden">
-      {/* 1. ROW 1: Breadcrumbs (Overview > 26 OHTs > OHT-01) */}
+      {/* 1. ROW 1: Breadcrumbs (Overview > N OHTs > OHT-01) */}
       <nav
         aria-label="Breadcrumb"
         className="flex flex-wrap items-center gap-y-1 text-xs sm:text-[13.5px] font-medium text-slate-600 dark:text-slate-400 mb-2 leading-tight"

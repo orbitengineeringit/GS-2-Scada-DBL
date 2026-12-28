@@ -64,7 +64,7 @@ export function useOhtMetadata(ohtId: OhtId): OhtMetadata {
 /**
  * Primary display name for an OHT:
  * Returns configured project name when distinct from ID (e.g. "OHT N 25 Hanspur", "OHT N03-01 Khimla", "OHT N07 Khetpaliya", "OHT N08-02 Jodmi", "OHT N14-1 Kundaliya", "OHT N18 Amarpura", "OHT N19 Kadikhurd", "OHT N28 Ratanpura", "OHT N03 Besla", "OHT N11 Bhagori", "OHT S24 Vishanya"),
- * otherwise returns the canonical OHT ID ("OHT-01" .. "OHT-26").
+ * otherwise returns the canonical OHT ID ("OHT-01" .. "OHT-N").
  */
 export function getOhtPrimaryName(meta: Pick<OhtMetadata, 'id' | 'name'>): string {
   const trimmedName = meta.name?.trim();
@@ -223,7 +223,8 @@ export type OhtLocationInput =
   | undefined;
 
 /**
- * Known field GPS coordinates for commissioned stations (OHT-01..OHT-26).
+ * Known field GPS coordinates for commissioned stations (OHT-01..OHT-26);
+ * newer stations are read dynamically from CONFIGURED_OHTS / API.
  * Acts as fallback until contracts/API populate `latitude` and `longitude` directly.
  */
 const FALLBACK_OHT_COORDINATES: Readonly<Partial<Record<string, OhtCoordinates>>> = {
