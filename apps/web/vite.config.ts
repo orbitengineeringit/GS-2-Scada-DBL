@@ -19,10 +19,11 @@ export default defineConfig({
     rollupOptions: {
       output: {
         // Avoid a separate RTT for every small shared icon or station helper.
-        onlyExplicitManualChunks: true,
+        // Keep onlyExplicitManualChunks disabled so shared deps (zod, zustand)
+        // never form a circular index <-> stations chunk with processSections.
         manualChunks(id) {
           if (
-            /\/node_modules\/(react|react-dom|react-router(-dom)?|@remix-run\/router|scheduler|lucide-react)\//.test(
+            /\/node_modules\/(react|react-dom|react-router(-dom)?|@remix-run\/router|scheduler|lucide-react|zod|zustand)\//.test(
               id,
             )
           )
