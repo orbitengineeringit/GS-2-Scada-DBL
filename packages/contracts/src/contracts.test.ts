@@ -33,9 +33,9 @@ import {
 } from './index.js';
 
 describe('Contracts & Schema Acceptance Verification', () => {
-  it('A06/A04: Exactly 27 configured OHT IDs OHT-01..OHT-27', () => {
-    expect(OHT_IDS).toHaveLength(27);
-    expect(CONFIGURED_OHTS).toHaveLength(27);
+  it('A06/A04: Exactly 28 configured OHT IDs OHT-01..OHT-28', () => {
+    expect(OHT_IDS).toHaveLength(28);
+    expect(CONFIGURED_OHTS).toHaveLength(28);
     expect(OHT_IDS[0]).toBe('OHT-01');
     expect(OHT_IDS[1]).toBe('OHT-02');
     expect(OHT_IDS[11]).toBe('OHT-12');
@@ -49,6 +49,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OHT_IDS[24]).toBe('OHT-25');
     expect(OHT_IDS[25]).toBe('OHT-26');
     expect(OHT_IDS[26]).toBe('OHT-27');
+    expect(OHT_IDS[27]).toBe('OHT-28');
     expect(CONFIGURED_OHTS[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -367,6 +368,19 @@ describe('Contracts & Schema Acceptance Verification', () => {
       active: true,
       displayOrder: 27,
     });
+    expect(CONFIGURED_OHTS[27]).toMatchObject({
+      id: 'OHT-28',
+      name: 'OHT J06 Lasur',
+      siteLabel: 'Lasur',
+      zone: 'Lasur',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.57877,
+      longitude: 75.065589,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 28,
+    });
 
     // GPS coordinates and canonical Google Maps URL helpers
     expect(getOhtCoordinates('OHT-01')).toEqual({ latitude: 24.447765, longitude: 75.189505 });
@@ -406,6 +420,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates(CONFIGURED_OHTS[25])).toEqual({ latitude: 24.407853, longitude: 75.372022 });
     expect(getOhtCoordinates('OHT-27')).toEqual({ latitude: 24.436334, longitude: 74.949697 });
     expect(getOhtCoordinates(CONFIGURED_OHTS[26])).toEqual({ latitude: 24.436334, longitude: 74.949697 });
+    expect(getOhtCoordinates('OHT-28')).toEqual({ latitude: 24.57877, longitude: 75.065589 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[27])).toEqual({ latitude: 24.57877, longitude: 75.065589 });
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -468,6 +484,9 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtGoogleMapsUrl('OHT-27')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.436334,74.949697'
     );
+    expect(getOhtGoogleMapsUrl('OHT-28')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.57877,75.065589'
+    );
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -511,10 +530,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
     // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder up to 9999
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-27',
-      name: 'OHT N63 Kanakheda',
-      siteLabel: 'Kanakheda',
-      displayOrder: 27,
+      id: 'OHT-28',
+      name: 'OHT J06 Lasur',
+      siteLabel: 'Lasur',
+      displayOrder: 28,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
     expect(
@@ -551,6 +570,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OhtIdSchema.safeParse('OHT-26').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-27').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-28').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-29').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-318').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-9999').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-00').success).toBe(false);

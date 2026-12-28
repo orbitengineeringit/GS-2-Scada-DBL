@@ -1,6 +1,6 @@
 # WebSCADA Standalone Client Handover Bundle
 
-This bundle deploys a self-contained, read-only 27-OHT WebSCADA stack (`app` + PostgreSQL 17 with `pgBackRest` PITR + optional `caddy` HTTPS reverse proxy) on any Linux server with Docker Engine and Docker Compose v2.
+This bundle deploys a self-contained, read-only 28-OHT WebSCADA stack (`app` + PostgreSQL 17 with `pgBackRest` PITR + optional `caddy` HTTPS reverse proxy) on any Linux server with Docker Engine and Docker Compose v2.
 
 > **Security Notice:** This handover bundle contains **zero DBL credentials, session secrets, database passwords, or TLS certificates**. You must generate fresh credentials for your environment before starting the stack.
 
