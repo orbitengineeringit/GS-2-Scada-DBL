@@ -74,7 +74,7 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
     vi.useRealTimers();
   });
 
-  it('supports new 318-OHT env defaults while keeping OHT-01..26 compatibility', () => {
+  it('supports new 318-OHT env defaults while keeping OHT-01..27 compatibility', () => {
     const parsed = parseEnv({ NODE_ENV: 'test' });
     expect(parsed.PROCESS_PERSIST_INTERVAL_MS).toBe(0); // test override preserved
     expect(parsed.PROCESS_DUAL_WRITE_COMPACT).toBe(true);
@@ -83,6 +83,7 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
     expect(parsed.SPOOL_MAX_BYTES).toBe(2_147_483_648);
     expect(parsed.MQTT_OHT25_TOPIC).toBe('dbl/oht/n15/sighdiyapipalya');
     expect(parsed.MQTT_OHT26_TOPIC).toBe('dbl/oht/n13/bharampura');
+    expect(parsed.MQTT_OHT27_TOPIC).toBe('dbl/oht/n63/kanakheda');
 
     const devProdInterval = parseEnv({
       NODE_ENV: 'development',
@@ -99,7 +100,7 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
     expect(OhtIdSchema.safeParse('OHT-XYZ').success).toBe(false);
 
     const store = new LiveTelemetryStore();
-    expect(store.getFleetSummary().totalOhts).toBe(26);
+    expect(store.getFleetSummary().totalOhts).toBe(27);
 
     const existingTs = new Date(Date.now() - 2000).toISOString();
     store.updateTelemetry(
@@ -156,7 +157,7 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
 
     const added = store.registerOhts(dynamicRows);
     expect(added).toBe(2);
-    expect(store.getFleetSummary().totalOhts).toBe(28);
+    expect(store.getFleetSummary().totalOhts).toBe(29);
     // Existing live tank state must NOT be cleared when registering new OHTs
     expect(store.getOhtState('OHT-01')?.metrics.level_pct).toBe(61.5);
     expect(ohtHasFlowMeter('OHT-317')).toBe(true);
@@ -193,11 +194,12 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
     expect(origResolve(liveTopic317)).toMatchObject({ allowed: true, expectedOhtId: 'OHT-317', isRtuTopic: true });
     expect(origResolve(wrongCaseTopic).allowed).toBe(false);
     expect(origResolve(unregisteredTopic).allowed).toBe(false);
-    // Exact casing of OHT-21, 24, 25, 26 preserved verbatim
+    // Exact casing of OHT-21, 24, 25, 26, 27 preserved verbatim
     expect(origResolve('dbl/oht/n62-2/piplon')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-21' });
     expect(origResolve('dbl/glmbr/25/tilsawra')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-24' });
     expect(origResolve('dbl/oht/n15/sighdiyapipalya')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-25' });
     expect(origResolve('dbl/oht/n13/bharampura')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-26' });
+    expect(origResolve('dbl/oht/n63/kanakheda')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-27' });
 
     // Handling a message on unregistered topic does nothing
     mqttGateway.handleMessage(unregisteredTopic, payload);
