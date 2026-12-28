@@ -116,13 +116,13 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(body.projectTitle).toBe('Gandhisagar Package');
     expect(body.district).toBe('District Neemuch, Madhya Pradesh');
     expect(body.systemName).toBe('DBL Gandhisagar SCADA');
-    expect(body.totalOhts).toBe(27);
+    expect(body.totalOhts).toBe(28);
 
     // Strict invariant: NO AMRUT anywhere in payload
     expect(response.payload.toLowerCase()).not.toContain('amrut');
   });
 
-  it('A04: Returns exactly 27 configured OHTs with authenticated session', async () => {
+  it('A04: Returns exactly 28 configured OHTs with authenticated session', async () => {
     const response = await server.inject({
       method: 'GET',
       url: '/api/v1/ohts',
@@ -133,7 +133,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     expect(response.statusCode).toBe(200);
     const ohts = JSON.parse(response.payload);
-    expect(ohts).toHaveLength(27);
+    expect(ohts).toHaveLength(28);
     expect(ohts[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -433,6 +433,18 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       hasFlowMeter: true,
     });
     expect(ohts[26].id).toBe('OHT-27');
+    expect(ohts[27]).toMatchObject({
+      id: 'OHT-28',
+      name: 'OHT J06 Lasur',
+      siteLabel: 'Lasur',
+      zone: 'Lasur',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.57877,
+      longitude: 75.065589,
+      hasFlowMeter: true,
+    });
+    expect(ohts[27].id).toBe('OHT-28');
 
     const snapshotRes = await server.inject({
       method: 'GET',
@@ -504,7 +516,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     // Fleet summary update
     const summary = liveTelemetryStore.getFleetSummary();
-    expect(summary.totalOhts).toBe(27);
+    expect(summary.totalOhts).toBe(28);
     expect(summary.validLevelCount).toBeGreaterThanOrEqual(1);
     expect(summary.fleetAverageLevelPct).toBeDefined();
   });
@@ -986,6 +998,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       { topic: env.MQTT_OHT25_TOPIC, ohtId: 'OHT-25' },
       { topic: env.MQTT_OHT26_TOPIC, ohtId: 'OHT-26' },
       { topic: env.MQTT_OHT27_TOPIC, ohtId: 'OHT-27' },
+      { topic: env.MQTT_OHT28_TOPIC, ohtId: 'OHT-28' },
     ]);
 
     const khimlaFieldPayload = JSON.stringify({
@@ -1664,7 +1677,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       topic: 'dbl/oht/n28/ratanpura',
       ohtId: 'OHT-09',
     });
-    expect(configuredRtuTopics).toHaveLength(27);
+    expect(configuredRtuTopics).toHaveLength(28);
     expect(configuredRtuTopics).toContainEqual({
       topic: 'dbl/oht/N07-1/Pipaldablock',
       ohtId: 'OHT-10',
@@ -1903,12 +1916,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(vishanyaNormalized.metrics.chlorine_mg_l).toBe(0.01);
     expect(vishanyaNormalized.metrics.temperature_c).toBe(21.7838);
 
-    // TelemetrySimulator constructs and ticks all 27 OHTs without crashing
+    // TelemetrySimulator constructs and ticks all 28 OHTs without crashing
     const simulator = new TelemetrySimulator();
     expect(() => simulator.tick()).not.toThrow();
   });
 
-  it('RTU-OHT20-23: Verbatim topics, live n62-2/piplon payload, n54/boradiyakala temperature="nan" & LT_level="-39", and 27-OHT simulator', async () => {
+  it('RTU-OHT20-23: Verbatim topics, live n62-2/piplon payload, n54/boradiyakala temperature="nan" & LT_level="-39", and 28-OHT simulator', async () => {
     const expectedNewTopics = [
       { ohtId: 'OHT-20', topic: 'dbl/oht/n62-1/rewali', ltMode: env.OHT20_LT_MODE, mult: env.OHT20_TOTALIZER_MULTIPLIER },
       { ohtId: 'OHT-21', topic: 'dbl/oht/n62-2/piplon', ltMode: env.OHT21_LT_MODE, mult: env.OHT21_TOTALIZER_MULTIPLIER },
@@ -1917,7 +1930,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     ] as const;
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(27);
+    expect(configured).toHaveLength(28);
     for (const item of expectedNewTopics) {
       expect(item.ltMode).toBe('inverted_pct');
       expect(item.mult).toBe(1);
@@ -2113,7 +2126,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(27);
+    expect(configured).toHaveLength(28);
     expect(configured).toContainEqual({
       topic: 'dbl/glmbr/25/tilsawra',
       ohtId: 'OHT-24',
@@ -2235,7 +2248,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(27);
+    expect(configured).toHaveLength(28);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n15/sighdiyapipalya',
       ohtId: 'OHT-25',
@@ -2357,7 +2370,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(27);
+    expect(configured).toHaveLength(28);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n13/bharampura',
       ohtId: 'OHT-26',
@@ -2479,7 +2492,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(27);
+    expect(configured).toHaveLength(28);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n63/kanakheda',
       ohtId: 'OHT-27',
@@ -2549,6 +2562,128 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       stagedHeightMeters: null,
       latitude: 24.436334,
       longitude: 74.949697,
+      hasFlowMeter: true,
+    });
+  });
+
+  it('RTU-OHT28: OHT-28 (OHT J06 Lasur) ingests live r_data on dbl/oht/j06/lasur with exact topic matching and optional offset/height env', async () => {
+    expect(env.MQTT_OHT28_TOPIC).toBe('dbl/oht/j06/lasur');
+    expect(env.OHT28_LT_MODE).toBe('inverted_pct');
+    expect(env.OHT28_TOTALIZER_MULTIPLIER).toBe(1);
+    expect(env.OHT28_LT_FULL_OFFSET_METERS).toBeUndefined();
+    expect(env.OHT28_LT_TANK_HEIGHT_METERS).toBeUndefined();
+
+    const blankEnv = parseEnv({
+      OHT28_LT_FULL_OFFSET_METERS: '',
+      OHT28_LT_TANK_HEIGHT_METERS: '',
+    });
+    expect(blankEnv.OHT28_LT_FULL_OFFSET_METERS).toBeUndefined();
+    expect(blankEnv.OHT28_LT_TANK_HEIGHT_METERS).toBeUndefined();
+
+    const overrideEnv = parseEnv({
+      OHT28_LT_FULL_OFFSET_METERS: '1.4',
+      OHT28_LT_TANK_HEIGHT_METERS: '4.2',
+      MQTT_OHT28_TOPIC: 'dbl/oht/j06/lasur',
+    });
+    expect(overrideEnv.OHT28_LT_FULL_OFFSET_METERS).toBe(1.4);
+    expect(overrideEnv.OHT28_LT_TANK_HEIGHT_METERS).toBe(4.2);
+
+    const origOffset = env.OHT28_LT_FULL_OFFSET_METERS;
+    const origHeight = env.OHT28_LT_TANK_HEIGHT_METERS;
+    try {
+      expect(getOhtCalibration('OHT-28')).toMatchObject({
+        ohtId: 'OHT-28',
+        topic: 'dbl/oht/j06/lasur',
+        defaultBootId: 'rtu-lasur',
+        ltMode: 'inverted_pct',
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: 1,
+      });
+      env.OHT28_LT_FULL_OFFSET_METERS = 1.4;
+      env.OHT28_LT_TANK_HEIGHT_METERS = 4.2;
+      expect(getOhtCalibration('OHT-28')).toMatchObject({
+        ltFullOffsetMeters: 1.4,
+        ltTankHeightMeters: 4.2,
+      });
+    } finally {
+      env.OHT28_LT_FULL_OFFSET_METERS = origOffset;
+      env.OHT28_LT_TANK_HEIGHT_METERS = origHeight;
+    }
+
+    const configured = getConfiguredRtuTopics();
+    expect(configured).toHaveLength(28);
+    expect(configured).toContainEqual({
+      topic: 'dbl/oht/j06/lasur',
+      ohtId: 'OHT-28',
+    });
+
+    // Strict exact match: typo or wrong case must NOT route to OHT-28
+    const typoTopic = mqttGateway.normalizeTopicPayload('dbl/oht/j06/lasoor', {
+      params: { dir: 'up', id: '00601924123100033032', r_data: [{ name: 'LT_level', value: '50', err: '0' }] },
+    });
+    expect(typoTopic.device_id).toBe('OHT-01');
+    const wrongCase = mqttGateway.normalizeTopicPayload('dbl/oht/j06/Lasur', {
+      params: { dir: 'up', id: '00601924123100033032', r_data: [{ name: 'LT_level', value: '50', err: '0' }] },
+    });
+    expect(wrongCase.device_id).toBe('OHT-01');
+
+    // Verified live r_data schema from dbl/oht/j06/lasur (RTU 00601924123100033032)
+    mqttGateway.handleMessage(
+      env.MQTT_OHT28_TOPIC,
+      Buffer.from(
+        JSON.stringify({
+          params: {
+            dir: 'up',
+            id: '00601924123100033032',
+            r_data: [
+              { name: 'LT_level', value: '95', err: '0' },
+              { name: 'flow_rate', value: '0', err: '0' },
+              { name: 'totalizer', value: '0', err: '0' },
+              { name: 'chlorine', value: '0.01', err: '0' },
+              { name: 'temperature', value: '20.8096', err: '0' },
+            ],
+          },
+        }),
+        'utf8'
+      )
+    );
+
+    const lasurState = liveTelemetryStore.getOhtState('OHT-28');
+    expect(lasurState?.status).toBe('LIVE');
+    expect(lasurState?.bootId).toBe('00601924123100033032');
+    expect(lasurState?.metrics.level_pct).toBe(5);
+    expect(lasurState?.quality.level_pct).toBe('good');
+    expect(lasurState?.metrics.flow_m3h).toBe(0);
+    expect(lasurState?.quality.flow_m3h).toBe('good');
+    expect(lasurState?.metrics.totalizer_m3).toBe(0);
+    expect(lasurState?.quality.totalizer_m3).toBe('good');
+    expect(lasurState?.metrics.chlorine_mg_l).toBe(0.01);
+    expect(lasurState?.quality.chlorine_mg_l).toBe('good');
+    expect(lasurState?.metrics.temperature_c).toBe(20.8096);
+    expect(lasurState?.quality.temperature_c).toBe('good');
+
+    await mqttGateway.flushPendingWrites();
+    const oht28Record = [...scadaDb.minuteRecords].reverse().find((r) => r.oht_id === 'OHT-28');
+    expect(oht28Record).toBeDefined();
+    expect(oht28Record?.level_pct_avg).toBe(5);
+    expect(oht28Record?.flow_m3h_avg).toBe(0);
+    expect(oht28Record?.flow_m3h_min).toBe(0);
+    expect(oht28Record?.flow_m3h_max).toBe(0);
+    expect(oht28Record?.last_totalizer_m3).toBe(0);
+    expect(oht28Record?.chlorine_mg_l_avg).toBe(0.01);
+    expect(oht28Record?.temperature_c_avg).toBe(20.81);
+    expect(oht28Record?.quality_coverage).toBe('good');
+
+    expect(scadaDb.getOhtById('OHT-28')).toMatchObject({
+      id: 'OHT-28',
+      name: 'OHT J06 Lasur',
+      siteLabel: 'Lasur',
+      zone: 'Lasur',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.57877,
+      longitude: 75.065589,
       hasFlowMeter: true,
     });
   });

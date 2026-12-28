@@ -28,6 +28,7 @@ export const OHT_IDS = [
   'OHT-25',
   'OHT-26',
   'OHT-27',
+  'OHT-28',
 ] as const;
 
 export type ConfiguredOhtId = (typeof OHT_IDS)[number];
@@ -407,6 +408,19 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     hasFlowMeter: true,
     active: true,
     displayOrder: 27,
+  },
+  {
+    id: 'OHT-28',
+    name: 'OHT J06 Lasur',
+    siteLabel: 'Lasur',
+    zone: 'Lasur',
+    capacityKl: null,
+    stagedHeightMeters: null,
+    latitude: 24.57877,
+    longitude: 75.065589,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 28,
   },
 ] as const;
 
