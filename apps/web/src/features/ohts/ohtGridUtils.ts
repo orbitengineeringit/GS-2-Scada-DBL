@@ -1,4 +1,4 @@
-import type { OhtId, OhtLiveState, OhtMetadata } from '@dbl-scada/contracts';
+import { CONFIGURED_OHTS, type OhtId, type OhtLiveState, type OhtMetadata } from '@dbl-scada/contracts';
 import { getOhtPrimaryName, isFlowMeterSupported } from './ohtMetadata.js';
 
 export type GridStatusFilter = 'All' | 'Live' | 'Demo' | 'Stale' | 'Offline' | 'Has Alarms';
@@ -34,7 +34,7 @@ export const GRID_LEVEL_BAND_OPTIONS: readonly GridLevelBandFilter[] = [
 ];
 
 export const GRID_SORT_OPTIONS: readonly { value: GridSortOption; label: string }[] = [
-  { value: 'default', label: 'Default (OHT-01..26)' },
+  { value: 'default', label: `Default (OHT-01..${String(CONFIGURED_OHTS.length).padStart(2, '0')})` },
   { value: 'live-first', label: 'Live & Active First' },
   { value: 'name-asc', label: 'Name (A-Z)' },
   { value: 'level-desc', label: 'Level (High to Low)' },

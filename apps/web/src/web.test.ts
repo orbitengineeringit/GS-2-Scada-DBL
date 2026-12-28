@@ -1916,7 +1916,7 @@ describe('SCADA UI Engineering Verification', () => {
     expect(oht04Html).not.toContain('Stopped');
   });
 
-  it('Google Maps Location Links: exact OHT-01..OHT-26 URLs and multicolor pin SVG SSR', async () => {
+  it('Google Maps Location Links: exact configured OHT URLs and multicolor pin SVG SSR', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const fs = await import('node:fs');
@@ -3096,7 +3096,7 @@ it('Phase 4 318-OHT scaling: applyDelta summary guard, Top-20 flow cap, compact 
 
   // 1. applyDelta keeps prior fleetSummary when summary is omitted/throttled
   const sentinelSummary = {
-    totalOhts: 26 as const,
+    totalOhts: OHT_IDS.length,
     onlineCount: 5,
     validLevelCount: 5,
     fleetAverageLevelPct: 62.5,
@@ -3170,6 +3170,7 @@ it('Phase 4 318-OHT scaling: applyDelta summary guard, Top-20 flow cap, compact 
 
   // 4. Compact switcher threshold (> 30 tanks)
   expect(shouldUseCompactOhtSwitcher(26)).toBe(false);
+  expect(shouldUseCompactOhtSwitcher(27)).toBe(false);
   expect(shouldUseCompactOhtSwitcher(30)).toBe(false);
   expect(shouldUseCompactOhtSwitcher(31)).toBe(true);
   expect(shouldUseCompactOhtSwitcher(318)).toBe(true);
@@ -3247,4 +3248,99 @@ it('Phase 4 318-OHT scaling: applyDelta summary guard, Top-20 flow cap, compact 
 
   const historySrc = fs.readFileSync(path.join(srcRoot, 'pages/HistoryPage.tsx'), 'utf8');
   expect(historySrc).toContain('Ranges over 31 days across all OHTs use Hourly rollup');
+});
+
+it('Dynamic OHT count labels stay future-proof for 27..318 OHTs and null capacity/GPS links render cleanly', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { StaticRouter } = await import('react-router-dom/server');
+  const { processSections } = await import('./components/layout/processSections.js');
+  const { AnimatedTankHero } = await import('./components/scada/AnimatedTankHero.js');
+  const { PlantSummary } = await import('./pages/PlantOverview.js');
+  const { GoogleMapsLocationButton } = await import(
+    './components/scada/GoogleMapsLocationButton.js'
+  );
+  const { GRID_SORT_OPTIONS, buildOhtGridItem } = await import('./features/ohts/ohtGridUtils.js');
+  const { formatOhtCapacityKl, getOhtLocationInfo } = await import('./features/ohts/ohtMetadata.js');
+
+  const expectedCount = CONFIGURED_OHTS.length;
+  const ohtSection = processSections.find((s) => s.to === '/oht');
+  expect(ohtSection?.title).toBe(`${expectedCount} Overhead Tanks`);
+
+  const defaultSort = GRID_SORT_OPTIONS.find((opt) => opt.value === 'default');
+  expect(defaultSort?.label).toBe(`Default (OHT-01..${String(expectedCount).padStart(2, '0')})`);
+
+  for (const count of [27, 318]) {
+    const heroHtml = renderToStaticMarkup(
+      React.createElement(
+        StaticRouter,
+        { location: '/dashboard' },
+        React.createElement(AnimatedTankHero, {
+          brokerConnected: true,
+          storageHealthy: true,
+          summary: {
+            totalOhts: count,
+            onlineCount: 1,
+            validLevelCount: 1,
+            fleetAverageLevelPct: 50,
+            validChlorineCount: 1,
+            fleetAverageChlorine: 0.4,
+            totalInstantaneousFlow: 10,
+            totalAlarmsCount: 0,
+            unacknowledgedAlarmsCount: 0,
+            highPriorityAlarmsCount: 0,
+            lowPriorityAlarmsCount: 0,
+            timestamp: '2026-12-28T07:00:00.000Z',
+            isDemoFleet: false,
+          },
+        }),
+      ),
+    );
+    expect(heroHtml).toContain(`${count} Overhead Water Tanks (OHTs) Real-Time Monitoring`);
+    expect(heroHtml).toContain(`Explore ${count} OHTs Grid`);
+    expect(heroHtml).not.toContain('26 Overhead Water Tanks');
+    expect(heroHtml).not.toContain('Explore 26 OHTs Grid');
+  }
+
+  const summaryHtml = renderToStaticMarkup(
+    React.createElement(
+      StaticRouter,
+      { location: '/dashboard' },
+      React.createElement(PlantSummary, {
+        title: 'OHT',
+        status: 'LIVE',
+        rows: [['Online OHTs', `1 / ${expectedCount}`]],
+      }),
+    ),
+  );
+  expect(summaryHtml).toContain(`Explore ${expectedCount} OHTs`);
+
+  const pendingCapMeta = {
+    id: 'OHT-99' as const,
+    name: 'OHT N63 Test',
+    siteLabel: 'Test Site',
+    zone: 'Test Site',
+    capacityKl: null,
+    stagedHeightMeters: null,
+    latitude: 24.436334,
+    longitude: 74.949697,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 99,
+  };
+  expect(formatOhtCapacityKl(pendingCapMeta.capacityKl)).toBe('—');
+  const gridItem = buildOhtGridItem(pendingCapMeta, undefined);
+  expect(gridItem.capacityKl).toBeNull();
+  const loc = getOhtLocationInfo(pendingCapMeta);
+  expect(loc).toEqual({
+    latitude: 24.436334,
+    longitude: 74.949697,
+    mapsUrl: 'https://www.google.com/maps/search/?api=1&query=24.436334,74.949697',
+  });
+  const mapHtml = renderToStaticMarkup(
+    React.createElement(GoogleMapsLocationButton, { oht: pendingCapMeta, variant: 'pill' }),
+  );
+  expect(mapHtml).toContain('href="https://www.google.com/maps/search/?api=1&amp;query=24.436334,74.949697"');
+  expect(mapHtml).not.toContain('NaN');
+  expect(mapHtml).not.toContain('0 KL');
 });

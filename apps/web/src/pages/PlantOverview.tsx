@@ -24,6 +24,7 @@ import { intakeSource } from '../features/intake/IntakeRecords.js';
 import { ipsSource, title } from '../features/ips/ipsSource.js';
 import { wtpSource } from '../features/wtp/wtpSource.js';
 import { hasLiveData, plantStatus } from '../features/wtp/wtpReadings.js';
+import { useOhtMetadataStore } from '../features/ohts/ohtMetadata.js';
 import './plantOverview.css';
 
 type Plant = (typeof processSections)[number]['to'];
@@ -273,6 +274,7 @@ export function PlantSummary({
   children?: ReactNode;
 }) {
   const { plant, link, oht } = usePlantScope();
+  const ohtCount = useOhtMetadataStore((state) => state.ohts.length);
   return (
     <div className="plant-summary">
       <header>
@@ -282,7 +284,7 @@ export function PlantSummary({
           {displayStatus(status)}
         </span>
         <Link to={oht ? '/oht/' + oht : link(plant)}>
-          Explore {plant === '/oht' && !oht ? '26 OHTs' : title}{' '}
+          Explore {plant === '/oht' && !oht ? `${ohtCount} OHTs` : title}{' '}
           <ArrowUpRight size={16} />
         </Link>
       </header>

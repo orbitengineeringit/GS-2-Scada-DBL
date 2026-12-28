@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { OhtId, OhtLiveState } from '@dbl-scada/contracts';
+import { CONFIGURED_OHTS, type OhtId, type OhtLiveState } from '@dbl-scada/contracts';
 
 const mockOhts: Partial<Record<OhtId, OhtLiveState & { lastDataAt?: string | null }>> = {
   'OHT-01': {
@@ -120,8 +120,26 @@ describe('OHTGridPage offline Last data timestamp', () => {
     expect(card03).not.toContain('IST IST');
     expect(card03).toContain('Just now');
     expect(html).toContain('aria-label="OHT grid pagination"');
-    expect(html).toContain('Showing 1–26 of 26 OHTs');
+    expect(html).toContain(`Showing 1–${CONFIGURED_OHTS.length} of ${CONFIGURED_OHTS.length} OHTs`);
     expect(html).not.toContain('aria-label="Next OHT page"');
+  });
+
+  it('paginates 27 OHTs cleanly at default 48/page and 24/page', () => {
+    const items = Array.from({ length: 27 }, (_, i) => i + 1);
+    const pDefault = paginateOhtItems(items, 1, DEFAULT_GRID_PAGE_SIZE);
+    expect(pDefault.totalPages).toBe(1);
+    expect(pDefault.startIndex).toBe(0);
+    expect(pDefault.endIndex).toBe(27);
+    expect(pDefault.pageItems).toHaveLength(27);
+
+    const p24Page1 = paginateOhtItems(items, 1, 24);
+    expect(p24Page1.totalPages).toBe(2);
+    expect(p24Page1.endIndex).toBe(24);
+
+    const p24Page2 = paginateOhtItems(items, 2, 24);
+    expect(p24Page2.startIndex).toBe(24);
+    expect(p24Page2.endIndex).toBe(27);
+    expect(p24Page2.pageItems).toHaveLength(3);
   });
 
   it('paginates 318 OHTs into 7 pages at default 48/page and clamps/handles All', () => {
@@ -151,6 +169,7 @@ describe('OHTGridPage offline Last data timestamp', () => {
 
     expect(shouldShowGridPagination(24, 24, 48)).toBe(false);
     expect(shouldShowGridPagination(26, 26, 48)).toBe(true);
+    expect(shouldShowGridPagination(27, 27, 48)).toBe(true);
     expect(shouldShowGridPagination(318, 20, 'all')).toBe(true);
     expect(shouldShowGridPagination(318, 318, 48)).toBe(true);
   });
