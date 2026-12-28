@@ -148,6 +148,7 @@ const RawEnvSchema = z.object({
   MQTT_OHT24_TOPIC: z.string().min(1).default('dbl/glmbr/25/tilsawra'),
   MQTT_OHT25_TOPIC: z.string().min(1).default('dbl/oht/n15/sighdiyapipalya'),
   MQTT_OHT26_TOPIC: z.string().min(1).default('dbl/oht/n13/bharampura'),
+  MQTT_OHT27_TOPIC: z.string().min(1).default('dbl/oht/n63/kanakheda'),
   MQTT_USERNAME: z.string().optional(),
   MQTT_PASSWORD: z.string().optional(),
   MQTT_CA_FILE: z.string().optional(),
@@ -305,6 +306,19 @@ const RawEnvSchema = z.object({
   ),
   OHT26_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
 
+  // OHT-27 (OHT N63 Kanakheda) Level Transmitter (LT_level) & Totalizer Calibration
+  // Live topic dbl/oht/n63/kanakheda verified; multiplier=1 pending site totalizer verification
+  OHT27_LT_MODE: LtModeSchema.default('inverted_pct'),
+  OHT27_LT_FULL_OFFSET_METERS: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().finite().nonnegative().optional(),
+  ),
+  OHT27_LT_TANK_HEIGHT_METERS: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().finite().positive().optional(),
+  ),
+  OHT27_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
+
   // Operational Chlorine Analyzer Range (ppm / mg/L)
   CHLORINE_RANGE_MIN_PPM: z.coerce.number().finite().min(0).max(20).default(0),
   CHLORINE_RANGE_MAX_PPM: z.coerce.number().finite().positive().max(20).default(5),
@@ -414,6 +428,7 @@ export interface Env {
   MQTT_OHT24_TOPIC: string;
   MQTT_OHT25_TOPIC: string;
   MQTT_OHT26_TOPIC: string;
+  MQTT_OHT27_TOPIC: string;
   MQTT_USERNAME?: string;
   MQTT_PASSWORD?: string;
   MQTT_CA_FILE?: string;
@@ -478,6 +493,10 @@ export interface Env {
   OHT26_LT_FULL_OFFSET_METERS?: number;
   OHT26_LT_TANK_HEIGHT_METERS?: number;
   OHT26_TOTALIZER_MULTIPLIER: number;
+  OHT27_LT_MODE: LtMode;
+  OHT27_LT_FULL_OFFSET_METERS?: number;
+  OHT27_LT_TANK_HEIGHT_METERS?: number;
+  OHT27_TOTALIZER_MULTIPLIER: number;
   CHLORINE_RANGE_MIN_PPM: number;
   CHLORINE_RANGE_MAX_PPM: number;
   FRESHNESS_STALE_SECONDS: number;

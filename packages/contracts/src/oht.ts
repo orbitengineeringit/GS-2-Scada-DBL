@@ -27,6 +27,7 @@ export const OHT_IDS = [
   'OHT-24',
   'OHT-25',
   'OHT-26',
+  'OHT-27',
 ] as const;
 
 export type ConfiguredOhtId = (typeof OHT_IDS)[number];
@@ -393,6 +394,19 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     hasFlowMeter: true,
     active: true,
     displayOrder: 26,
+  },
+  {
+    id: 'OHT-27',
+    name: 'OHT N63 Kanakheda',
+    siteLabel: 'Kanakheda',
+    zone: 'Kanakheda',
+    capacityKl: null,
+    stagedHeightMeters: null,
+    latitude: 24.436334,
+    longitude: 74.949697,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 27,
   },
 ] as const;
 
