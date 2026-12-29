@@ -286,6 +286,7 @@ const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = [
   'OHT-27',
   'OHT-28',
   'OHT-29',
+  'OHT-30',
 ];
 
 /**
@@ -584,6 +585,16 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltTankHeightMeters: env.OHT29_LT_TANK_HEIGHT_METERS ?? env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT29_TOTALIZER_MULTIPLIER,
       };
+    case 'OHT-30':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT30_TOPIC,
+        defaultBootId: 'rtu-lolpura',
+        ltMode: env.OHT30_LT_MODE,
+        ltFullOffsetMeters: env.OHT30_LT_FULL_OFFSET_METERS ?? env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT30_LT_TANK_HEIGHT_METERS ?? env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT30_TOTALIZER_MULTIPLIER,
+      };
     default:
       return {
         ohtId,
@@ -680,7 +691,7 @@ class MqttGateway {
 
   private rebuildTopicMap(): void {
     const nextMap = new Map<string, OhtCalibrationConfig>();
-    // Seed OHT-01..29 from env first (exact casing preserved)
+    // Seed OHT-01..30 from env first (exact casing preserved)
     for (const ohtId of CALIBRATED_RTU_OHT_IDS) {
       const cfg = getOhtCalibration(ohtId);
       const override = this.registryById.get(ohtId);
@@ -692,7 +703,7 @@ class MqttGateway {
         nextMap.set(cfg.topic, effective);
       }
     }
-    // Add all DB-registered OHTs (including OHT-30..9999)
+    // Add all DB-registered OHTs (including OHT-31..9999)
     for (const cfg of this.registryById.values()) {
       if (cfg.topic) {
         nextMap.set(cfg.topic, cfg);

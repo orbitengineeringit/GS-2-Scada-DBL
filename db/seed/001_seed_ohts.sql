@@ -1,10 +1,11 @@
--- Seed file: exactly 29 OHTs for DBL Gandhisagar Package, Dist. Neemuch
+-- Seed file: exactly 30 OHTs for DBL Gandhisagar Package, Dist. Neemuch
 -- OHT-24 (OHT GLMBR-25 Tilsawra): RTU 00601924123100050382, GPS 24.573347, 75.098884 (Tilsawra, MP 458110, Plus Code H3fx+fp)
 -- OHT-25 (OHT N15 Pipliya Singhadiya): RTU 00601924123100040574, GPS 24.408064, 75.327239 (Pipliya Singhadiya, MP 458116, Plus Code C85g+cr9), Excel: N15 | 210 KL | Container 4300 | Over Flow 3800 | CIS
 -- OHT-26 (OHT N13 Bharampura): RTU 00601924123100050569, GPS 24.407853, 75.372022 (Bharmpura, MP 458118, Plus Code C94c+xpx), Excel: N13 | 60 KL | Container 3650 | Over Flow 3150 | CIS
 -- OHT-27 (OHT N63 Kanakheda): RTU 00601924123100046746, GPS 24.436334, 74.949697 (Kanakheda), topic dbl/oht/n63/kanakheda, capacity pending (not in Excel sheets)
 -- OHT-28 (OHT J06 Lasur): RTU 00601924123100033032, GPS 24.57877, 75.065589 (GPS Map Camera stamp: H3h8+76, Kherkheda, Madhya Pradesh 458220), topic dbl/oht/j06/lasur, capacity pending (not in Excel sheets)
 -- OHT-29 (OHT N76 Dansiya): Excel ESR row 171 zone OHMBR-4 (survey 24.40492, 74.98638), GPS 24.404887, 74.986453 (GPS Map Camera photo 29/12/2026 11:54 AM IST, Cx3p+fx3, Dansiya, MP 458441), topic dbl/oht/n76/dansiya, capacity pending (not in Capacity Excel Sheet1)
+-- OHT-30 (OHT N68 Lolpura): Excel ESR row 166 zone OHMBR-4 (survey 24.50853, 74.91364), GPS 24.508697, 74.913619 (GPS Map Camera photo 29/12/2026 02:29 PM IST, Neemuch - Ratangarh Rd, Lolpura, MP 458441), topic dbl/oht/n68/lolpura, capacity pending (not in Capacity Excel Sheet1)
 -- Verified Capacity Excel (Sheet1) backfill applied to OHT-07, OHT-09, OHT-11, OHT-12, OHT-13, OHT-16, OHT-18, OHT-19, OHT-23, OHT-25, OHT-26
 INSERT INTO ohts (id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order)
 VALUES 
@@ -36,7 +37,8 @@ VALUES
   ('OHT-26', 'OHT N13 Bharampura', 'Bharampura', 'Bharampura', 60.0, 12.0, TRUE, 26),
   ('OHT-27', 'OHT N63 Kanakheda', 'Kanakheda', 'Kanakheda', NULL, NULL, TRUE, 27),
   ('OHT-28', 'OHT J06 Lasur', 'Lasur', 'Lasur', NULL, NULL, TRUE, 28),
-  ('OHT-29', 'OHT N76 Dansiya', 'Dansiya', 'Dansiya', NULL, NULL, TRUE, 29)
+  ('OHT-29', 'OHT N76 Dansiya', 'Dansiya', 'Dansiya', NULL, NULL, TRUE, 29),
+  ('OHT-30', 'OHT N68 Lolpura', 'Lolpura', 'Lolpura', NULL, NULL, TRUE, 30)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   site_label = EXCLUDED.site_label,
