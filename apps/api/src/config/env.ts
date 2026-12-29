@@ -144,7 +144,7 @@ const RawEnvSchema = z.object({
   MQTT_OHT20_TOPIC: z.string().min(1).default('dbl/oht/n62-1/rewali'),
   MQTT_OHT21_TOPIC: z.string().min(1).default('dbl/oht/n62-2/piplon'),
   MQTT_OHT22_TOPIC: z.string().min(1).default('dbl/oht/n64/girdoda'),
-  MQTT_OHT23_TOPIC: z.string().min(1).default('dbl/oht/n54/boradiyakala'),
+  MQTT_OHT23_TOPIC: z.string().min(1).default('dbl/oht/n65/borkhedikalan'),
   MQTT_OHT24_TOPIC: z.string().min(1).default('dbl/glmbr/25/tilsawra'),
   MQTT_OHT25_TOPIC: z.string().min(1).default('dbl/oht/n15/sighdiyapipalya'),
   MQTT_OHT26_TOPIC: z.string().min(1).default('dbl/oht/n13/bharampura'),
@@ -266,7 +266,7 @@ const RawEnvSchema = z.object({
   OHT22_LT_MODE: LtModeSchema.default('inverted_pct'),
   OHT22_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
 
-  // OHT-23 (OHT N54 Boradiyakala) Level Transmitter (LT_level) & Totalizer Calibration
+  // OHT-23 (OHT N65 Boradiyakala) Level Transmitter (LT_level) & Totalizer Calibration
   OHT23_LT_MODE: LtModeSchema.default('inverted_pct'),
   OHT23_TOTALIZER_MULTIPLIER: z.coerce.number().finite().positive().default(1),
 

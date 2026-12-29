@@ -307,7 +307,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     });
     expect(CONFIGURED_OHTS[22]).toMatchObject({
       id: 'OHT-23',
-      name: 'OHT N54 Boradiyakala',
+      name: 'OHT N65 Boradiyakala',
       siteLabel: 'Boradiyakala',
       zone: 'Boradiyakala',
       capacityKl: 160,

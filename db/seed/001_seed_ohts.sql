@@ -31,7 +31,7 @@ VALUES
   ('OHT-20', 'OHT N62-1 Rewali', 'Rewali', 'Rewali', NULL, NULL, TRUE, 20),
   ('OHT-21', 'OHT N62-2 Piplon', 'Piplon', 'Piplon', NULL, NULL, TRUE, 21),
   ('OHT-22', 'OHT N64 Girdoda', 'Girdoda', 'Girdoda', NULL, NULL, TRUE, 22),
-  ('OHT-23', 'OHT N54 Boradiyakala', 'Boradiyakala', 'Boradiyakala', 160.0, 12.0, TRUE, 23),
+  ('OHT-23', 'OHT N65 Boradiyakala', 'Boradiyakala', 'Boradiyakala', 160.0, 12.0, TRUE, 23),
   ('OHT-24', 'OHT GLMBR-25 Tilsawra', 'Tilsawra', 'Tilsawra', NULL, NULL, TRUE, 24),
   ('OHT-25', 'OHT N15 Pipliya Singhadiya', 'Pipliya Singhadiya', 'Pipliya Singhadiya', 210.0, 12.0, TRUE, 25),
   ('OHT-26', 'OHT N13 Bharampura', 'Bharampura', 'Bharampura', 60.0, 12.0, TRUE, 26),

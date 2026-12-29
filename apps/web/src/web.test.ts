@@ -1951,7 +1951,7 @@ describe('SCADA UI Engineering Verification', () => {
       { id: 'OHT-20', name: 'OHT N62-1 Rewali', lat: 24.461282, lng: 74.972202 },
       { id: 'OHT-21', name: 'OHT N62-2 Piplon', lat: 24.475214, lng: 74.979919 },
       { id: 'OHT-22', name: 'OHT N64 Girdoda', lat: 24.459778, lng: 74.94631 },
-      { id: 'OHT-23', name: 'OHT N54 Boradiyakala', lat: 24.4598, lng: 74.94595 },
+      { id: 'OHT-23', name: 'OHT N65 Boradiyakala', lat: 24.4598, lng: 74.94595 },
     ] as const;
 
     expect(expectedCoords).toHaveLength(23);

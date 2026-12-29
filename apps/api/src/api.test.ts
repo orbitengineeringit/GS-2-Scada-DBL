@@ -375,7 +375,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     });
     expect(ohts[22]).toMatchObject({
       id: 'OHT-23',
-      name: 'OHT N54 Boradiyakala',
+      name: 'OHT N65 Boradiyakala',
       siteLabel: 'Boradiyakala',
       zone: 'Boradiyakala',
       capacityKl: 160,
@@ -1947,12 +1947,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(() => simulator.tick()).not.toThrow();
   });
 
-  it('RTU-OHT20-23: Verbatim topics, live n62-2/piplon payload, n54/boradiyakala temperature="nan" & LT_level="-39", and 30-OHT simulator', async () => {
+  it('RTU-OHT20-23: Verbatim topics, live n62-2/piplon payload, n65/borkhedikalan temperature="nan" & LT_level="-39", and 30-OHT simulator', async () => {
     const expectedNewTopics = [
       { ohtId: 'OHT-20', topic: 'dbl/oht/n62-1/rewali', ltMode: env.OHT20_LT_MODE, mult: env.OHT20_TOTALIZER_MULTIPLIER },
       { ohtId: 'OHT-21', topic: 'dbl/oht/n62-2/piplon', ltMode: env.OHT21_LT_MODE, mult: env.OHT21_TOTALIZER_MULTIPLIER },
       { ohtId: 'OHT-22', topic: 'dbl/oht/n64/girdoda', ltMode: env.OHT22_LT_MODE, mult: env.OHT22_TOTALIZER_MULTIPLIER },
-      { ohtId: 'OHT-23', topic: 'dbl/oht/n54/boradiyakala', ltMode: env.OHT23_LT_MODE, mult: env.OHT23_TOTALIZER_MULTIPLIER },
+      { ohtId: 'OHT-23', topic: 'dbl/oht/n65/borkhedikalan', ltMode: env.OHT23_LT_MODE, mult: env.OHT23_TOTALIZER_MULTIPLIER },
     ] as const;
 
     const configured = getConfiguredRtuTopics();
@@ -2034,13 +2034,13 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(girdodaNormalized.metrics.level_pct).toBe(50);
     expect(girdodaNormalized.metrics.flow_m3h).toBe(0);
 
-    // OHT-23 (N54 Boradiyakala): temperature="nan" safely converts to null/missing without throw or warning spam; LT_level="-39" clamps to 100 uncertain
+    // OHT-23 (N65 Boradiyakala, RTU 00601924123100043927 on dbl/oht/n65/borkhedikalan): temperature="nan" safely converts to null/missing without throw or warning spam; LT_level="-39" clamps to 100 uncertain
     const warnSpy = vi.spyOn(console, 'warn');
     try {
       const boradiyakalaPayload = JSON.stringify({
         params: {
           dir: 'up',
-          id: '00601924123100039903',
+          id: '00601924123100043927',
           r_data: [
             { name: 'LT_level', value: '-39', err: '0' },
             { name: 'flow_rate', value: '18.25', err: '0' },
