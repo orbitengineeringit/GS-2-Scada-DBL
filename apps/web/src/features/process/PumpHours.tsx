@@ -1,6 +1,7 @@
 import type { PumpHoursReport } from '@dbl-scada/contracts';
 import { ScadaSelect } from '../../components/ScadaSelect.js';
 import { formatIst } from '../intake/readings.js';
+import { getWaterfallRowProps } from './waterfallRows.js';
 
 export const pumpPeriods = {
   range: 'Selected range',
@@ -97,9 +98,9 @@ export function PumpHoursTable({
               </th>
             </tr>
           </thead>
-          <tbody>
-            {report.records.map((row) => (
-              <tr key={row.periodStart + row.signal}>
+          <tbody key={`${group}|${report.records[0]?.periodStart ?? 'empty'}|${report.records.length}`}>
+            {report.records.map((row, index) => (
+              <tr key={row.periodStart + row.signal} {...getWaterfallRowProps(index)}>
                 <th scope="row">
                   {row.label}
                   {group !== 'range' && (

@@ -28,6 +28,7 @@ import {
   type ResolutionType,
 } from '../features/process/ReportControls.js';
 import { ReportSections } from '../features/process/ReportSheet.js';
+import { getWaterfallRowProps } from '../features/process/waterfallRows.js';
 import { useLiveTelemetryStore } from '../features/live/useLiveTelemetry.js';
 import { ReportEmailPanel } from '../features/process/ReportEmailPanel.js';
 import { OhtAssetSelector } from '../components/scada/OhtAssetSelector.js';
@@ -133,12 +134,14 @@ function getTodayIstDate(): string {
   return ist.toISOString().slice(0, 10);
 }
 
+const totalizerFormatter = new Intl.NumberFormat('en-IN', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
 function formatTotalizerNumber(val: number | null | undefined): string {
   if (val === null || val === undefined || !Number.isFinite(val)) return '—';
-  return Number(val.toFixed(1)).toLocaleString('en-IN', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
+  return totalizerFormatter.format(val);
 }
 
 export const ALL_OHTS_HOURLY_GUARDRAIL_DAYS = 31;
@@ -574,11 +577,27 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
 
   // The server orders the entire filtered range before applying its cursor.
   const totalLoaded = records.length;
-  const totalCount = Math.max(totalEstimated, totalLoaded);
+  const totalCount = useMemo(
+    () => Math.max(totalEstimated, totalLoaded),
+    [totalEstimated, totalLoaded],
+  );
   const loadedPages = Math.max(1, Math.ceil(totalLoaded / pageSize));
   const startIndex = (currentPage - 1) * pageSize;
-  const displayedRecords = records.slice(startIndex, startIndex + pageSize);
+  const displayedRecords = useMemo(
+    () => records.slice(startIndex, startIndex + pageSize),
+    [records, startIndex, pageSize],
+  );
   const endRecord = Math.min(startIndex + displayedRecords.length, totalLoaded);
+  const rowsBatchKey = [
+    selectedOht,
+    preset,
+    effectiveInterval,
+    sort.value,
+    currentPage,
+    pageSize,
+    displayedRecords[0]?.id ?? 'empty',
+    displayedRecords.length,
+  ].join('|');
 
   const goToPage = (page: number) => {
     if (records.length) setFetchError(null);
@@ -749,7 +768,6 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
           </div>
         )}
         <div
-          key={selectedOht + '-' + currentPage}
           role="region"
           aria-label="Historical telemetry records table"
           aria-busy={loading || loadingMore}
@@ -791,37 +809,48 @@ export const OhtHistory = ({ embedded = false }: { embedded?: boolean }) => {
                 })}
               </tr>
             </thead>
-            <tbody>
-              {displayedRecords.map((r) => {
-                const meta = ohtMetadataMap[r.ohtId];
-                const showFlow = isFlowMeterSupported(meta ?? r.ohtId);
-                const { date, time } = formatOhtHistoryTimestamp(r.bucketAt, r.bucketAtIst);
-                return (
-                  <tr key={r.id}>
-                    <th scope="row">
-                      <time dateTime={r.bucketAt}>
-                        <span>{date}</span> {time}
-                      </time>
-                    </th>
-                    {showAsset && (
-                      <td title={meta ? getOhtSelectorLabel(meta) : r.ohtId}>
-                        {r.ohtId}
-                        {meta && getOhtSecondaryLabel(meta) !== r.ohtId && (
-                          <span className="hidden md:inline"> · {getOhtSecondaryLabel(meta)}</span>
-                        )}
+            <tbody key={rowsBatchKey}>
+              {loading && !displayedRecords.length
+                ? Array.from({ length: 8 }, (_, idx) => (
+                    <tr key={'skeleton-' + idx} aria-hidden="true">
+                      <td colSpan={activeColumns.length}>
+                        <span
+                          className="report-grid-skeleton-bar"
+                          style={{ width: `${92 - (idx % 3) * 8}%` }}
+                        />
                       </td>
-                    )}
-                    <td>{r.level_pct?.toFixed(1) ?? '—'}</td>
-                    <td>{r.chlorine_mg_l?.toFixed(3) ?? '—'}</td>
-                    {showFlowColumns && (
-                      <>
-                        <td>{showFlow ? (r.flow_m3h?.toFixed(1) ?? '—') : '—'}</td>
-                        <td>{showFlow ? formatTotalizerNumber(r.totalizer_m3) : '—'}</td>
-                      </>
-                    )}
-                  </tr>
-                );
-              })}
+                    </tr>
+                  ))
+                : displayedRecords.map((r, index) => {
+                    const meta = ohtMetadataMap[r.ohtId];
+                    const showFlow = isFlowMeterSupported(meta ?? r.ohtId);
+                    const { date, time } = formatOhtHistoryTimestamp(r.bucketAt, r.bucketAtIst);
+                    return (
+                      <tr key={r.id} {...getWaterfallRowProps(index)}>
+                        <th scope="row">
+                          <time dateTime={r.bucketAt}>
+                            <span>{date}</span> {time}
+                          </time>
+                        </th>
+                        {showAsset && (
+                          <td title={meta ? getOhtSelectorLabel(meta) : r.ohtId}>
+                            {r.ohtId}
+                            {meta && getOhtSecondaryLabel(meta) !== r.ohtId && (
+                              <span className="hidden md:inline"> · {getOhtSecondaryLabel(meta)}</span>
+                            )}
+                          </td>
+                        )}
+                        <td>{r.level_pct?.toFixed(1) ?? '—'}</td>
+                        <td>{r.chlorine_mg_l?.toFixed(3) ?? '—'}</td>
+                        {showFlowColumns && (
+                          <>
+                            <td>{showFlow ? (r.flow_m3h?.toFixed(1) ?? '—') : '—'}</td>
+                            <td>{showFlow ? formatTotalizerNumber(r.totalizer_m3) : '—'}</td>
+                          </>
+                        )}
+                      </tr>
+                    );
+                  })}
             </tbody>
           </table>
           {!loading && !fetchError && !displayedRecords.length && (

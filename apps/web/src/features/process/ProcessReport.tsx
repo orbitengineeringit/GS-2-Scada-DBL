@@ -159,13 +159,18 @@ export function ProcessReport<Id extends string>({
     }
   }, [asset, effectiveAsset, signal, activeSignal]);
   const section = tabs.find((s) => s.id === effectiveAsset);
-  const entries = tabs.map((s) => ({
-    ...s,
-    online: s.columns.some(
-      ({ id }) =>
-        available(state?.signals[id]) && state?.signals[id]?.status === 'LIVE',
-    ),
-  }));
+  const entries = useMemo(
+    () =>
+      tabs.map((s) => ({
+        ...s,
+        online: s.columns.some(
+          ({ id }) =>
+            available(state?.signals[id]) &&
+            state?.signals[id]?.status === 'LIVE',
+        ),
+      })),
+    [tabs, state],
+  );
   // A currently unmapped signal can still have an archive. Keep every section
   // accessible from Filters even when it has no corresponding live equipment.
   const visible = tabs.filter(

@@ -361,17 +361,56 @@ const MAX_RECONNECT_MS = 30000;
 // Gateway heartbeats arrive every five seconds. Discard an apparently open
 // stream after six missed heartbeats so transient delays do not flap live UI.
 export const STREAM_TIMEOUT_MS = 30000;
+export const RESUME_REFRESH_HIDDEN_MS = 15000;
 const NON_RETRYABLE_CLOSE_CODES = new Set([4401, 4403, 1008]);
+
+export type ResumeReconnectAction = 'none' | 'connect' | 'reconnect';
+
+export function shouldForceResumeReconnect(params: {
+  readyState: number | null;
+  authPaused: boolean;
+  hiddenDurationMs: number;
+  persisted: boolean;
+  msSinceLastFrame: number;
+  isOnline?: boolean;
+  streamTimeoutMs?: number;
+}): ResumeReconnectAction {
+  if (params.authPaused) return 'none';
+  if (params.readyState === null || params.readyState === 3) {
+    return 'connect';
+  }
+  if (params.readyState === 1) {
+    const timeoutMs = params.streamTimeoutMs ?? STREAM_TIMEOUT_MS;
+    if (
+      params.persisted ||
+      params.isOnline ||
+      params.hiddenDurationMs >= RESUME_REFRESH_HIDDEN_MS ||
+      params.msSinceLastFrame >= timeoutMs
+    ) {
+      return 'reconnect';
+    }
+  }
+  return 'none';
+}
+
+export interface InitLiveWebSocketOptions {
+  onResumeRefresh?: () => void;
+}
 
 let globalSocket: WebSocket | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-export function initLiveWebSocket(): () => void {
+export function initLiveWebSocket(options?: InitLiveWebSocketOptions): () => void {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = `${protocol}//${window.location.host}/api/v1/live`;
   let isDisposed = false;
+  let authPaused = false;
   let reconnectAttempt = 0;
   let lastFrameMs = Date.now();
+  let lastHiddenAtMs: number | null =
+    typeof document !== 'undefined' && document.visibilityState === 'hidden'
+      ? Date.now()
+      : null;
 
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
@@ -478,13 +517,15 @@ export function initLiveWebSocket(): () => void {
       };
 
       socket.onclose = (event) => {
+        const isCurrentSocket = globalSocket === socket;
         const isAuthFailure = NON_RETRYABLE_CLOSE_CODES.has(event.code);
-        if (globalSocket === socket) {
+        if (isCurrentSocket) {
           globalSocket = null;
           useLiveTelemetryStore.getState().setWsConnected(false, !isAuthFailure);
         }
-        if (isDisposed) return;
+        if (isDisposed || !isCurrentSocket) return;
         if (isAuthFailure) {
+          authPaused = true;
           console.warn(`[WS] Connection closed (${event.code}); automatic reconnect paused until re-authentication`);
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new Event(SCADA_UNAUTHORIZED_EVENT));
@@ -512,16 +553,89 @@ export function initLiveWebSocket(): () => void {
     }
   }
 
+  function clearPendingReconnect() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    reconnectAttempt = 0;
+  }
+
+  function handleResume(persisted: boolean, isOnline: boolean) {
+    if (isDisposed) return;
+    const now = Date.now();
+    const hiddenDurationMs = lastHiddenAtMs !== null ? Math.max(0, now - lastHiddenAtMs) : 0;
+    lastHiddenAtMs = null;
+
+    const socket = globalSocket;
+    const action = shouldForceResumeReconnect({
+      readyState: socket ? socket.readyState : null,
+      authPaused,
+      hiddenDurationMs,
+      persisted,
+      msSinceLastFrame: now - lastFrameMs,
+      isOnline,
+    });
+
+    if (action === 'connect') {
+      clearPendingReconnect();
+      lastFrameMs = now;
+      connect();
+    } else if (action === 'reconnect' && socket) {
+      clearPendingReconnect();
+      useLiveTelemetryStore.getState().setWsConnected(false, true);
+      globalSocket = null;
+      try {
+        socket.close(4001, 'Refreshing live snapshot on resume');
+      } catch {
+        // Ignore close error
+      }
+      lastFrameMs = now;
+      connect();
+    }
+
+    if (
+      action !== 'none' ||
+      persisted ||
+      isOnline ||
+      hiddenDurationMs >= RESUME_REFRESH_HIDDEN_MS
+    ) {
+      options?.onResumeRefresh?.();
+    }
+  }
+
+  function handleVisibilityChange() {
+    if (isDisposed) return;
+    if (document.visibilityState === 'hidden') {
+      lastHiddenAtMs = Date.now();
+      return;
+    }
+    handleResume(false, false);
+  }
+
+  function handlePageShow(event: Event) {
+    if (isDisposed) return;
+    const persisted = Boolean((event as PageTransitionEvent | undefined)?.persisted);
+    handleResume(persisted, false);
+  }
+
+  function handleOnline() {
+    if (isDisposed) return;
+    handleResume(false, true);
+  }
+
   const watchdog = window.setInterval(verifyStream, 5000);
-  document.addEventListener('visibilitychange', verifyStream);
-  window.addEventListener('pageshow', verifyStream);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener('pageshow', handlePageShow);
+  window.addEventListener('online', handleOnline);
   connect();
 
   return () => {
     isDisposed = true;
     window.clearInterval(watchdog);
-    document.removeEventListener('visibilitychange', verifyStream);
-    window.removeEventListener('pageshow', verifyStream);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener('pageshow', handlePageShow);
+    window.removeEventListener('online', handleOnline);
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;

@@ -6,6 +6,7 @@ import {
 import { formatIstDateTimeParts } from '../../design/tokens.js';
 import type { ProcessSource } from './ProcessRecords.js';
 import type { ReportSection } from './reportSections.js';
+import { getWaterfallRowProps } from './waterfallRows.js';
 
 type Reading<Id extends string> = Omit<IntakeRecord, 'signal'> & { signal: Id };
 
@@ -98,6 +99,9 @@ export function ProcessTable<Id extends string>({
   title: string;
 }) {
   const groups = useMemo(() => groupReadings(records), [records]);
+  const rowsBatchKey = columns
+    ? `w|${groups[0]?.[0] ?? 'empty'}|${groups.length}|${raw ? 1 : 0}`
+    : `l|${records[0]?.sampledAt ?? 'empty'}|${records[0]?.signal ?? ''}|${records.length}|${raw ? 1 : 0}`;
   const timeHeader = (
     <th scope="col">
       {raw ? 'Event time' : 'Interval start'} <small>IST</small>
@@ -118,9 +122,9 @@ export function ProcessTable<Id extends string>({
               ))}
             </tr>
           </thead>
-          <tbody>
-            {groups.map(([stamp, values]) => (
-              <tr key={stamp}>
+          <tbody key={rowsBatchKey}>
+            {groups.map(([stamp, values], index) => (
+              <tr key={stamp} {...getWaterfallRowProps(index)}>
                 <EventTime stamp={stamp} raw={raw} />
                 {columns.map(({ id }) => (
                   <ReadingCell key={id} row={values.get(id)} />
@@ -139,9 +143,9 @@ export function ProcessTable<Id extends string>({
               <th>Value</th>
             </tr>
           </thead>
-          <tbody>
-            {records.map((r) => (
-              <tr key={r.sampledAt + r.signal}>
+          <tbody key={rowsBatchKey}>
+            {records.map((r, index) => (
+              <tr key={r.sampledAt + r.signal} {...getWaterfallRowProps(index)}>
                 <EventTime stamp={r.sampledAt} raw={raw} />
                 <td>
                   {source.group?.(r.signal) ??

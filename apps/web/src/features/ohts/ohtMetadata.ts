@@ -37,7 +37,7 @@ export const useOhtMetadataStore = create<OhtMetadataStore>((set) => ({
 
 export async function fetchOhtMetadata(): Promise<void> {
   try {
-    const res = await apiFetch('/api/v1/ohts');
+    const res = await apiFetch('/api/v1/ohts', { cache: 'no-store' });
     if (!res.ok) return;
     const raw = await res.json();
     const parsed = OhtMetadataSchema.array().safeParse(raw);
