@@ -140,6 +140,7 @@ export const exportRoutes: FastifyPluginAsync = async (fastify) => {
       });
     }
 
+    reply.header('Cache-Control', 'no-store');
     return reply.send(job);
   });
 

@@ -26,6 +26,12 @@ const FORMULA_TRIGGER_REGEX = /^[=+\-@\t\r]|^[\s\u0000-\u001f]+[=+\-@]/;
 export function sanitizeSpreadsheetText(val: unknown): string {
   if (val === null || val === undefined) return '';
   const str = String(val);
+  if (str.length === 0) return '';
+  const first = str.charCodeAt(0);
+  // Fast path for ASCII digits and letters (cannot match formula triggers or leading spaces)
+  if ((first >= 48 && first <= 57) || (first >= 65 && first <= 122)) {
+    return str;
+  }
   if (FORMULA_TRIGGER_REGEX.test(str)) {
     return `'${str}`;
   }
@@ -237,6 +243,7 @@ class ExportWorker {
           ...request.query, preset: 'custom',
           from: first.queryBoundsUtc.from, to: first.queryBoundsUtc.to,
           cursor: page.nextCursor, limit: Math.min(10000, boundedLimit - count),
+          includeTotal: false,
         });
       }
       if (!request.query.cursor && count !== total)
@@ -287,6 +294,8 @@ class ExportWorker {
 
     writeStream.write(header);
 
+    const CSV_BATCH_LINES = 256;
+    let lines: string[] = [];
     for await (const r of records) {
       const row = includeFlowColumns
         ? [
@@ -305,7 +314,16 @@ class ExportWorker {
             sanitizeCsvCell(r.level_pct),
             sanitizeCsvCell(r.chlorine_mg_l),
           ];
-      if (!writeStream.write(`${row.join(',')}\n`)) {
+      lines.push(`${row.join(',')}\n`);
+      if (lines.length >= CSV_BATCH_LINES) {
+        if (!writeStream.write(lines.join(''))) {
+          await new Promise<void>((resolve) => writeStream.once('drain', resolve));
+        }
+        lines = [];
+      }
+    }
+    if (lines.length > 0) {
+      if (!writeStream.write(lines.join(''))) {
         await new Promise<void>((resolve) => writeStream.once('drain', resolve));
       }
     }

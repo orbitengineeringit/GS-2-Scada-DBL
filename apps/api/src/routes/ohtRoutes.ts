@@ -16,6 +16,7 @@ export const ohtRoutes: FastifyPluginAsync = async (fastify) => {
     if (!session) return;
 
     const ohts = scadaDb.getOhts();
+    reply.header('Cache-Control', 'no-store');
     return reply.send(ohts);
   });
 
@@ -25,6 +26,7 @@ export const ohtRoutes: FastifyPluginAsync = async (fastify) => {
     if (!session) return;
 
     const summary = liveTelemetryStore.getFleetSummary();
+    reply.header('Cache-Control', 'no-store');
     return reply.send(summary);
   });
 
@@ -52,6 +54,7 @@ export const ohtRoutes: FastifyPluginAsync = async (fastify) => {
       });
     }
 
+    reply.header('Cache-Control', 'no-store');
     return reply.send({
       ...state,
       metadata: meta,

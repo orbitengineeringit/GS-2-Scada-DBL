@@ -117,7 +117,7 @@ export function processRoutes(
           const rows = plan.records(exporting);
           try {
             if (!demo && env.STORAGE_MODE === 'postgres') {
-              await history.drain();
+              if (history.hasPendingWrites()) await history.drain();
               if (history.getRetryQueueSize())
                 throw Error('Pending history writes');
             }
@@ -209,7 +209,8 @@ export function processRoutes(
       if (selected.some((id) => !ids.includes(id)))
         return reply.code(400).send({ message: 'Equipment unavailable' });
       try {
-        await history.drain();
+        if (history.hasPendingWrites()) await history.drain();
+        reply.header('Cache-Control', 'no-store');
         return await history.trips.read(
           selected,
           store.state.isDemo,
@@ -325,6 +326,7 @@ export function processRoutes(
             cursor: exporting ? undefined : query.cursor,
           };
           if (!exporting) {
+            reply.header('Cache-Control', 'no-store');
             const first = await history.read(filter, demo, tripHistory);
             return tripHistory ? { ...first, configured } : first;
           }
@@ -385,6 +387,7 @@ export function processRoutes(
               (demo ? '-demo' : '') +
               (tripHistory ? '-trips' : '-history');
             if (xlsx) {
+              reply.header('Cache-Control', 'no-store');
               reply.header(
                 'Content-Disposition',
                 'attachment; filename="' + filename + '.xlsx"',
@@ -418,39 +421,61 @@ export function processRoutes(
                 .send(workbookStream);
             }
             async function* csv() {
+              const CSV_CHUNK_LINES = 128;
+              let buffer: string[] = [];
               if (wideSignals) {
                 const table = processTable(records(), wideSignals, info);
-                yield table.headers.map(sanitizeCsvCell).join(',') + '\r\n';
+                buffer.push(table.headers.map(sanitizeCsvCell).join(',') + '\r\n');
                 for await (const row of table.rows) {
-                  yield row
-                    .map((v) =>
-                      typeof v === 'number' ? v : sanitizeCsvCell(v),
-                    )
-                    .join(',') + '\r\n';
+                  buffer.push(
+                    row
+                      .map((v) =>
+                        typeof v === 'number' ? v : sanitizeCsvCell(v),
+                      )
+                      .join(',') + '\r\n',
+                  );
+                  if (buffer.length >= CSV_CHUNK_LINES) {
+                    yield buffer.join('');
+                    buffer = [];
+                  }
                 }
+                if (buffer.length > 0) yield buffer.join('');
                 return;
               }
-              yield 'Time/bucket UTC,Signal,Value,Resolution,Source,Plant,Unit,Time/bucket IST\r\n';
+              const resolutionCell = sanitizeCsvCell(filter.resolution);
+              const sourceCell = demo ? 'DEMO' : 'RTU';
+              const plantCell = sanitizeCsvCell(process.toUpperCase());
+              buffer.push(
+                'Time/bucket UTC,Signal,Value,Resolution,Source,Plant,Unit,Time/bucket IST\r\n',
+              );
               for await (const row of records()) {
                 const csvValue = displayReading(row);
-                yield [
-                  sanitizeCsvCell(row.sampledAt),
-                  sanitizeCsvCell(
-                    formatProcessSignalLabel(process, row.signal),
-                  ),
-                  typeof csvValue === 'number'
-                    ? csvValue
-                    : sanitizeCsvCell(csvValue),
-                  sanitizeCsvCell(filter.resolution),
-                  demo ? 'DEMO' : 'RTU',
-                  sanitizeCsvCell(process.toUpperCase()),
-                  sanitizeCsvCell(processSignalUnit(row.signal)),
-                  new Date(Date.parse(row.sampledAt) + 19800000)
-                    .toISOString()
-                    .slice(0, -1),
-                ].join(',') + '\r\n';
+                buffer.push(
+                  [
+                    sanitizeCsvCell(row.sampledAt),
+                    sanitizeCsvCell(
+                      formatProcessSignalLabel(process, row.signal),
+                    ),
+                    typeof csvValue === 'number'
+                      ? csvValue
+                      : sanitizeCsvCell(csvValue),
+                    resolutionCell,
+                    sourceCell,
+                    plantCell,
+                    sanitizeCsvCell(processSignalUnit(row.signal)),
+                    new Date(Date.parse(row.sampledAt) + 19800000)
+                      .toISOString()
+                      .slice(0, -1),
+                  ].join(',') + '\r\n',
+                );
+                if (buffer.length >= CSV_CHUNK_LINES) {
+                  yield buffer.join('');
+                  buffer = [];
+                }
               }
+              if (buffer.length > 0) yield buffer.join('');
             }
+            reply.header('Cache-Control', 'no-store');
             reply.header(
               'Content-Disposition',
               'attachment; filename="' +

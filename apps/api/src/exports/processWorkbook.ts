@@ -100,17 +100,19 @@ export function processWorkbook(
           : [29, 40, 20, 14, 30, 16, 24],
         !!table,
       );
+    const plantSafe = sanitizeSpreadsheetText(filters.plant);
+    const sourceSafe = sanitizeSpreadsheetText(filters.source);
     async function* longRows() {
       for await (const r of rows) {
         signals.add(r.signal);
         yield [
           istTime(r.sampledAt),
-          sanitizeSpreadsheetText(formatProcessSignalLabel(plant, r.signal)),
+          formatProcessSignalLabel(plant, r.signal),
           displayReading(r),
           processSignalUnit(r.signal),
           r.sampledAt,
-          sanitizeSpreadsheetText(filters.plant),
-          sanitizeSpreadsheetText(filters.source),
+          plantSafe,
+          sourceSafe,
         ];
       }
     }
@@ -124,9 +126,21 @@ export function processWorkbook(
         data = newData();
       }
       const row = data.addRow(
-        values.map((v) =>
-          typeof v === 'string' ? sanitizeSpreadsheetText(v) : v,
-        ),
+        table
+          ? values.map((v) =>
+              typeof v === 'string' ? sanitizeSpreadsheetText(v) : v,
+            )
+          : [
+              values[0],
+              sanitizeSpreadsheetText(values[1]),
+              typeof values[2] === 'string'
+                ? sanitizeSpreadsheetText(values[2])
+                : values[2],
+              sanitizeSpreadsheetText(values[3]),
+              values[4],
+              values[5],
+              values[6],
+            ],
       );
       if (table && count % 2) {
         row.fill = {

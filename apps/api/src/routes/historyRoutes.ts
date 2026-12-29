@@ -77,6 +77,7 @@ export const historyRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const history = await historyService.getHistory(parseResult.data);
+    reply.header('Cache-Control', 'no-store');
     return reply.send(history);
   });
 };

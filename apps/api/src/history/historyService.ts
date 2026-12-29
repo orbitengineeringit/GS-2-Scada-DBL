@@ -81,7 +81,9 @@ export class HistoryService {
     return d.toISOString().replace('T', ' ').slice(0, 19);
   }
 
-  async getHistory(query: HistoryQuery & { limit?: number }): Promise<HistoryResponse> {
+  async getHistory(
+    query: HistoryQuery & { limit?: number; includeTotal?: boolean }
+  ): Promise<HistoryResponse> {
     const bounds = this.getUtcBoundsForPreset(query.preset, query.from, query.to, query.resolution === '1d');
     const resolution = query.resolution ?? '5m';
 
@@ -97,6 +99,7 @@ export class HistoryService {
       cursor: query.cursor,
       sortField: query.sortField,
       sortDir: query.sortDir,
+      includeTotal: query.includeTotal,
     });
 
     const mappedRecords: HistoryRecord[] = records.map((r) => ({
