@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 ============================================================================
-DBL GANDHISAGAR WebSCADA - 29 OHT MQTT Telemetry Publisher (Python Version)
+DBL GANDHISAGAR WebSCADA - 30 OHT MQTT Telemetry Publisher (Python Version)
 ============================================================================
 
 Ye Python script MQTT broker pe 4 sensors ka telemetry data bhejti hai:
@@ -14,7 +14,7 @@ Requirements:
    pip install paho-mqtt
 
 Usage:
-   python scripts/publish_oht_telemetry.py             (All 29 OHTs continuous)
+   python scripts/publish_oht_telemetry.py             (All 30 OHTs continuous)
    python scripts/publish_oht_telemetry.py --once      (Single-shot test)
    python scripts/publish_oht_telemetry.py --oht OHT-01 (Single OHT)
    python scripts/publish_oht_telemetry.py --interval 2 (Every 2 seconds)
@@ -47,7 +47,7 @@ USE_TLS = os.environ.get("MQTT_TLS", "").lower() in ("1", "true", "yes")
 
 # ============================================================================
 # 2. LIVE TOPIC MAPPING FOR EACH OHT
-# (Aap jab bhi live topic dein, yahan OHT-01 se OHT-29 tak topic replace kar sakte hain)
+# (Aap jab bhi live topic dein, yahan OHT-01 se OHT-30 tak topic replace kar sakte hain)
 # ============================================================================
 OHT_TOPIC_MAP = {
     "OHT-01": "dbl/gandhisagar/oht/v1/OHT-01/telemetry",
@@ -79,6 +79,7 @@ OHT_TOPIC_MAP = {
     "OHT-27": "dbl/gandhisagar/oht/v1/OHT-27/telemetry",
     "OHT-28": "dbl/gandhisagar/oht/v1/OHT-28/telemetry",
     "OHT-29": "dbl/gandhisagar/oht/v1/OHT-29/telemetry",
+    "OHT-30": "dbl/gandhisagar/oht/v1/OHT-30/telemetry",
 }
 
 # OHTs without an installed flow meter / totalizer (OHMBR-01 Besala, OHT N03 Besla)
@@ -115,6 +116,7 @@ SENSOR_BASELINES = {
     "OHT-27": {"level": 64.0, "chlorine": 0.39, "flow": 15.0, "totalizer": 11800.0},
     "OHT-28": {"level": 60.0, "chlorine": 0.38, "flow": 14.0, "totalizer": 10900.0},
     "OHT-29": {"level": 62.0, "chlorine": 0.40, "flow": 15.0, "totalizer": 10400.0},
+    "OHT-30": {"level": 65.0, "chlorine": 0.41, "flow": 16.0, "totalizer": 9800.0},
 }
 
 
@@ -131,7 +133,7 @@ def main():
         sys.exit(1)
 
     if args.oht and args.oht.upper() not in OHT_TOPIC_MAP:
-        print(f"Error: invalid --oht '{args.oht}'. Expected OHT-01 through OHT-29.")
+        print(f"Error: invalid --oht '{args.oht}'. Expected OHT-01 through OHT-30.")
         sys.exit(1)
 
     active_ohts = [args.oht.upper()] if args.oht else list(OHT_TOPIC_MAP.keys())

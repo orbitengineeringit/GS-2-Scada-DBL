@@ -30,6 +30,7 @@ export const OHT_IDS = [
   'OHT-27',
   'OHT-28',
   'OHT-29',
+  'OHT-30',
 ] as const;
 
 export type ConfiguredOhtId = (typeof OHT_IDS)[number];
@@ -437,6 +438,21 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     hasFlowMeter: true,
     active: true,
     displayOrder: 29,
+  },
+  {
+    id: 'OHT-30',
+    name: 'OHT N68 Lolpura',
+    siteLabel: 'Lolpura',
+    // Excel ESR row 166 zone OHMBR-4, survey lat/long 24.50853, 74.91364
+    zone: 'Lolpura',
+    capacityKl: null,
+    stagedHeightMeters: null,
+    // Physical tank GPS Map Camera photo 29/12/2026 02:29 PM IST, Neemuch - Ratangarh Rd, Lolpura, MP 458441
+    latitude: 24.508697,
+    longitude: 74.913619,
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 30,
   },
 ] as const;
 

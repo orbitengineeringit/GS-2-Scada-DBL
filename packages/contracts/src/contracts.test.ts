@@ -33,9 +33,9 @@ import {
 } from './index.js';
 
 describe('Contracts & Schema Acceptance Verification', () => {
-  it('A06/A04: Exactly 29 configured OHT IDs OHT-01..OHT-29', () => {
-    expect(OHT_IDS).toHaveLength(29);
-    expect(CONFIGURED_OHTS).toHaveLength(29);
+  it('A06/A04: Exactly 30 configured OHT IDs OHT-01..OHT-30', () => {
+    expect(OHT_IDS).toHaveLength(30);
+    expect(CONFIGURED_OHTS).toHaveLength(30);
     expect(OHT_IDS[0]).toBe('OHT-01');
     expect(OHT_IDS[1]).toBe('OHT-02');
     expect(OHT_IDS[11]).toBe('OHT-12');
@@ -51,6 +51,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OHT_IDS[26]).toBe('OHT-27');
     expect(OHT_IDS[27]).toBe('OHT-28');
     expect(OHT_IDS[28]).toBe('OHT-29');
+    expect(OHT_IDS[29]).toBe('OHT-30');
     expect(CONFIGURED_OHTS[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -395,6 +396,19 @@ describe('Contracts & Schema Acceptance Verification', () => {
       active: true,
       displayOrder: 29,
     });
+    expect(CONFIGURED_OHTS[29]).toMatchObject({
+      id: 'OHT-30',
+      name: 'OHT N68 Lolpura',
+      siteLabel: 'Lolpura',
+      zone: 'Lolpura',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.508697,
+      longitude: 74.913619,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 30,
+    });
 
     // GPS coordinates and canonical Google Maps URL helpers
     expect(getOhtCoordinates('OHT-01')).toEqual({ latitude: 24.447765, longitude: 75.189505 });
@@ -438,6 +452,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates(CONFIGURED_OHTS[27])).toEqual({ latitude: 24.57877, longitude: 75.065589 });
     expect(getOhtCoordinates('OHT-29')).toEqual({ latitude: 24.404887, longitude: 74.986453 });
     expect(getOhtCoordinates(CONFIGURED_OHTS[28])).toEqual({ latitude: 24.404887, longitude: 74.986453 });
+    expect(getOhtCoordinates('OHT-30')).toEqual({ latitude: 24.508697, longitude: 74.913619 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[29])).toEqual({ latitude: 24.508697, longitude: 74.913619 });
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -506,6 +522,9 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtGoogleMapsUrl('OHT-29')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.404887,74.986453'
     );
+    expect(getOhtGoogleMapsUrl('OHT-30')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.508697,74.913619'
+    );
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -549,10 +568,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
     // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder up to 9999
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-29',
-      name: 'OHT N76 Dansiya',
-      siteLabel: 'Dansiya',
-      displayOrder: 29,
+      id: 'OHT-30',
+      name: 'OHT N68 Lolpura',
+      siteLabel: 'Lolpura',
+      displayOrder: 30,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
     expect(
@@ -591,6 +610,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OhtIdSchema.safeParse('OHT-28').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-29').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-30').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-31').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-318').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-9999').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-00').success).toBe(false);
