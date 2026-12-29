@@ -492,16 +492,73 @@
     font-size: 11px;
   }
 }
+@keyframes scadaRowCascade {
+  from {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scadaRowShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.report-grid-skeleton-bar {
+  display: block;
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--band) 25%,
+    var(--active) 50%,
+    var(--band) 75%
+  );
+  background-size: 200% 100%;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .scada-row-cascade {
+    animation: scadaRowCascade 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(min(var(--row-i, 0), 23) * 18ms);
+  }
+  .report-grid-skeleton-bar {
+    animation: scadaRowShimmer 1.35s ease-in-out infinite;
+  }
   .report-sections > div {
     scroll-behavior: smooth;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .scada-row-cascade {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .report-grid-skeleton-bar {
+    animation: none;
+  }
+}
+
 @page reportPage {
   size: landscape;
   margin: 10mm;
 }
 @media print {
+  .scada-row-cascade {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
   body:has(.report-print) {
     page: reportPage;
   }

@@ -9,6 +9,12 @@ import { useBrowserLayoutEffect } from './useMimicFit.js';
 import { AppHeader } from './AppHeader.js';
 import { AppFooter } from './AppFooter.js';
 import { MobileNav } from './MobileNav.js';
+import {
+  AUTO_REFRESH_DEFER_MS,
+  AUTO_REFRESH_INTERVAL_MS,
+  RefreshNoticeToast,
+  shouldDeferAutoRefresh,
+} from './RefreshNoticeToast.js';
 import { initLiveWebSocket } from '../../features/live/useLiveTelemetry.js';
 import { fetchOhtMetadata } from '../../features/ohts/ohtMetadata.js';
 import { ViewBoundary } from './ViewBoundary.js';
@@ -19,6 +25,7 @@ export const AppLayout: React.FC = () => {
   const location = useLocation();
   const { plant, station } = usePlantScope();
   const [lastStation, setLastStation] = React.useState(station);
+  const [noticeVisible, setNoticeVisible] = React.useState(true);
   useEffect(() => {
     if (plant === '/ips') setLastStation(station);
   }, [plant, station]);
@@ -64,10 +71,32 @@ export const AppLayout: React.FC = () => {
 
   // Connect and manage WebSocket life-cycle + authoritative OHT metadata across application
   useBrowserLayoutEffect(() => {
-    const disconnect = initLiveWebSocket();
+    const disconnect = initLiveWebSocket({
+      onResumeRefresh: () => {
+        void fetchOhtMetadata();
+      },
+    });
     void fetchOhtMetadata();
     return () => {
       disconnect();
+    };
+  }, []);
+
+  // Periodically refresh the authenticated app every 1 hour without interrupting input/dialogs
+  useEffect(() => {
+    let timerId: number | null = null;
+    const schedule = (delayMs: number) => {
+      timerId = window.setTimeout(() => {
+        if (shouldDeferAutoRefresh()) {
+          schedule(AUTO_REFRESH_DEFER_MS);
+          return;
+        }
+        window.location.reload();
+      }, delayMs);
+    };
+    schedule(AUTO_REFRESH_INTERVAL_MS);
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
     };
   }, []);
 
@@ -112,6 +141,10 @@ export const AppLayout: React.FC = () => {
           <AppFooter />
         )}
         <MobileNav />
+        <RefreshNoticeToast
+          visible={noticeVisible}
+          onDismiss={() => setNoticeVisible(false)}
+        />
       </div>
     </LastIps.Provider>
   );
