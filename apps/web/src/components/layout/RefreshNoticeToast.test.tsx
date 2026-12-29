@@ -4,9 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  AUTO_DISMISS_DELAY_MS,
+  AUTO_DISMISS_MS,
   AUTO_REFRESH_DEFER_MS,
   AUTO_REFRESH_INTERVAL_MS,
+  NOTICE_EXIT_MS,
   RefreshNoticeToast,
+  createAutoDismissController,
   shouldDeferAutoRefresh,
 } from './RefreshNoticeToast.js';
 import {
@@ -50,7 +54,11 @@ class MockWebSocket {
 }
 
 describe('RefreshNoticeToast and 1-hour auto-refresh guards', () => {
-  it('renders professional Important Notice copy, actions, accessibility, and mobile-safe classes', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('renders solid high-contrast Important Notice with watery waves, blinking warning triangle, progress bar, and mobile-safe classes', () => {
     const html = renderToStaticMarkup(
       createElement(RefreshNoticeToast, {
         visible: true,
@@ -72,7 +80,20 @@ describe('RefreshNoticeToast and 1-hour auto-refresh guards', () => {
     expect(html).toContain('md:bottom-5');
     expect(html).toContain('bottom-[calc(5rem+env(safe-area-inset-bottom,0px))]');
     expect(html).toContain('left-3 right-3');
+    expect(html).toContain('max-w-[calc(100vw-1.5rem)]');
+    expect(html).toContain('sm:w-[23.5rem]');
+    expect(html).toContain('rounded-[24px]');
     expect(html).toContain('scada-notice-toast');
+    expect(html).toContain('scada-warn-blink');
+    expect(html).toContain('scada-warn-ripple');
+    expect(html).toContain('lucide-triangle-alert');
+    expect(html).toContain('scada-water-wave--back');
+    expect(html).toContain('scada-water-wave--front');
+    expect(html).toContain('scada-water-sheen');
+    expect(html).toContain('scada-notice-progress-bar');
+    expect(html).toContain('--scada-notice-progress-ms:5650ms');
+    expect(html).toContain('--scada-notice-exit-ms:350ms');
+    expect(html).toContain('text-[#0f3d73]');
 
     const hiddenHtml = renderToStaticMarkup(
       createElement(RefreshNoticeToast, {
@@ -82,11 +103,140 @@ describe('RefreshNoticeToast and 1-hour auto-refresh guards', () => {
     );
     expect(hiddenHtml).toContain('role="region"');
     expect(hiddenHtml).not.toContain('Important Notice');
+
+    const cssPath = path.resolve(__dirname, '../../index.css');
+    const css = fs.readFileSync(cssPath, 'utf8');
+    expect(css).toContain('linear-gradient(135deg, #b45309 0%, #c2410c 52%, #9a3412 100%)');
+    expect(css).toContain('linear-gradient(135deg, #9a3412 0%, #b45309 50%, #7c2d12 100%)');
+    expect(css).toContain('@keyframes scadaWaterWave');
+    expect(css).toContain('@keyframes scadaWaterWaveReverse');
+    expect(css).toContain('@keyframes scadaWaterSheen');
+    expect(css).toContain('@keyframes scadaWarnBlink');
+    expect(css).toContain('@keyframes scadaWarnRipple');
+    expect(css).toContain('@keyframes scadaNoticeProgress');
+    expect(css).toContain('@keyframes scadaNoticeSlideDown');
+    expect(css).toContain(".scada-notice-toast[data-paused='true'] .scada-notice-progress-bar");
+    expect(css).toContain(".scada-notice-toast[data-closing='true']");
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
   });
 
-  it('defines exact 1-hour auto-refresh interval and 30s defer interval', () => {
+  it('defines exact 6-second auto-dismiss, 1-hour auto-refresh, and 30s defer constants', () => {
+    expect(AUTO_DISMISS_MS).toBe(6_000);
+    expect(NOTICE_EXIT_MS).toBe(350);
+    expect(AUTO_DISMISS_DELAY_MS).toBe(5_650);
+    expect(AUTO_DISMISS_DELAY_MS + NOTICE_EXIT_MS).toBe(AUTO_DISMISS_MS);
     expect(AUTO_REFRESH_INTERVAL_MS).toBe(3_600_000);
     expect(AUTO_REFRESH_DEFER_MS).toBe(30_000);
+  });
+
+  it('auto-dismisses strictly within 6000ms (exit at 5650ms, dismiss at 6000ms)', () => {
+    vi.useFakeTimers();
+    const onClosingChange = vi.fn();
+    const onPausedChange = vi.fn();
+    const onDismiss = vi.fn();
+
+    const controller = createAutoDismissController({
+      onClosingChange,
+      onPausedChange,
+      onDismiss,
+    });
+    controller.start();
+
+    vi.advanceTimersByTime(5_649);
+    expect(onClosingChange).not.toHaveBeenCalledWith(true);
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(onClosingChange).toHaveBeenCalledWith(true);
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(349);
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    controller.dispose();
+  });
+
+  it('pauses countdown on hover/focus and resumes remaining time cleanly', () => {
+    vi.useFakeTimers();
+    const onClosingChange = vi.fn();
+    const onPausedChange = vi.fn();
+    const onDismiss = vi.fn();
+
+    const controller = createAutoDismissController({
+      onClosingChange,
+      onPausedChange,
+      onDismiss,
+    });
+    controller.start();
+
+    // Advance 2000ms (3650ms remaining before exit)
+    vi.advanceTimersByTime(2_000);
+    controller.setHovered(true);
+    expect(onPausedChange).toHaveBeenLastCalledWith(true);
+
+    // Waiting well past 6000ms while hovered must NOT dismiss
+    vi.advanceTimersByTime(10_000);
+    expect(onClosingChange).not.toHaveBeenCalledWith(true);
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    // Focus enters while hovered; leaving hover must KEEP paused while focused
+    controller.setFocused(true);
+    controller.setHovered(false);
+    vi.advanceTimersByTime(5_000);
+    expect(onClosingChange).not.toHaveBeenCalledWith(true);
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    // Releasing focus resumes remaining 3650ms + 350ms exit = 4000ms
+    controller.setFocused(false);
+    expect(onPausedChange).toHaveBeenLastCalledWith(false);
+
+    vi.advanceTimersByTime(3_649);
+    expect(onClosingChange).not.toHaveBeenCalledWith(true);
+    vi.advanceTimersByTime(1);
+    expect(onClosingChange).toHaveBeenCalledWith(true);
+    vi.advanceTimersByTime(350);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    controller.dispose();
+  });
+
+  it('triggers immediate exit on manual dismiss and clears timers on dispose', () => {
+    vi.useFakeTimers();
+    const onClosingChange = vi.fn();
+    const onPausedChange = vi.fn();
+    const onDismiss = vi.fn();
+
+    const manual = createAutoDismissController({
+      onClosingChange,
+      onPausedChange,
+      onDismiss,
+    });
+    manual.start();
+    manual.setHovered(true);
+    manual.dismissNow();
+    manual.dismissNow();
+
+    expect(onClosingChange).toHaveBeenCalledTimes(1);
+    expect(onClosingChange).toHaveBeenCalledWith(true);
+    vi.advanceTimersByTime(350);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(10_000);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    manual.dispose();
+
+    const onDismissUnmounted = vi.fn();
+    const disposed = createAutoDismissController({
+      onClosingChange: vi.fn(),
+      onPausedChange: vi.fn(),
+      onDismiss: onDismissUnmounted,
+    });
+    disposed.start();
+    vi.advanceTimersByTime(1_000);
+    disposed.dispose();
+    vi.advanceTimersByTime(10_000);
+    expect(onDismissUnmounted).not.toHaveBeenCalled();
   });
 
   it('defers auto-refresh when inputs, contentEditable elements, or dialogs are active/open', () => {

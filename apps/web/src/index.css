@@ -163,17 +163,157 @@
 @keyframes scadaNoticeSlideUp {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translate3d(0, 18px, 0) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
+}
+
+@keyframes scadaNoticeSlideDown {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.96);
+  }
+}
+
+@keyframes scadaNoticeProgress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes scadaWaterWave {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes scadaWaterWaveReverse {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes scadaWaterSheen {
+  0% {
+    transform: translate3d(-115%, 0, 0);
+  }
+  60%, 100% {
+    transform: translate3d(115%, 0, 0);
+  }
+}
+
+@keyframes scadaWarnBlink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes scadaWarnRipple {
+  0% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  75%, 100% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+}
+
+/* Solid high-contrast amber-orange warning notice (>= 5:1 contrast with white text) */
+.scada-notice-toast {
+  background-image: linear-gradient(135deg, #b45309 0%, #c2410c 52%, #9a3412 100%);
+  box-shadow:
+    0 18px 38px rgba(154, 52, 18, 0.36),
+    0 6px 14px rgba(15, 23, 42, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.dark .scada-notice-toast {
+  background-image: linear-gradient(135deg, #9a3412 0%, #b45309 50%, #7c2d12 100%);
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.6),
+    0 6px 16px rgba(194, 65, 12, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.scada-water-sheen {
+  background-image: linear-gradient(
+    108deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.16) 46%,
+    rgba(186, 230, 253, 0.18) 51%,
+    transparent 66%
+  );
+  opacity: 0;
+}
+
+.scada-warn-ripple {
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .scada-notice-toast {
-    animation: scadaNoticeSlideUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: scadaNoticeSlideUp 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .scada-notice-toast[data-closing='true'] {
+    animation: scadaNoticeSlideDown var(--scada-notice-exit-ms, 350ms)
+      cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+
+  .scada-notice-progress-bar {
+    animation: scadaNoticeProgress var(--scada-notice-progress-ms, 5650ms) linear forwards;
+  }
+
+  .scada-notice-toast[data-paused='true'] .scada-notice-progress-bar {
+    animation-play-state: paused;
+  }
+
+  .scada-notice-toast[data-closing='true'] .scada-notice-progress-bar {
+    animation-play-state: paused;
+  }
+
+  .scada-water-wave--back {
+    animation: scadaWaterWave 6.5s linear infinite;
+    will-change: transform;
+  }
+
+  .scada-water-wave--front {
+    animation: scadaWaterWaveReverse 4.8s linear infinite;
+    will-change: transform;
+  }
+
+  .scada-water-sheen {
+    opacity: 1;
+    animation: scadaWaterSheen 4.6s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .scada-warn-blink {
+    animation: scadaWarnBlink 1.1s ease-in-out infinite;
+  }
+
+  .scada-warn-ripple {
+    animation: scadaWarnRipple 1.6s ease-out infinite;
   }
 }
 
@@ -187,10 +327,21 @@
   .pipeline-arrow-flow,
   .water-cascade-shimmer,
   .splash-wave-motion,
+  .scada-notice-toast,
+  .scada-notice-progress-bar,
+  .scada-water-wave,
+  .scada-water-sheen,
+  .scada-warn-blink,
+  .scada-warn-ripple,
   html body .animate-pulse,
   html body .animate-ping,
   html body .animate-bounce {
     animation: none;
+  }
+
+  .scada-water-sheen,
+  .scada-warn-ripple {
+    opacity: 0;
   }
 
   html body * {
