@@ -1,9 +1,11 @@
--- Seed file: exactly 28 OHTs for DBL Gandhisagar Package, Dist. Neemuch
+-- Seed file: exactly 29 OHTs for DBL Gandhisagar Package, Dist. Neemuch
 -- OHT-24 (OHT GLMBR-25 Tilsawra): RTU 00601924123100050382, GPS 24.573347, 75.098884 (Tilsawra, MP 458110, Plus Code H3fx+fp)
 -- OHT-25 (OHT N15 Pipliya Singhadiya): RTU 00601924123100040574, GPS 24.408064, 75.327239 (Pipliya Singhadiya, MP 458116, Plus Code C85g+cr9), Excel: N15 | 210 KL | Container 4300 | Over Flow 3800 | CIS
 -- OHT-26 (OHT N13 Bharampura): RTU 00601924123100050569, GPS 24.407853, 75.372022 (Bharmpura, MP 458118, Plus Code C94c+xpx), Excel: N13 | 60 KL | Container 3650 | Over Flow 3150 | CIS
 -- OHT-27 (OHT N63 Kanakheda): RTU 00601924123100046746, GPS 24.436334, 74.949697 (Kanakheda), topic dbl/oht/n63/kanakheda, capacity pending (not in Excel sheets)
 -- OHT-28 (OHT J06 Lasur): RTU 00601924123100033032, GPS 24.57877, 75.065589 (GPS Map Camera stamp: H3h8+76, Kherkheda, Madhya Pradesh 458220), topic dbl/oht/j06/lasur, capacity pending (not in Excel sheets)
+-- OHT-29 (OHT N76 Dansiya): Excel ESR row 171 zone OHMBR-4 (survey 24.40492, 74.98638), GPS 24.404887, 74.986453 (GPS Map Camera photo 29/12/2026 11:54 AM IST, Cx3p+fx3, Dansiya, MP 458441), topic dbl/oht/n76/dansiya, capacity pending (not in Capacity Excel Sheet1)
+-- Verified Capacity Excel (Sheet1) backfill applied to OHT-07, OHT-09, OHT-11, OHT-12, OHT-13, OHT-16, OHT-18, OHT-19, OHT-23, OHT-25, OHT-26
 INSERT INTO ohts (id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order)
 VALUES 
   ('OHT-01', 'OHT N 25 Hanspur', 'Hanspur', 'Hanspur', 230.0, 4.5, TRUE, 1),
@@ -12,28 +14,29 @@ VALUES
   ('OHT-04', 'OHT N07 Khetpaliya', 'Khetpaliya', 'Khetpaliya', 50.0, 12.0, TRUE, 4),
   ('OHT-05', 'OHT N08-02 Jodmi', 'Jodmi', 'Jodmi', 150.0, 12.0, TRUE, 5),
   ('OHT-06', 'OHT N14-1 Kundaliya', 'Kundaliya', 'Kundaliya', 80.0, 14.0, TRUE, 6),
-  ('OHT-07', 'OHT N18 Amarpura', 'Amarpura', 'Amarpura', NULL, NULL, TRUE, 7),
+  ('OHT-07', 'OHT N18 Amarpura', 'Amarpura', 'Amarpura', 260.0, 12.0, TRUE, 7),
   ('OHT-08', 'OHT N19 Kadikhurd', 'Kadikhurd', 'Kadikhurd', 140.0, 12.0, TRUE, 8),
-  ('OHT-09', 'OHT N28 Ratanpura', 'Ratanpura', 'Ratanpura', 130.0, NULL, TRUE, 9),
+  ('OHT-09', 'OHT N28 Ratanpura', 'Ratanpura', 'Ratanpura', 130.0, 12.0, TRUE, 9),
   ('OHT-10', 'OHT N07 Pipad Block', 'Pipad Block', 'Pipad Block', 50.0, NULL, TRUE, 10),
-  ('OHT-11', 'OHT N10 Banda', 'Banda', 'Banda', 190.0, NULL, TRUE, 11),
-  ('OHT-12', 'OHT N05 Barvadiya', 'Barvadiya', 'Barvadiya', NULL, NULL, TRUE, 12),
-  ('OHT-13', 'OHT N37 Badkua', 'Badkua', 'Badkua', NULL, NULL, TRUE, 13),
+  ('OHT-11', 'OHT N10 Banda', 'Banda', 'Banda', 190.0, 12.0, TRUE, 11),
+  ('OHT-12', 'OHT N05 Barvadiya', 'Barvadiya', 'Barvadiya', 80.0, 12.0, TRUE, 12),
+  ('OHT-13', 'OHT N37 Badkua', 'Badkua', 'Badkua', 130.0, 12.0, TRUE, 13),
   ('OHT-14', 'OHT N117 Mokhampura', 'Mokhampura', 'Mokhampura', 50.0, NULL, TRUE, 14),
   ('OHT-15', 'OHT N03 Besla', 'Besla', 'Besla', 130.0, NULL, TRUE, 15),
-  ('OHT-16', 'OHT N12 Basaniya', 'Basaniya', 'Basaniya', 330.0, NULL, TRUE, 16),
+  ('OHT-16', 'OHT N12 Basaniya', 'Basaniya', 'Basaniya', 330.0, 12.0, TRUE, 16),
   ('OHT-17', 'OHT N09 Devran', 'Devran', 'Devran', 140.0, NULL, TRUE, 17),
-  ('OHT-18', 'OHT N11 Bhagori', 'Bhagori', 'Bhagori', NULL, NULL, TRUE, 18),
-  ('OHT-19', 'OHT S24 Vishanya', 'Vishanya', 'Vishanya', 240.0, NULL, TRUE, 19),
+  ('OHT-18', 'OHT N11 Bhagori', 'Bhagori', 'Bhagori', 260.0, 12.0, TRUE, 18),
+  ('OHT-19', 'OHT S24 Vishanya', 'Vishanya', 'Vishanya', 240.0, 12.0, TRUE, 19),
   ('OHT-20', 'OHT N62-1 Rewali', 'Rewali', 'Rewali', NULL, NULL, TRUE, 20),
   ('OHT-21', 'OHT N62-2 Piplon', 'Piplon', 'Piplon', NULL, NULL, TRUE, 21),
   ('OHT-22', 'OHT N64 Girdoda', 'Girdoda', 'Girdoda', NULL, NULL, TRUE, 22),
-  ('OHT-23', 'OHT N54 Boradiyakala', 'Boradiyakala', 'Boradiyakala', NULL, NULL, TRUE, 23),
+  ('OHT-23', 'OHT N54 Boradiyakala', 'Boradiyakala', 'Boradiyakala', 160.0, 12.0, TRUE, 23),
   ('OHT-24', 'OHT GLMBR-25 Tilsawra', 'Tilsawra', 'Tilsawra', NULL, NULL, TRUE, 24),
-  ('OHT-25', 'OHT N15 Pipliya Singhadiya', 'Pipliya Singhadiya', 'Pipliya Singhadiya', 210.0, NULL, TRUE, 25),
-  ('OHT-26', 'OHT N13 Bharampura', 'Bharampura', 'Bharampura', 60.0, NULL, TRUE, 26),
+  ('OHT-25', 'OHT N15 Pipliya Singhadiya', 'Pipliya Singhadiya', 'Pipliya Singhadiya', 210.0, 12.0, TRUE, 25),
+  ('OHT-26', 'OHT N13 Bharampura', 'Bharampura', 'Bharampura', 60.0, 12.0, TRUE, 26),
   ('OHT-27', 'OHT N63 Kanakheda', 'Kanakheda', 'Kanakheda', NULL, NULL, TRUE, 27),
-  ('OHT-28', 'OHT J06 Lasur', 'Lasur', 'Lasur', NULL, NULL, TRUE, 28)
+  ('OHT-28', 'OHT J06 Lasur', 'Lasur', 'Lasur', NULL, NULL, TRUE, 28),
+  ('OHT-29', 'OHT N76 Dansiya', 'Dansiya', 'Dansiya', NULL, NULL, TRUE, 29)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   site_label = EXCLUDED.site_label,
