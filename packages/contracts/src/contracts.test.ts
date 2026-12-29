@@ -33,9 +33,9 @@ import {
 } from './index.js';
 
 describe('Contracts & Schema Acceptance Verification', () => {
-  it('A06/A04: Exactly 28 configured OHT IDs OHT-01..OHT-28', () => {
-    expect(OHT_IDS).toHaveLength(28);
-    expect(CONFIGURED_OHTS).toHaveLength(28);
+  it('A06/A04: Exactly 29 configured OHT IDs OHT-01..OHT-29', () => {
+    expect(OHT_IDS).toHaveLength(29);
+    expect(CONFIGURED_OHTS).toHaveLength(29);
     expect(OHT_IDS[0]).toBe('OHT-01');
     expect(OHT_IDS[1]).toBe('OHT-02');
     expect(OHT_IDS[11]).toBe('OHT-12');
@@ -50,6 +50,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OHT_IDS[25]).toBe('OHT-26');
     expect(OHT_IDS[26]).toBe('OHT-27');
     expect(OHT_IDS[27]).toBe('OHT-28');
+    expect(OHT_IDS[28]).toBe('OHT-29');
     expect(CONFIGURED_OHTS[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -116,8 +117,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       name: 'OHT N18 Amarpura',
       siteLabel: 'Amarpura',
       zone: 'Amarpura',
-      capacityKl: null,
-      stagedHeightMeters: null,
+      capacityKl: 260,
+      stagedHeightMeters: 12,
       latitude: 24.485062,
       longitude: 75.308991,
       hasFlowMeter: true,
@@ -139,7 +140,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
       siteLabel: 'Ratanpura',
       zone: 'Ratanpura',
       capacityKl: 130,
-      stagedHeightMeters: null,
+      stagedHeightMeters: 12,
       latitude: 24.38261,
       longitude: 75.24094,
       hasFlowMeter: true,
@@ -162,7 +163,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
       siteLabel: 'Banda',
       zone: 'Banda',
       capacityKl: 190,
-      stagedHeightMeters: null,
+      stagedHeightMeters: 12,
       latitude: 24.381757,
       longitude: 75.394026,
       hasFlowMeter: true,
@@ -173,8 +174,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       name: 'OHT N05 Barvadiya',
       siteLabel: 'Barvadiya',
       zone: 'Barvadiya',
-      capacityKl: null,
-      stagedHeightMeters: null,
+      capacityKl: 80,
+      stagedHeightMeters: 12,
       latitude: 24.518598,
       longitude: 75.451432,
       hasFlowMeter: true,
@@ -185,8 +186,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       name: 'OHT N37 Badkua',
       siteLabel: 'Badkua',
       zone: 'Badkua',
-      capacityKl: null,
-      stagedHeightMeters: null,
+      capacityKl: 130,
+      stagedHeightMeters: 12,
       latitude: 24.375362,
       longitude: 75.217628,
       hasFlowMeter: true,
@@ -222,7 +223,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
       siteLabel: 'Basaniya',
       zone: 'Basaniya',
       capacityKl: 330,
-      stagedHeightMeters: null,
+      stagedHeightMeters: 12,
       latitude: 24.437802,
       longitude: 75.355,
       hasFlowMeter: true,
@@ -245,8 +246,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       name: 'OHT N11 Bhagori',
       siteLabel: 'Bhagori',
       zone: 'Bhagori',
-      capacityKl: null,
-      stagedHeightMeters: null,
+      capacityKl: 260,
+      stagedHeightMeters: 12,
       latitude: 24.45327,
       longitude: 75.35654,
       hasFlowMeter: true,
@@ -258,7 +259,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
       siteLabel: 'Vishanya',
       zone: 'Vishanya',
       capacityKl: 240,
-      stagedHeightMeters: null,
+      stagedHeightMeters: 12,
       latitude: 24.347082,
       longitude: 75.05651,
       hasFlowMeter: true,
@@ -308,8 +309,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
       name: 'OHT N54 Boradiyakala',
       siteLabel: 'Boradiyakala',
       zone: 'Boradiyakala',
-      capacityKl: null,
-      stagedHeightMeters: null,
+      capacityKl: 160,
+      stagedHeightMeters: 12,
       latitude: 24.4598,
       longitude: 74.94595,
       hasFlowMeter: true,
@@ -335,7 +336,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
       siteLabel: 'Pipliya Singhadiya',
       zone: 'Pipliya Singhadiya',
       capacityKl: 210,
-      stagedHeightMeters: null,
+      stagedHeightMeters: 12,
       latitude: 24.408064,
       longitude: 75.327239,
       hasFlowMeter: true,
@@ -348,7 +349,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
       siteLabel: 'Bharampura',
       zone: 'Bharampura',
       capacityKl: 60,
-      stagedHeightMeters: null,
+      stagedHeightMeters: 12,
       latitude: 24.407853,
       longitude: 75.372022,
       hasFlowMeter: true,
@@ -380,6 +381,19 @@ describe('Contracts & Schema Acceptance Verification', () => {
       hasFlowMeter: true,
       active: true,
       displayOrder: 28,
+    });
+    expect(CONFIGURED_OHTS[28]).toMatchObject({
+      id: 'OHT-29',
+      name: 'OHT N76 Dansiya',
+      siteLabel: 'Dansiya',
+      zone: 'Dansiya',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.404887,
+      longitude: 74.986453,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 29,
     });
 
     // GPS coordinates and canonical Google Maps URL helpers
@@ -422,6 +436,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates(CONFIGURED_OHTS[26])).toEqual({ latitude: 24.436334, longitude: 74.949697 });
     expect(getOhtCoordinates('OHT-28')).toEqual({ latitude: 24.57877, longitude: 75.065589 });
     expect(getOhtCoordinates(CONFIGURED_OHTS[27])).toEqual({ latitude: 24.57877, longitude: 75.065589 });
+    expect(getOhtCoordinates('OHT-29')).toEqual({ latitude: 24.404887, longitude: 74.986453 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[28])).toEqual({ latitude: 24.404887, longitude: 74.986453 });
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -487,6 +503,9 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtGoogleMapsUrl('OHT-28')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.57877,75.065589'
     );
+    expect(getOhtGoogleMapsUrl('OHT-29')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.404887,74.986453'
+    );
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -530,10 +549,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
     // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder up to 9999
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-28',
-      name: 'OHT J06 Lasur',
-      siteLabel: 'Lasur',
-      displayOrder: 28,
+      id: 'OHT-29',
+      name: 'OHT N76 Dansiya',
+      siteLabel: 'Dansiya',
+      displayOrder: 29,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
     expect(
@@ -571,6 +590,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OhtIdSchema.safeParse('OHT-27').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-28').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-29').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-30').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-318').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-9999').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-00').success).toBe(false);

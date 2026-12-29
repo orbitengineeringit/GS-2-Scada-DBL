@@ -149,6 +149,10 @@ BEGIN
   ] LOOP
     IF to_regclass('public.' || t) IS NULL THEN
       INSERT INTO _bk_counts VALUES (t, -1);
+    ELSIF t = 'ohts' THEN
+      -- Exact count for tiny asset registry table (reltuples can read 0 before ANALYZE)
+      SELECT COUNT(*)::bigint INTO c FROM public.ohts;
+      INSERT INTO _bk_counts VALUES (t, c);
     ELSE
       -- Fast pg_class.reltuples / pg_stat_user_tables.n_live_tup estimate across leaf partitions
       SELECT COALESCE(SUM(
@@ -177,7 +181,7 @@ SELECT
   ' process_trip_events=' || (SELECT cnt FROM _bk_counts WHERE tbl = 'process_trip_events');
 SQL
 )"
-  log "INFO ${slug} (${phase}, zero-auto-delete, est=reltuples/n_live_tup): ${counts}"
+  log "INFO ${slug} (${phase}, zero-auto-delete, ohts=exact, est=reltuples/n_live_tup): ${counts}"
 }
 
 check_wal_and_archiver() {
