@@ -325,7 +325,13 @@ class ScadaDatabase {
   private compactTablesAvailable: boolean | null = null;
   private ohtsRegistryColumnsAvailable: boolean | null = null;
   private ohtsHasLastDataAtColumn: boolean | null = null;
-  private telemetryHourBoundsCache: { minMs: number; maxMs: number; checkedAt: number } | null = null;
+  private telemetryHourBoundsCache: {
+    minMs: number;
+    maxMs: number;
+    distinctHours: number | null;
+    isContiguous: boolean;
+    checkedAt: number;
+  } | null = null;
 
   constructor() {
     this.seedOhts();
@@ -968,7 +974,7 @@ class ScadaDatabase {
     try {
       await this.pool.query(
         `INSERT INTO public.process_state_events (station_id, sampled_at, signal, value, quality)
-         SELECT "stationId", "sampledAt", signal, value, quality
+         SELECT r."stationId", r."sampledAt", r.signal, COALESCE(r.value, 'null'::jsonb), r.quality
          FROM jsonb_to_recordset($1::jsonb)
            AS r("stationId" text, "sampledAt" timestamptz, signal text, value jsonb, quality text)
          ON CONFLICT (station_id, sampled_at, signal) DO NOTHING`,
@@ -1072,7 +1078,7 @@ class ScadaDatabase {
 
   private async getTelemetryHourCoverage(client: {
     query: (sql: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
-  }): Promise<{ minMs: number; maxMs: number } | null> {
+  }): Promise<{ minMs: number; maxMs: number; distinctHours: number | null; isContiguous: boolean } | null> {
     const now = Date.now();
     if (
       this.telemetryHourBoundsCache &&
@@ -1081,11 +1087,16 @@ class ScadaDatabase {
       return {
         minMs: this.telemetryHourBoundsCache.minMs,
         maxMs: this.telemetryHourBoundsCache.maxMs,
+        distinctHours: this.telemetryHourBoundsCache.distinctHours,
+        isContiguous: this.telemetryHourBoundsCache.isContiguous,
       };
     }
     try {
       const res = await client.query(
-        `SELECT MIN(bucket_at) AS min_b, MAX(bucket_at) AS max_b FROM telemetry_hour`
+        `SELECT MIN(bucket_at) AS min_b,
+                MAX(bucket_at) AS max_b,
+                COUNT(DISTINCT bucket_at)::int AS distinct_hours
+         FROM telemetry_hour`
       );
       const minRaw = res.rows[0]?.min_b;
       const maxRaw = res.rows[0]?.max_b;
@@ -1097,10 +1108,56 @@ class ScadaDatabase {
       if (!Number.isFinite(minMs) || !Number.isFinite(maxMs) || maxMs < minMs) {
         return null;
       }
-      this.telemetryHourBoundsCache = { minMs, maxMs, checkedAt: now };
-      return { minMs, maxMs };
+      const rawDistinct = res.rows[0]?.distinct_hours;
+      const distinctHours =
+        rawDistinct === undefined || rawDistinct === null ? null : Number(rawDistinct);
+      const expectedHours = Math.floor((maxMs - minMs) / 3_600_000) + 1;
+      const isContiguous =
+        distinctHours === null
+          ? true
+          : Number.isFinite(distinctHours) && distinctHours >= expectedHours;
+      this.telemetryHourBoundsCache = {
+        minMs,
+        maxMs,
+        distinctHours: distinctHours !== null && Number.isFinite(distinctHours) ? distinctHours : null,
+        isContiguous,
+        checkedAt: now,
+      };
+      return {
+        minMs,
+        maxMs,
+        distinctHours: this.telemetryHourBoundsCache.distinctHours,
+        isContiguous,
+      };
     } catch {
       return null;
+    }
+  }
+
+  private async isTelemetryHourRangeContiguous(
+    client: {
+      query: (sql: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
+    },
+    coverage: { isContiguous: boolean },
+    fromMs: number,
+    toMs: number
+  ): Promise<boolean> {
+    if (toMs <= fromMs) return false;
+    if (coverage.isContiguous) return true;
+    const expectedHours = Math.ceil((toMs - fromMs) / 3_600_000);
+    try {
+      const res = await client.query(
+        `SELECT COUNT(DISTINCT bucket_at)::int AS distinct_hours
+         FROM telemetry_hour
+         WHERE bucket_at >= $1 AND bucket_at < $2`,
+        [new Date(fromMs).toISOString(), new Date(toMs).toISOString()]
+      );
+      const rawDistinct = res.rows[0]?.distinct_hours;
+      if (rawDistinct === undefined || rawDistinct === null) return false;
+      const distinctHours = Number(rawDistinct);
+      return Number.isFinite(distinctHours) && distinctHours >= expectedHours;
+    } catch {
+      return false;
     }
   }
 
@@ -1940,6 +1997,7 @@ class ScadaDatabase {
     resolution?: HistoryResolution;
     quality?: 'good' | 'uncertain' | 'bad' | 'missing';
     limit: number;
+    includeTotal?: boolean;
   }): Promise<{ records: MinuteRecord[]; nextCursor: string | null; total: number }> {
     const fromTime = Date.parse(params.fromUtc);
     const toTime = Date.parse(params.toUtc);
@@ -2033,6 +2091,7 @@ class ScadaDatabase {
           !params.timeOfDayStart &&
           !params.timeOfDayEnd;
 
+        const includeTotal = params.includeTotal !== false;
         if (canUseHourRollup) {
           const hourCoverage = await this.getTelemetryHourCoverage(client);
           const isUtcHourAligned =
@@ -2042,23 +2101,28 @@ class ScadaDatabase {
             params.resolution === '1h' &&
             isUtcHourAligned &&
             hourCoverage.minMs <= fromTime &&
-            hourCoverage.maxMs + 3_600_000 >= toTime
+            hourCoverage.maxMs + 3_600_000 >= toTime &&
+            (await this.isTelemetryHourRangeContiguous(client, hourCoverage, fromTime, toTime))
           ) {
             source = `telemetry_hour WHERE ${whereSql}`;
-            const countRes = await client.query(
-              `SELECT COUNT(*)::int AS cnt FROM ${source}`,
-              values
-            );
-            const total = countRes.rows[0]?.cnt ?? 0;
             const dataValues = [...values];
             const { seek, orderBy } = sort.sql(dataValues);
             const limitIndex = dataValues.push(safeLimit + 1);
+            const useWindowTotal = includeTotal && !params.cursor;
+            let total = 0;
+            if (includeTotal && params.cursor) {
+              const countRes = await client.query(
+                `SELECT COUNT(*)::int AS cnt FROM ${source}`,
+                values
+              );
+              total = countRes.rows[0]?.cnt ?? 0;
+            }
             const { rows } = await client.query(
               `SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
                       chlorine_mg_l_avg, NULL::numeric AS chlorine_mg_l_min, NULL::numeric AS chlorine_mg_l_max,
                       flow_m3h_avg, NULL::numeric AS flow_m3h_min, NULL::numeric AS flow_m3h_max,
                       last_totalizer_m3, NULL::numeric AS temperature_c_avg,
-                      sample_count, 'good'::varchar AS quality_coverage, created_at
+                      sample_count, 'good'::varchar AS quality_coverage, created_at${useWindowTotal ? ', COUNT(*) OVER()::int AS __total_count' : ''}
                FROM ${source}${seek}
                ORDER BY ${orderBy}
                LIMIT $${limitIndex}`,
@@ -2067,6 +2131,11 @@ class ScadaDatabase {
             const mapped: MinuteRecord[] = rows
               .slice(0, safeLimit)
               .map((r) => mapPgMinuteRow(r, this.registryById));
+            if (useWindowTotal) {
+              total = rows.length > 0 ? Number(rows[0].__total_count ?? mapped.length) : 0;
+            } else if (!includeTotal) {
+              total = mapped.length;
+            }
             this.isHealthy = true;
             const hasMore = rows.length > safeLimit;
             const lastRow = mapped[mapped.length - 1];
@@ -2078,7 +2147,10 @@ class ScadaDatabase {
             const floorHourMs = Math.floor(toTime / 3_600_000) * 3_600_000;
             const midFromMs = Math.max(ceilHourMs, hourCoverage.minMs);
             const midToMs = Math.min(floorHourMs, hourCoverage.maxMs + 3_600_000);
-            if (midToMs > midFromMs) {
+            if (
+              midToMs > midFromMs &&
+              (await this.isTelemetryHourRangeContiguous(client, hourCoverage, midFromMs, midToMs))
+            ) {
               const stepIdx = values.push(stepSeconds);
               const midFromIdx = values.push(new Date(midFromMs).toISOString());
               const midToIdx = values.push(new Date(midToMs).toISOString());
@@ -2195,11 +2267,15 @@ class ScadaDatabase {
           `;
         }
 
-        const countRes = await client.query(
-          `${prefix} SELECT COUNT(*)::int AS cnt FROM ${source}`,
-          values
-        );
-        const total = countRes.rows[0]?.cnt ?? 0;
+        const useWindowTotal = includeTotal && !params.cursor;
+        let total = 0;
+        if (includeTotal && params.cursor) {
+          const countRes = await client.query(
+            `${prefix} SELECT COUNT(*)::int AS cnt FROM ${source}`,
+            values
+          );
+          total = countRes.rows[0]?.cnt ?? 0;
+        }
         const dataValues = [...values];
         const { seek, orderBy } = sort.sql(dataValues);
         const limitIndex = dataValues.push(safeLimit + 1);
@@ -2208,7 +2284,7 @@ class ScadaDatabase {
            SELECT oht_id, bucket_at, level_pct_avg, level_pct_min, level_pct_max,
                   chlorine_mg_l_avg, chlorine_mg_l_min, chlorine_mg_l_max,
                   flow_m3h_avg, flow_m3h_min, flow_m3h_max,
-                  last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at
+                  last_totalizer_m3, temperature_c_avg, sample_count, quality_coverage, created_at${useWindowTotal ? ', COUNT(*) OVER()::int AS __total_count' : ''}
            FROM ${source}${seek}
            ORDER BY ${orderBy}
            LIMIT $${limitIndex}`,
@@ -2218,6 +2294,12 @@ class ScadaDatabase {
         const mapped: MinuteRecord[] = rows
           .slice(0, safeLimit)
           .map((r) => mapPgMinuteRow(r, this.registryById));
+
+        if (useWindowTotal) {
+          total = rows.length > 0 ? Number(rows[0].__total_count ?? mapped.length) : 0;
+        } else if (!includeTotal) {
+          total = mapped.length;
+        }
 
         this.isHealthy = true;
         const hasMore = rows.length > safeLimit;

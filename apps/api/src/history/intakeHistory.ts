@@ -109,6 +109,15 @@ const MAX_RETRY_RECORDS = 10_000;
 const HARD_MAX_RETRY_RECORDS = 20_000;
 const SATURATION_WARN_INTERVAL_MS = 30_000;
 
+const IST_OFFSET_MS = 19_800_000;
+const COMPACT_BUCKET_UPSERT_CONCURRENCY = 4;
+
+class CompactFallbackSignal extends Error {
+  constructor() {
+    super('Fallback to EAV observations');
+  }
+}
+
 function isProcessStateSignal(signal: string, value: unknown): boolean {
   return (
     typeof value === 'boolean' ||
@@ -157,6 +166,14 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
 
   getRetryQueueSize(): number {
     return this.queuedRecordCount;
+  }
+
+  hasPendingWrites(): boolean {
+    return (
+      this.queuedRecordCount > 0 ||
+      this.flushing !== null ||
+      this.backoffTimer !== null
+    );
   }
 
   getLastPersisted(
@@ -290,6 +307,11 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
         quality: string;
       }> = [];
 
+      const lastSeen = new Map<
+        string,
+        { value: R['value']; quality: R['quality'] }
+      >();
+
       for (const r of batch) {
         const d = new Date(r.sampledAt);
         if (!Number.isFinite(d.getTime())) continue;
@@ -309,7 +331,9 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
         entry.timestamps.add(r.sampledAt);
 
         if (isProcessStateSignal(r.signal, r.value)) {
-          const prev = this.lastPersisted.get(r.signal);
+          const prev = lastSeen.has(r.signal)
+            ? lastSeen.get(r.signal)
+            : this.lastPersisted.get(r.signal);
           if (!prev || prev.value !== r.value || prev.quality !== r.quality) {
             stateEvents.push({
               stationId: this.process,
@@ -318,11 +342,14 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
               value: r.value,
               quality: r.quality,
             });
+            lastSeen.set(r.signal, { value: r.value, quality: r.quality });
           }
         }
       }
 
-      for (const [bucketIso, entry] of buckets.entries()) {
+      const bucketEntries = Array.from(buckets.entries());
+      if (bucketEntries.length === 1) {
+        const [bucketIso, entry] = bucketEntries[0];
         await scadaDb.upsertProcessMinuteSnapshot(
           this.process,
           bucketIso,
@@ -330,6 +357,28 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
           entry.qualityMap,
           Math.max(1, entry.timestamps.size),
         );
+      } else {
+        for (
+          let i = 0;
+          i < bucketEntries.length;
+          i += COMPACT_BUCKET_UPSERT_CONCURRENCY
+        ) {
+          const chunk = bucketEntries.slice(
+            i,
+            i + COMPACT_BUCKET_UPSERT_CONCURRENCY,
+          );
+          await Promise.all(
+            chunk.map(([bucketIso, entry]) =>
+              scadaDb.upsertProcessMinuteSnapshot(
+                this.process,
+                bucketIso,
+                entry.payload,
+                entry.qualityMap,
+                Math.max(1, entry.timestamps.size),
+              ),
+            ),
+          );
+        }
       }
 
       if (stateEvents.length > 0) {
@@ -380,6 +429,9 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
   }
 
   async drain(): Promise<void> {
+    if (!this.hasPendingWrites()) {
+      return;
+    }
     const clearedBackoff = this.backoffTimer !== null;
     if (this.backoffTimer) {
       clearTimeout(this.backoffTimer);
@@ -567,6 +619,384 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
     return { cte, args };
   }
 
+  private canUseCompactSnapshots(
+    query: BoundedQuery,
+    demo: boolean,
+    tripsOnly: boolean,
+  ): boolean {
+    if (
+      demo ||
+      tripsOnly ||
+      env.STORAGE_MODE === 'memory' ||
+      !scadaDb.hasCompactProcessTables()
+    ) {
+      return false;
+    }
+    const step = SECONDS[query.resolution];
+    if (step < 60) return false;
+    const fromMs = Date.parse(query.from);
+    const toMs = Date.parse(query.to);
+    if (
+      !Number.isFinite(fromMs) ||
+      !Number.isFinite(toMs) ||
+      fromMs % 60_000 !== 0
+    ) {
+      return false;
+    }
+    // Accept minute-aligned exclusive bounds or live "Today" bounds ending near now.
+    if (toMs % 60_000 !== 0 && toMs < Date.now() - 120_000) {
+      return false;
+    }
+    return true;
+  }
+
+  private buildCompactSql(
+    query: BoundedQuery,
+    ascending: boolean,
+    wide: boolean,
+    pushCursor: boolean,
+  ) {
+    const step = SECONDS[query.resolution];
+    const ids = query.signal ? [query.signal] : query.signals;
+    const start = query.timeOfDayStart ?? '00:00';
+    const end = query.timeOfDayEnd ?? '23:59';
+    const hasTimeWindow = Boolean(query.timeOfDayStart || query.timeOfDayEnd);
+    const minute =
+      "to_char(s.bucket_at AT TIME ZONE 'Asia/Kolkata','HH24:MI')";
+    const args: unknown[] = [this.process, query.from, query.to];
+    let whereSql =
+      's.station_id = $1 AND s.bucket_at >= $2 AND s.bucket_at < $3';
+
+    if (pushCursor && query.cursor) {
+      const [cursorDate] = query.cursor.split('|');
+      const cursorMs = Date.parse(cursorDate);
+      if (Number.isFinite(cursorMs)) {
+        if (ascending) {
+          const boundMs = wide ? cursorMs + step * 1000 : cursorMs;
+          whereSql += ` AND s.bucket_at >= $${args.push(new Date(boundMs).toISOString())}`;
+        } else {
+          const boundMs = wide ? cursorMs : cursorMs + step * 1000;
+          whereSql += ` AND s.bucket_at < $${args.push(new Date(boundMs).toISOString())}`;
+        }
+      }
+    }
+
+    if (hasTimeWindow) {
+      const sIdx = args.push(start);
+      const eIdx = args.push(end);
+      whereSql +=
+        start <= end
+          ? ` AND ${minute} BETWEEN $${sIdx} AND $${eIdx}`
+          : ` AND (${minute} >= $${sIdx} OR ${minute} <= $${eIdx})`;
+    }
+
+    let selectCols: string;
+    if (ids && ids.length > 0) {
+      const idsIdx = args.push(ids);
+      whereSql += ` AND s.payload ?| $${idsIdx}::text[]`;
+      selectCols = `s.bucket_at,
+        (SELECT jsonb_object_agg(k, s.payload -> k) FROM unnest($${idsIdx}::text[]) AS k WHERE s.payload ? k) AS payload,
+        (SELECT jsonb_object_agg(k, s.quality_map -> k) FROM unnest($${idsIdx}::text[]) AS k WHERE s.quality_map ? k) AS quality_map,
+        (s.quality_map IS NOT NULL) AS has_quality_map`;
+    } else {
+      whereSql += " AND s.payload <> '{}'::jsonb";
+      selectCols =
+        's.bucket_at, s.payload, s.quality_map, (s.quality_map IS NOT NULL) AS has_quality_map';
+    }
+
+    const sql = `SELECT ${selectCols}
+      FROM public.process_minute_snapshots s
+      WHERE ${whereSql}
+      ORDER BY s.bucket_at ${ascending ? 'ASC' : 'DESC'}`;
+    return { sql, args, hasIds: Boolean(ids && ids.length > 0) };
+  }
+
+  private flushCompactBucket(
+    bucketIso: string,
+    bucketMap: Map<string, { value: unknown; quality: string }>,
+    qualityFilter: BoundedQuery['quality'],
+  ): R[] {
+    const keys = Array.from(bucketMap.keys()).sort();
+    const out: R[] = [];
+    for (const sig of keys) {
+      const entry = bucketMap.get(sig)!;
+      if (qualityFilter && entry.quality !== qualityFilter) continue;
+      const rawVal = entry.value;
+      if (
+        rawVal !== null &&
+        typeof rawVal !== 'number' &&
+        typeof rawVal !== 'boolean' &&
+        rawVal !== 'ON' &&
+        rawVal !== 'OFF'
+      ) {
+        throw new CompactFallbackSignal();
+      }
+      const normalizedVal = normalizeProcessStoredValue(sig, rawVal);
+      const parsed = this.recordSchema.safeParse({
+        sampledAt: bucketIso,
+        signal: sig,
+        value: normalizedVal,
+        quality: entry.quality,
+      });
+      if (!parsed.success) {
+        throw new CompactFallbackSignal();
+      }
+      out.push(parsed.data);
+    }
+    bucketMap.clear();
+    return out;
+  }
+
+  private mergeCompactSnapshotRow(
+    row: Record<string, unknown>,
+    ascending: boolean,
+    bucketMap: Map<string, { value: unknown; quality: string }>,
+  ): void {
+    if (row.has_quality_map === false) {
+      throw new CompactFallbackSignal();
+    }
+    const payload = row.payload;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return;
+    }
+    const qMap =
+      row.quality_map &&
+      typeof row.quality_map === 'object' &&
+      !Array.isArray(row.quality_map)
+        ? (row.quality_map as Record<string, unknown>)
+        : {};
+    for (const sig of Object.keys(payload)) {
+      if (ascending || !bucketMap.has(sig)) {
+        const rawQ = Object.prototype.hasOwnProperty.call(qMap, sig)
+          ? qMap[sig]
+          : undefined;
+        const quality = typeof rawQ === 'string' ? rawQ : 'missing';
+        bucketMap.set(sig, {
+          value: (payload as Record<string, unknown>)[sig],
+          quality,
+        });
+      }
+    }
+  }
+
+  private async *exportRowsCompact(query: BoundedQuery): AsyncGenerator<R> {
+    const step = SECONDS[query.resolution];
+    const stepMs = step * 1000;
+    const ascending = query.order === 'asc';
+    const { sql, args, hasIds } = this.buildCompactSql(
+      query,
+      ascending,
+      false,
+      false,
+    );
+    const fetchSize = hasIds ? 2000 : 250;
+    const alignBucketIso = (ms: number) =>
+      new Date(
+        Math.floor((ms + IST_OFFSET_MS) / stepMs) * stepMs - IST_OFFSET_MS,
+      ).toISOString();
+
+    const client = await scadaDb.getReadPool().connect();
+    let discard = false;
+    try {
+      await client.query('BEGIN READ ONLY');
+      await client.query(
+        "SET LOCAL idle_in_transaction_session_timeout = '60s'",
+      );
+      await client.query("SET LOCAL statement_timeout = '120000'");
+      await client.query(
+        'DECLARE compact_report_rows NO SCROLL CURSOR FOR ' + sql,
+        args,
+      );
+
+      let currentBucketIso: string | null = null;
+      const bucketMap = new Map<string, { value: unknown; quality: string }>();
+
+      for (;;) {
+        const page = await client.query(
+          `FETCH FORWARD ${fetchSize} FROM compact_report_rows`,
+        );
+        for (const rawRow of page.rows as Array<Record<string, unknown>>) {
+          const snapMs = new Date(rawRow.bucket_at as string | Date).getTime();
+          if (!Number.isFinite(snapMs)) throw new CompactFallbackSignal();
+          const bucketIso = alignBucketIso(snapMs);
+          if (currentBucketIso !== null && bucketIso !== currentBucketIso) {
+            yield* this.flushCompactBucket(
+              currentBucketIso,
+              bucketMap,
+              query.quality,
+            );
+          }
+          currentBucketIso = bucketIso;
+          this.mergeCompactSnapshotRow(rawRow, ascending, bucketMap);
+        }
+        if (page.rows.length < fetchSize) break;
+      }
+      if (currentBucketIso !== null && bucketMap.size > 0) {
+        yield* this.flushCompactBucket(
+          currentBucketIso,
+          bucketMap,
+          query.quality,
+        );
+      }
+    } finally {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        discard = true;
+      }
+      client.release(discard);
+    }
+  }
+
+  private async readCompact(
+    query: BoundedQuery,
+    fetchLimit: number,
+    pageSize: number,
+    wide: boolean,
+  ): Promise<{ rows: R[]; summary?: ProcessSummary[] } | null> {
+    const step = SECONDS[query.resolution];
+    const stepMs = step * 1000;
+    const ascending = query.order === 'asc';
+    const [cursorDate, cursorId] = query.cursor?.split('|') ?? [];
+    const { sql, args, hasIds } = this.buildCompactSql(
+      query,
+      ascending,
+      wide,
+      !query.summary,
+    );
+    const alignBucketIso = (ms: number) =>
+      new Date(
+        Math.floor((ms + IST_OFFSET_MS) / stepMs) * stepMs - IST_OFFSET_MS,
+      ).toISOString();
+
+    const collected: R[] = [];
+    const statsMap = query.summary ? new Map<string, ProcessSummary>() : null;
+    const numericCounts = query.summary ? new Map<string, number>() : null;
+    let currentBucketIso: string | null = null;
+    const bucketMap = new Map<string, { value: unknown; quality: string }>();
+
+    const consumeBucket = (bucketIso: string): boolean => {
+      const records = this.flushCompactBucket(
+        bucketIso,
+        bucketMap,
+        query.quality,
+      );
+      for (const rec of records) {
+        if (statsMap && numericCounts) {
+          const s: ProcessSummary = statsMap.get(rec.signal) ?? {
+            signal: rec.signal,
+            count: 0,
+            valid: 0,
+            minimum: null,
+            maximum: null,
+            latest: null,
+            average: null,
+          };
+          s.count++;
+          if (ascending || s.count === 1) {
+            s.latest = rec.quality === 'good' ? rec.value : null;
+          }
+          if (rec.quality === 'good' && rec.value !== null) {
+            s.valid++;
+            const num = toProcessNumericValue(rec.value);
+            if (num !== null) {
+              const nCount = (numericCounts.get(rec.signal) ?? 0) + 1;
+              numericCounts.set(rec.signal, nCount);
+              s.average = (s.average ?? 0) + (num - (s.average ?? 0)) / nCount;
+              s.minimum = Math.min(s.minimum ?? num, num);
+              s.maximum = Math.max(s.maximum ?? num, num);
+            }
+          }
+          statsMap.set(rec.signal, s);
+        }
+        if (collected.length < fetchLimit) {
+          const passesCursor =
+            !cursorDate ||
+            (ascending
+              ? rec.sampledAt > cursorDate
+              : rec.sampledAt < cursorDate) ||
+            (!wide && rec.sampledAt === cursorDate && rec.signal > cursorId);
+          if (passesCursor) {
+            collected.push(rec);
+          }
+        }
+      }
+      return !statsMap && collected.length >= fetchLimit;
+    };
+
+    const consumeRows = (snapRows: Array<Record<string, unknown>>): boolean => {
+      for (const rawRow of snapRows) {
+        const snapMs = new Date(rawRow.bucket_at as string | Date).getTime();
+        if (!Number.isFinite(snapMs)) throw new CompactFallbackSignal();
+        const bucketIso = alignBucketIso(snapMs);
+        if (currentBucketIso !== null && bucketIso !== currentBucketIso) {
+          if (consumeBucket(currentBucketIso)) return true;
+        }
+        currentBucketIso = bucketIso;
+        this.mergeCompactSnapshotRow(rawRow, ascending, bucketMap);
+      }
+      return false;
+    };
+
+    // Single-round-trip fast path for 1m history reads without summary/quality filters
+    if (step === 60 && !query.summary && !query.quality) {
+      const snapLimit = (wide ? pageSize : fetchLimit) + (query.cursor ? 2 : 1);
+      const fastSql = `${sql} LIMIT $${args.push(snapLimit)}`;
+      const res = await scadaDb.getReadPool().query(fastSql, args);
+      if (res.rows.length === 0 && !query.cursor) {
+        return null;
+      }
+      const done = consumeRows(res.rows as Array<Record<string, unknown>>);
+      if (!done && currentBucketIso !== null && bucketMap.size > 0) {
+        consumeBucket(currentBucketIso);
+      }
+      if (collected.length === 0 && !query.cursor) {
+        return null;
+      }
+      return { rows: collected };
+    }
+
+    const fetchSize = hasIds ? 500 : query.summary ? 250 : 100;
+    const client = await scadaDb.getReadPool().connect();
+    let discard = false;
+    let sawAnyRow = false;
+    try {
+      await client.query('BEGIN READ ONLY');
+      await client.query("SET LOCAL statement_timeout = '30000'");
+      await client.query(
+        'DECLARE compact_read_rows NO SCROLL CURSOR FOR ' + sql,
+        args,
+      );
+      let done = false;
+      for (;;) {
+        const page = await client.query(
+          `FETCH FORWARD ${fetchSize} FROM compact_read_rows`,
+        );
+        if (page.rows.length > 0) sawAnyRow = true;
+        done = consumeRows(page.rows as Array<Record<string, unknown>>);
+        if (done || page.rows.length < fetchSize) break;
+      }
+      if (!done && currentBucketIso !== null && bucketMap.size > 0) {
+        consumeBucket(currentBucketIso);
+      }
+    } finally {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        discard = true;
+      }
+      client.release(discard);
+    }
+
+    if ((!sawAnyRow || collected.length === 0) && !query.cursor) {
+      return null;
+    }
+    return {
+      rows: collected,
+      summary: statsMap ? Array.from(statsMap.values()) : undefined,
+    };
+  }
+
   // Keep a consistent snapshot for the whole download and never re-sort the
   // full archive for each page. Release the connection on client abort too.
   async *exportRows(
@@ -582,6 +1012,23 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
         cursor = page.nextCursor ?? undefined;
       } while (cursor);
       return;
+    }
+    if (this.canUseCompactSnapshots(query, demo, tripsOnly)) {
+      let yielded = 0;
+      try {
+        for await (const rec of this.exportRowsCompact(query)) {
+          yielded++;
+          yield rec;
+        }
+        if (yielded > 0) return;
+      } catch (err) {
+        if (yielded > 0) throw err;
+        if (!(err instanceof CompactFallbackSignal)) {
+          this.warnSaturation(
+            `Compact snapshot export fallback to EAV: ${(err as Error).message}`,
+          );
+        }
+      }
     }
     const { cte, args } = this.buildSql(query, tripsOnly);
     const client = await scadaDb.getReadPool().connect();
@@ -639,7 +1086,7 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
       : query.limit;
     const fetchLimit = pageSize * (wide ? columns : 1) + 1;
     let summary: ProcessSummary[] | undefined;
-    let rows: R[];
+    let rows: R[] = [];
     if (demo || env.STORAGE_MODE === 'memory') {
       const latest = new Map<string, R>();
       for (const row of demo ? this.demoMemory : this.memory) {
@@ -722,61 +1169,85 @@ export class ProcessHistory<R extends IntakeRecord | WtpRecord | IpsRecord> {
       }
       rows = rows.slice(0, fetchLimit);
     } else {
-      const [cursorDate, cursorId] = query.cursor?.split('|') ?? [];
-      const { cte, args } = this.buildSql(query, tripsOnly);
-      const client = await scadaDb.getReadPool().connect();
-      try {
-        await client.query('BEGIN READ ONLY');
-        await client.query("SET LOCAL statement_timeout = '30000'");
-        if (query.summary) {
-          const stats = await client.query(
-            cte +
-              `, measured AS (
-            SELECT *,
-              CASE
-                WHEN quality='good' AND jsonb_typeof(value)='number' THEN value::text::float8
-                WHEN quality='good' AND value IN ('true'::jsonb, '"ON"'::jsonb) THEN 1::float8
-                WHEN quality='good' AND value IN ('false'::jsonb, '"OFF"'::jsonb) THEN 0::float8
-              END AS reading FROM filtered
-          ), totals AS (
-            SELECT signal,count(*)::int AS count, (count(*) FILTER(WHERE quality='good' AND value <> 'null'::jsonb))::int AS valid,
-              avg(reading) AS average,min(reading) AS minimum,max(reading) AS maximum,max(bucket) AS stamp
-            FROM measured GROUP BY signal
-          ) SELECT t.signal,t.count,t.valid,t.average,t.minimum,t.maximum,CASE WHEN f.quality='good' THEN f.value END AS latest
-            FROM totals t JOIN filtered f ON t.signal=f.signal AND t.stamp=f.bucket`,
-            args,
-          );
-          summary = stats.rows;
-        }
-        const result = await client.query(
-          cte +
-            ` SELECT bucket,signal,value,quality FROM filtered
-           WHERE ($8::timestamptz IS NULL OR bucket ${ascending ? '>' : '<'} $8 OR (bucket=$8 AND signal>$9))
-           ORDER BY bucket ${ascending ? 'ASC' : 'DESC'},signal ASC LIMIT $10`,
-          // NULL disables the within-bucket seek for timestamp-based pages.
-          [
-            ...args,
-            cursorDate ?? null,
-            wide ? null : (cursorId ?? null),
-            fetchLimit,
-          ],
-        );
-        rows = result.rows.map((row) =>
-          this.recordSchema.parse({
-            sampledAt: new Date(row.bucket).toISOString(),
-            signal: row.signal,
-            value: row.value,
-            quality: row.quality,
-          }),
-        );
-      } finally {
-        let discard = false;
+      let usedCompact = false;
+      if (this.canUseCompactSnapshots(query, demo, tripsOnly)) {
         try {
-          await client.query('ROLLBACK');
-        } catch {
-          discard = true;
+          const compactResult = await this.readCompact(
+            query,
+            fetchLimit,
+            pageSize,
+            wide,
+          );
+          if (compactResult !== null) {
+            rows = compactResult.rows;
+            summary = compactResult.summary;
+            usedCompact = true;
+          }
+        } catch (err) {
+          if (!(err instanceof CompactFallbackSignal)) {
+            this.warnSaturation(
+              `Compact snapshot read fallback to EAV: ${(err as Error).message}`,
+            );
+          }
         }
-        client.release(discard);
+      }
+      if (!usedCompact) {
+        const [cursorDate, cursorId] = query.cursor?.split('|') ?? [];
+        const { cte, args } = this.buildSql(query, tripsOnly);
+        const client = await scadaDb.getReadPool().connect();
+        try {
+          await client.query('BEGIN READ ONLY');
+          await client.query("SET LOCAL statement_timeout = '30000'");
+          if (query.summary) {
+            const stats = await client.query(
+              cte +
+                `, measured AS (
+              SELECT *,
+                CASE
+                  WHEN quality='good' AND jsonb_typeof(value)='number' THEN value::text::float8
+                  WHEN quality='good' AND value IN ('true'::jsonb, '"ON"'::jsonb) THEN 1::float8
+                  WHEN quality='good' AND value IN ('false'::jsonb, '"OFF"'::jsonb) THEN 0::float8
+                END AS reading FROM filtered
+            ), totals AS (
+              SELECT signal,count(*)::int AS count, (count(*) FILTER(WHERE quality='good' AND value <> 'null'::jsonb))::int AS valid,
+                avg(reading) AS average,min(reading) AS minimum,max(reading) AS maximum,max(bucket) AS stamp
+              FROM measured GROUP BY signal
+            ) SELECT t.signal,t.count,t.valid,t.average,t.minimum,t.maximum,CASE WHEN f.quality='good' THEN f.value END AS latest
+              FROM totals t JOIN filtered f ON t.signal=f.signal AND t.stamp=f.bucket`,
+              args,
+            );
+            summary = stats.rows;
+          }
+          const result = await client.query(
+            cte +
+              ` SELECT bucket,signal,value,quality FROM filtered
+             WHERE ($8::timestamptz IS NULL OR bucket ${ascending ? '>' : '<'} $8 OR (bucket=$8 AND signal>$9))
+             ORDER BY bucket ${ascending ? 'ASC' : 'DESC'},signal ASC LIMIT $10`,
+            // NULL disables the within-bucket seek for timestamp-based pages.
+            [
+              ...args,
+              cursorDate ?? null,
+              wide ? null : (cursorId ?? null),
+              fetchLimit,
+            ],
+          );
+          rows = result.rows.map((row) =>
+            this.recordSchema.parse({
+              sampledAt: new Date(row.bucket).toISOString(),
+              signal: row.signal,
+              value: row.value,
+              quality: row.quality,
+            }),
+          );
+        } finally {
+          let discard = false;
+          try {
+            await client.query('ROLLBACK');
+          } catch {
+            discard = true;
+          }
+          client.release(discard);
+        }
       }
     }
     let endIndex = pageSize;

@@ -30,6 +30,7 @@ export const alarmRoutes: FastifyPluginAsync = async (fastify) => {
     const filter = AlarmFilterSchema.pick({ohtId: true}).safeParse(request.query);
     if (!filter.success) return reply.code(400).send({ message: 'Invalid OHT' });
     const summary = alarmEngine.getSummary(filter.data.ohtId);
+    reply.header('Cache-Control', 'no-store');
     return reply.send(summary);
   });
 
@@ -55,6 +56,7 @@ export const alarmRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const alarms = alarmEngine.getAlarms(parsedFilter.data);
+    reply.header('Cache-Control', 'no-store');
     return reply.send(alarms);
   });
 
