@@ -1,4 +1,4 @@
--- Seed file: exactly 33 OHTs for DBL Gandhisagar Package, Dist. Neemuch
+-- Seed file: exactly 34 OHTs for DBL Gandhisagar Package, Dist. Neemuch
 -- OHT-24 (OHT GLMBR-25 Tilsawra): RTU 00601924123100050382, GPS 24.573347, 75.098884 (Tilsawra, MP 458110, Plus Code H3fx+fp)
 -- OHT-25 (OHT N15 Pipliya Singhadiya): RTU 00601924123100040574, GPS 24.408064, 75.327239 (Pipliya Singhadiya, MP 458116, Plus Code C85g+cr9), Excel: N15 | 210 KL | Container 4300 | Over Flow 3800 | CIS
 -- OHT-26 (OHT N13 Bharampura): RTU 00601924123100050569, GPS 24.407853, 75.372022 (Bharmpura, MP 458118, Plus Code C94c+xpx), Excel: N13 | 60 KL | Container 3650 | Over Flow 3150 | CIS
@@ -9,6 +9,7 @@
 -- OHT-31 (OHT N40 Khedi): RTU 00601924123100039178, Excel Sheet1 row 4 (OHMBR-1 | Khedi | N40 | 60 | 12 | Full 4331 | Container 3650 | Over Flow 3150), ESR row 42 survey (24.34369, 75.17539), GPS 24.343785, 75.175242 (GPS Map Camera photo 30/12/2026 11:55 AM IST, 85vf+6cm, Khedi, MP 458113), topic dbl/oht/n40/khedi
 -- OHT-32 (OHT N44 Ankli): RTU 00601924123100048367, Excel Sheet1 row 16 (OHMBR-1 | Ankli | N44 | 120 | 12 | Full 5825 | Container 4825 | Over Flow 4325), ESR row 46 survey (24.34225, 75.14033), GPS 24.34258, 75.140397 (GPS Map Camera photo 30/12/2026 12:55 PM IST, Ankli, MP 458113), topic dbl/oht/n44/ankli
 -- OHT-33 (OHT S29-1 Somya): RTU 00601924123100057997, Excel Sheet1 row 36 (35* | OHMBR-1 | Somya | S29-1 | 160 | 12 | Full 5902 | Container 4735 | Over Flow 4235*), ESR row 53 zone OHMBR-1 survey (24.30112, 75.07458), GPS 24.301016, 75.074341 (GPS Map Camera photo 30/12/2026 02:20 PM IST, 832f+7rw, Somiya, MP 458553), topic dbl/oht/s29-1/somya
+-- OHT-34 (OHT S29-2 Harsol): RTU 00601924123100047021, Excel Sheet1 row 29 (28 | OHMBR-1 | Harsol | S29-2 | 150 | 14 | 5642 | 4475 | 3975), ESR row 54 zone OHMBR-1 survey (24.28938, 75.09614), GPS 24.289458, 75.096097 (GPS Map Camera photo 30/12/2026 03:04 PM IST, 73qw+rf8, Harsol, MP 458553), topic dbl/oht/s29-2/harsol
 -- Verified Capacity Excel (Sheet1) backfill applied to OHT-07, OHT-09, OHT-11, OHT-12, OHT-13, OHT-16, OHT-18, OHT-19, OHT-23, OHT-25, OHT-26
 INSERT INTO ohts (id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order)
 VALUES 
@@ -44,7 +45,8 @@ VALUES
   ('OHT-30', 'OHT N68 Lolpura', 'Lolpura', 'Lolpura', NULL, NULL, TRUE, 30),
   ('OHT-31', 'OHT N40 Khedi', 'Khedi', 'Khedi', 60.0, 12.0, TRUE, 31),
   ('OHT-32', 'OHT N44 Ankli', 'Ankli', 'Ankli', 120.0, 12.0, TRUE, 32),
-  ('OHT-33', 'OHT S29-1 Somya', 'Somya', 'Somya', 160.0, 12.0, TRUE, 33)
+  ('OHT-33', 'OHT S29-1 Somya', 'Somya', 'Somya', 160.0, 12.0, TRUE, 33),
+  ('OHT-34', 'OHT S29-2 Harsol', 'Harsol', 'Harsol', 150.0, 14.0, TRUE, 34)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   site_label = EXCLUDED.site_label,
