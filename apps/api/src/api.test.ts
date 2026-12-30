@@ -116,13 +116,13 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(body.projectTitle).toBe('Gandhisagar Package');
     expect(body.district).toBe('District Neemuch, Madhya Pradesh');
     expect(body.systemName).toBe('DBL Gandhisagar SCADA');
-    expect(body.totalOhts).toBe(33);
+    expect(body.totalOhts).toBe(34);
 
     // Strict invariant: NO AMRUT anywhere in payload
     expect(response.payload.toLowerCase()).not.toContain('amrut');
   });
 
-  it('A04: Returns exactly 33 configured OHTs with authenticated session', async () => {
+  it('A04: Returns exactly 34 configured OHTs with authenticated session', async () => {
     const response = await server.inject({
       method: 'GET',
       url: '/api/v1/ohts',
@@ -133,7 +133,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     expect(response.statusCode).toBe(200);
     const ohts = JSON.parse(response.payload);
-    expect(ohts).toHaveLength(33);
+    expect(ohts).toHaveLength(34);
     expect(ohts[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -505,6 +505,18 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       hasFlowMeter: true,
     });
     expect(ohts[32].id).toBe('OHT-33');
+    expect(ohts[33]).toMatchObject({
+      id: 'OHT-34',
+      name: 'OHT S29-2 Harsol',
+      siteLabel: 'Harsol',
+      zone: 'Harsol',
+      capacityKl: 150,
+      stagedHeightMeters: 14,
+      latitude: 24.289458,
+      longitude: 75.096097,
+      hasFlowMeter: true,
+    });
+    expect(ohts[33].id).toBe('OHT-34');
 
     const snapshotRes = await server.inject({
       method: 'GET',
@@ -576,7 +588,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     // Fleet summary update
     const summary = liveTelemetryStore.getFleetSummary();
-    expect(summary.totalOhts).toBe(33);
+    expect(summary.totalOhts).toBe(34);
     expect(summary.validLevelCount).toBeGreaterThanOrEqual(1);
     expect(summary.fleetAverageLevelPct).toBeDefined();
   });
@@ -1064,6 +1076,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       { topic: env.MQTT_OHT31_TOPIC, ohtId: 'OHT-31' },
       { topic: env.MQTT_OHT32_TOPIC, ohtId: 'OHT-32' },
       { topic: env.MQTT_OHT33_TOPIC, ohtId: 'OHT-33' },
+      { topic: env.MQTT_OHT34_TOPIC, ohtId: 'OHT-34' },
     ]);
 
     const khimlaFieldPayload = JSON.stringify({
@@ -1742,7 +1755,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       topic: 'dbl/oht/n28/ratanpura',
       ohtId: 'OHT-09',
     });
-    expect(configuredRtuTopics).toHaveLength(33);
+    expect(configuredRtuTopics).toHaveLength(34);
     expect(configuredRtuTopics).toContainEqual({
       topic: 'dbl/oht/N07-1/Pipaldablock',
       ohtId: 'OHT-10',
@@ -1981,12 +1994,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(vishanyaNormalized.metrics.chlorine_mg_l).toBe(0.01);
     expect(vishanyaNormalized.metrics.temperature_c).toBe(21.7838);
 
-    // TelemetrySimulator constructs and ticks all 33 OHTs without crashing
+    // TelemetrySimulator constructs and ticks all 34 OHTs without crashing
     const simulator = new TelemetrySimulator();
     expect(() => simulator.tick()).not.toThrow();
   });
 
-  it('RTU-OHT20-23: Verbatim topics, live n62-2/piplon payload, n65/borkhedikalan temperature="nan" & LT_level="-39", and 33-OHT simulator', async () => {
+  it('RTU-OHT20-23: Verbatim topics, live n62-2/piplon payload, n65/borkhedikalan temperature="nan" & LT_level="-39", and 34-OHT simulator', async () => {
     const expectedNewTopics = [
       { ohtId: 'OHT-20', topic: 'dbl/oht/n62-1/rewali', ltMode: env.OHT20_LT_MODE, mult: env.OHT20_TOTALIZER_MULTIPLIER },
       { ohtId: 'OHT-21', topic: 'dbl/oht/n62-2/piplon', ltMode: env.OHT21_LT_MODE, mult: env.OHT21_TOTALIZER_MULTIPLIER },
@@ -1995,7 +2008,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     ] as const;
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(33);
+    expect(configured).toHaveLength(34);
     for (const item of expectedNewTopics) {
       expect(item.ltMode).toBe('inverted_pct');
       expect(item.mult).toBe(1);
@@ -2191,7 +2204,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(33);
+    expect(configured).toHaveLength(34);
     expect(configured).toContainEqual({
       topic: 'dbl/glmbr/25/tilsawra',
       ohtId: 'OHT-24',
@@ -2313,7 +2326,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(33);
+    expect(configured).toHaveLength(34);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n15/sighdiyapipalya',
       ohtId: 'OHT-25',
@@ -2435,7 +2448,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(33);
+    expect(configured).toHaveLength(34);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n13/bharampura',
       ohtId: 'OHT-26',
@@ -2557,7 +2570,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(33);
+    expect(configured).toHaveLength(34);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n63/kanakheda',
       ohtId: 'OHT-27',
@@ -2677,7 +2690,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(33);
+    expect(configured).toHaveLength(34);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/j06/lasur',
       ohtId: 'OHT-28',
@@ -2799,7 +2812,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(33);
+    expect(configured).toHaveLength(34);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n76/dansiya',
       ohtId: 'OHT-29',
@@ -2921,7 +2934,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(33);
+    expect(configured).toHaveLength(34);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n68/lolpura',
       ohtId: 'OHT-30',
@@ -3077,7 +3090,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(33);
+    expect(configured).toHaveLength(34);
     expect(configured).toContainEqual({ topic: 'dbl/oht/n40/khedi', ohtId: 'OHT-31' });
     expect(configured).toContainEqual({ topic: 'dbl/oht/n44/ankli', ohtId: 'OHT-32' });
 
@@ -3266,7 +3279,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(33);
+    expect(configured).toHaveLength(34);
     expect(configured).toContainEqual({ topic: 'dbl/oht/s29-1/somya', ohtId: 'OHT-33' });
 
     // Strict exact match: typos or wrong case must NOT route to OHT-33
@@ -3343,6 +3356,140 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       stagedHeightMeters: 12,
       latitude: 24.301016,
       longitude: 75.074341,
+      hasFlowMeter: true,
+    });
+  });
+
+  it('RTU-OHT34: OHT-34 (S29-2 Harsol) configures exact topic, optional offset/height env, and live MQTTBox r_data ingestion with LT_level="-6" clamped to 100%', async () => {
+    expect(env.MQTT_OHT34_TOPIC).toBe('dbl/oht/s29-2/harsol');
+    expect(env.OHT34_LT_MODE).toBe('inverted_pct');
+    expect(env.OHT34_TOTALIZER_MULTIPLIER).toBe(1);
+    expect(env.OHT34_LT_FULL_OFFSET_METERS).toBeUndefined();
+    expect(env.OHT34_LT_TANK_HEIGHT_METERS).toBeUndefined();
+
+    const blankEnv = parseEnv({
+      OHT34_LT_FULL_OFFSET_METERS: '',
+      OHT34_LT_TANK_HEIGHT_METERS: '',
+    });
+    expect(blankEnv.OHT34_LT_FULL_OFFSET_METERS).toBeUndefined();
+    expect(blankEnv.OHT34_LT_TANK_HEIGHT_METERS).toBeUndefined();
+
+    const overrideEnv = parseEnv({
+      OHT34_LT_FULL_OFFSET_METERS: '1.4',
+      OHT34_LT_TANK_HEIGHT_METERS: '4.2',
+      MQTT_OHT34_TOPIC: 'dbl/oht/s29-2/harsol',
+    });
+    expect(overrideEnv.OHT34_LT_FULL_OFFSET_METERS).toBe(1.4);
+    expect(overrideEnv.OHT34_LT_TANK_HEIGHT_METERS).toBe(4.2);
+
+    const orig34Offset = env.OHT34_LT_FULL_OFFSET_METERS;
+    const orig34Height = env.OHT34_LT_TANK_HEIGHT_METERS;
+    try {
+      expect(getOhtCalibration('OHT-34')).toMatchObject({
+        ohtId: 'OHT-34',
+        topic: 'dbl/oht/s29-2/harsol',
+        defaultBootId: 'rtu-harsol',
+        ltMode: 'inverted_pct',
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: 1,
+      });
+      env.OHT34_LT_FULL_OFFSET_METERS = 1.4;
+      env.OHT34_LT_TANK_HEIGHT_METERS = 4.2;
+      expect(getOhtCalibration('OHT-34')).toMatchObject({
+        ltFullOffsetMeters: 1.4,
+        ltTankHeightMeters: 4.2,
+      });
+    } finally {
+      env.OHT34_LT_FULL_OFFSET_METERS = orig34Offset;
+      env.OHT34_LT_TANK_HEIGHT_METERS = orig34Height;
+    }
+
+    const configured = getConfiguredRtuTopics();
+    expect(configured).toHaveLength(34);
+    expect(configured).toContainEqual({ topic: 'dbl/oht/s29-2/harsol', ohtId: 'OHT-34' });
+
+    // Strict exact match: typos or wrong case must NOT route to OHT-34
+    expect(
+      mqttGateway.normalizeTopicPayload('dbl/oht/S29-2/harsol', {
+        params: { dir: 'up', id: '00601924123100047021', r_data: [{ name: 'LT_level', value: '-6', err: '0' }] },
+      }).device_id
+    ).toBe('OHT-01');
+    expect(
+      mqttGateway.normalizeTopicPayload('dbl/oht/s29-2/Harsol', {
+        params: { dir: 'up', id: '00601924123100047021', r_data: [{ name: 'LT_level', value: '-6', err: '0' }] },
+      }).device_id
+    ).toBe('OHT-01');
+    expect(
+      mqttGateway.normalizeTopicPayload('dbl/oht/s29/harsol', {
+        params: { dir: 'up', id: '00601924123100047021', r_data: [{ name: 'LT_level', value: '-6', err: '0' }] },
+      }).device_id
+    ).toBe('OHT-01');
+
+    // Live MQTTBox payload for OHT-34 (S29-2 Harsol): all 5 sensors err:'0'; LT_level:"-6" clamps to 100% (uncertain)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mqttGateway.handleMessage(
+        env.MQTT_OHT34_TOPIC,
+        Buffer.from(
+          JSON.stringify({
+            params: {
+              dir: 'up',
+              id: '00601924123100047021',
+              r_data: [
+                { name: 'LT_level', value: '-6', err: '0' },
+                { name: 'flow_rate', value: '22.2184', err: '0' },
+                { name: 'totalizer', value: '4.87', err: '0' },
+                { name: 'chlorine', value: '0.01', err: '0' },
+                { name: 'temperature', value: '15.8719', err: '0' },
+              ],
+            },
+          }),
+          'utf8'
+        )
+      );
+
+      const harsolState = liveTelemetryStore.getOhtState('OHT-34');
+      expect(harsolState?.status).toBe('LIVE');
+      expect(harsolState?.bootId).toBe('00601924123100047021');
+      expect(harsolState?.metrics.level_pct).toBe(100);
+      expect(harsolState?.quality.level_pct).toBe('uncertain');
+      expect(harsolState?.metrics.flow_m3h).toBe(22.2184);
+      expect(Number(harsolState?.metrics.flow_m3h?.toFixed(2))).toBe(22.22);
+      expect(harsolState?.quality.flow_m3h).toBe('good');
+      expect(harsolState?.metrics.totalizer_m3).toBe(4.87);
+      expect(harsolState?.quality.totalizer_m3).toBe('good');
+      expect(harsolState?.metrics.chlorine_mg_l).toBe(0.01);
+      expect(harsolState?.quality.chlorine_mg_l).toBe('good');
+      expect(harsolState?.metrics.temperature_c).toBe(15.8719);
+      expect(harsolState?.quality.temperature_c).toBe('good');
+
+      await mqttGateway.flushPendingWrites();
+      const oht34Record = [...scadaDb.minuteRecords].reverse().find((r) => r.oht_id === 'OHT-34');
+      expect(oht34Record).toBeDefined();
+      expect(oht34Record?.level_pct_avg).toBe(100);
+      expect(oht34Record?.level_pct_min).toBe(100);
+      expect(oht34Record?.level_pct_max).toBe(100);
+      expect(oht34Record?.flow_m3h_avg).toBe(22.2);
+      expect(oht34Record?.flow_m3h_min).toBe(22.2184);
+      expect(oht34Record?.flow_m3h_max).toBe(22.2184);
+      expect(oht34Record?.last_totalizer_m3).toBe(4.87);
+      expect(oht34Record?.chlorine_mg_l_avg).toBe(0.01);
+      expect(oht34Record?.temperature_c_avg).toBe(15.87);
+      expect(oht34Record?.quality_coverage).toBe('uncertain');
+    } finally {
+      warnSpy.mockRestore();
+    }
+
+    expect(scadaDb.getOhtById('OHT-34')).toMatchObject({
+      id: 'OHT-34',
+      name: 'OHT S29-2 Harsol',
+      siteLabel: 'Harsol',
+      zone: 'Harsol',
+      capacityKl: 150,
+      stagedHeightMeters: 14,
+      latitude: 24.289458,
+      longitude: 75.096097,
       hasFlowMeter: true,
     });
   });

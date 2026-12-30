@@ -34,6 +34,7 @@ export const OHT_IDS = [
   'OHT-31',
   'OHT-32',
   'OHT-33',
+  'OHT-34',
 ] as const;
 
 export type ConfiguredOhtId = (typeof OHT_IDS)[number];
@@ -504,6 +505,22 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     hasFlowMeter: true,
     active: true,
     displayOrder: 33,
+  },
+  {
+    id: 'OHT-34',
+    name: 'OHT S29-2 Harsol',
+    siteLabel: 'Harsol',
+    // Excel Sheet1 row 29: 28 | OHMBR-1 | Harsol | S29-2 | 150 | 14 | 5642 | 4475 | 3975; ESR row 54 zone OHMBR-1 survey 24.28938, 75.09614
+    zone: 'Harsol',
+    capacityKl: 150,
+    stagedHeightMeters: 14,
+    // Physical tank GPS Map Camera photo 30/12/2026 03:04 PM IST, 73qw+rf8, Harsol, MP 458553
+    latitude: 24.289458,
+    longitude: 75.096097,
+    // RTU 00601924123100047021 (all 5 sensors err:"0")
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 34,
   },
 ] as const;
 
