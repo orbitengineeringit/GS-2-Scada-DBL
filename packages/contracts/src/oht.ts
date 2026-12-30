@@ -33,6 +33,7 @@ export const OHT_IDS = [
   'OHT-30',
   'OHT-31',
   'OHT-32',
+  'OHT-33',
 ] as const;
 
 export type ConfiguredOhtId = (typeof OHT_IDS)[number];
@@ -487,6 +488,22 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     hasFlowMeter: true,
     active: true,
     displayOrder: 32,
+  },
+  {
+    id: 'OHT-33',
+    name: 'OHT S29-1 Somya',
+    siteLabel: 'Somya',
+    // Excel Sheet1 row 36: 35* | OHMBR-1 | Somya | S29-1 | 160 | 12 | Full 5902 | Container 4735 | Over Flow 4235*; ESR row 53 zone OHMBR-1 survey 24.30112, 75.07458
+    zone: 'Somya',
+    capacityKl: 160,
+    stagedHeightMeters: 12,
+    // Physical tank GPS Map Camera photo 30/12/2026 02:20 PM IST, 832f+7rw, Somiya, MP 458553
+    latitude: 24.301016,
+    longitude: 75.074341,
+    // RTU 00601924123100057997 (all 5 sensors err:"0")
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 33,
   },
 ] as const;
 

@@ -116,13 +116,13 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(body.projectTitle).toBe('Gandhisagar Package');
     expect(body.district).toBe('District Neemuch, Madhya Pradesh');
     expect(body.systemName).toBe('DBL Gandhisagar SCADA');
-    expect(body.totalOhts).toBe(32);
+    expect(body.totalOhts).toBe(33);
 
     // Strict invariant: NO AMRUT anywhere in payload
     expect(response.payload.toLowerCase()).not.toContain('amrut');
   });
 
-  it('A04: Returns exactly 32 configured OHTs with authenticated session', async () => {
+  it('A04: Returns exactly 33 configured OHTs with authenticated session', async () => {
     const response = await server.inject({
       method: 'GET',
       url: '/api/v1/ohts',
@@ -133,7 +133,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     expect(response.statusCode).toBe(200);
     const ohts = JSON.parse(response.payload);
-    expect(ohts).toHaveLength(32);
+    expect(ohts).toHaveLength(33);
     expect(ohts[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -493,6 +493,18 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       hasFlowMeter: true,
     });
     expect(ohts[31].id).toBe('OHT-32');
+    expect(ohts[32]).toMatchObject({
+      id: 'OHT-33',
+      name: 'OHT S29-1 Somya',
+      siteLabel: 'Somya',
+      zone: 'Somya',
+      capacityKl: 160,
+      stagedHeightMeters: 12,
+      latitude: 24.301016,
+      longitude: 75.074341,
+      hasFlowMeter: true,
+    });
+    expect(ohts[32].id).toBe('OHT-33');
 
     const snapshotRes = await server.inject({
       method: 'GET',
@@ -564,7 +576,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
 
     // Fleet summary update
     const summary = liveTelemetryStore.getFleetSummary();
-    expect(summary.totalOhts).toBe(32);
+    expect(summary.totalOhts).toBe(33);
     expect(summary.validLevelCount).toBeGreaterThanOrEqual(1);
     expect(summary.fleetAverageLevelPct).toBeDefined();
   });
@@ -1051,6 +1063,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       { topic: env.MQTT_OHT30_TOPIC, ohtId: 'OHT-30' },
       { topic: env.MQTT_OHT31_TOPIC, ohtId: 'OHT-31' },
       { topic: env.MQTT_OHT32_TOPIC, ohtId: 'OHT-32' },
+      { topic: env.MQTT_OHT33_TOPIC, ohtId: 'OHT-33' },
     ]);
 
     const khimlaFieldPayload = JSON.stringify({
@@ -1729,7 +1742,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       topic: 'dbl/oht/n28/ratanpura',
       ohtId: 'OHT-09',
     });
-    expect(configuredRtuTopics).toHaveLength(32);
+    expect(configuredRtuTopics).toHaveLength(33);
     expect(configuredRtuTopics).toContainEqual({
       topic: 'dbl/oht/N07-1/Pipaldablock',
       ohtId: 'OHT-10',
@@ -1968,12 +1981,12 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     expect(vishanyaNormalized.metrics.chlorine_mg_l).toBe(0.01);
     expect(vishanyaNormalized.metrics.temperature_c).toBe(21.7838);
 
-    // TelemetrySimulator constructs and ticks all 32 OHTs without crashing
+    // TelemetrySimulator constructs and ticks all 33 OHTs without crashing
     const simulator = new TelemetrySimulator();
     expect(() => simulator.tick()).not.toThrow();
   });
 
-  it('RTU-OHT20-23: Verbatim topics, live n62-2/piplon payload, n65/borkhedikalan temperature="nan" & LT_level="-39", and 32-OHT simulator', async () => {
+  it('RTU-OHT20-23: Verbatim topics, live n62-2/piplon payload, n65/borkhedikalan temperature="nan" & LT_level="-39", and 33-OHT simulator', async () => {
     const expectedNewTopics = [
       { ohtId: 'OHT-20', topic: 'dbl/oht/n62-1/rewali', ltMode: env.OHT20_LT_MODE, mult: env.OHT20_TOTALIZER_MULTIPLIER },
       { ohtId: 'OHT-21', topic: 'dbl/oht/n62-2/piplon', ltMode: env.OHT21_LT_MODE, mult: env.OHT21_TOTALIZER_MULTIPLIER },
@@ -1982,7 +1995,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     ] as const;
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(32);
+    expect(configured).toHaveLength(33);
     for (const item of expectedNewTopics) {
       expect(item.ltMode).toBe('inverted_pct');
       expect(item.mult).toBe(1);
@@ -2178,7 +2191,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(32);
+    expect(configured).toHaveLength(33);
     expect(configured).toContainEqual({
       topic: 'dbl/glmbr/25/tilsawra',
       ohtId: 'OHT-24',
@@ -2300,7 +2313,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(32);
+    expect(configured).toHaveLength(33);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n15/sighdiyapipalya',
       ohtId: 'OHT-25',
@@ -2422,7 +2435,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(32);
+    expect(configured).toHaveLength(33);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n13/bharampura',
       ohtId: 'OHT-26',
@@ -2544,7 +2557,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(32);
+    expect(configured).toHaveLength(33);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n63/kanakheda',
       ohtId: 'OHT-27',
@@ -2664,7 +2677,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(32);
+    expect(configured).toHaveLength(33);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/j06/lasur',
       ohtId: 'OHT-28',
@@ -2786,7 +2799,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(32);
+    expect(configured).toHaveLength(33);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n76/dansiya',
       ohtId: 'OHT-29',
@@ -2908,7 +2921,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(32);
+    expect(configured).toHaveLength(33);
     expect(configured).toContainEqual({
       topic: 'dbl/oht/n68/lolpura',
       ohtId: 'OHT-30',
@@ -3064,7 +3077,7 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
     }
 
     const configured = getConfiguredRtuTopics();
-    expect(configured).toHaveLength(32);
+    expect(configured).toHaveLength(33);
     expect(configured).toContainEqual({ topic: 'dbl/oht/n40/khedi', ohtId: 'OHT-31' });
     expect(configured).toContainEqual({ topic: 'dbl/oht/n44/ankli', ohtId: 'OHT-32' });
 
@@ -3203,6 +3216,133 @@ describe('DBL Gandhisagar SCADA - Backend API Acceptance Tests', () => {
       stagedHeightMeters: 12,
       latitude: 24.34258,
       longitude: 75.140397,
+      hasFlowMeter: true,
+    });
+  });
+
+  it('RTU-OHT33: OHT-33 (S29-1 Somya) configures exact topic, optional offset/height env, and live MQTTBox r_data ingestion', async () => {
+    expect(env.MQTT_OHT33_TOPIC).toBe('dbl/oht/s29-1/somya');
+    expect(env.OHT33_LT_MODE).toBe('inverted_pct');
+    expect(env.OHT33_TOTALIZER_MULTIPLIER).toBe(1);
+    expect(env.OHT33_LT_FULL_OFFSET_METERS).toBeUndefined();
+    expect(env.OHT33_LT_TANK_HEIGHT_METERS).toBeUndefined();
+
+    const blankEnv = parseEnv({
+      OHT33_LT_FULL_OFFSET_METERS: '',
+      OHT33_LT_TANK_HEIGHT_METERS: '',
+    });
+    expect(blankEnv.OHT33_LT_FULL_OFFSET_METERS).toBeUndefined();
+    expect(blankEnv.OHT33_LT_TANK_HEIGHT_METERS).toBeUndefined();
+
+    const overrideEnv = parseEnv({
+      OHT33_LT_FULL_OFFSET_METERS: '1.4',
+      OHT33_LT_TANK_HEIGHT_METERS: '4.2',
+      MQTT_OHT33_TOPIC: 'dbl/oht/s29-1/somya',
+    });
+    expect(overrideEnv.OHT33_LT_FULL_OFFSET_METERS).toBe(1.4);
+    expect(overrideEnv.OHT33_LT_TANK_HEIGHT_METERS).toBe(4.2);
+
+    const orig33Offset = env.OHT33_LT_FULL_OFFSET_METERS;
+    const orig33Height = env.OHT33_LT_TANK_HEIGHT_METERS;
+    try {
+      expect(getOhtCalibration('OHT-33')).toMatchObject({
+        ohtId: 'OHT-33',
+        topic: 'dbl/oht/s29-1/somya',
+        defaultBootId: 'rtu-somya',
+        ltMode: 'inverted_pct',
+        ltFullOffsetMeters: env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: 1,
+      });
+      env.OHT33_LT_FULL_OFFSET_METERS = 1.4;
+      env.OHT33_LT_TANK_HEIGHT_METERS = 4.2;
+      expect(getOhtCalibration('OHT-33')).toMatchObject({
+        ltFullOffsetMeters: 1.4,
+        ltTankHeightMeters: 4.2,
+      });
+    } finally {
+      env.OHT33_LT_FULL_OFFSET_METERS = orig33Offset;
+      env.OHT33_LT_TANK_HEIGHT_METERS = orig33Height;
+    }
+
+    const configured = getConfiguredRtuTopics();
+    expect(configured).toHaveLength(33);
+    expect(configured).toContainEqual({ topic: 'dbl/oht/s29-1/somya', ohtId: 'OHT-33' });
+
+    // Strict exact match: typos or wrong case must NOT route to OHT-33
+    expect(
+      mqttGateway.normalizeTopicPayload('dbl/oht/S29-1/somya', {
+        params: { dir: 'up', id: '00601924123100057997', r_data: [{ name: 'LT_level', value: '3', err: '0' }] },
+      }).device_id
+    ).toBe('OHT-01');
+    expect(
+      mqttGateway.normalizeTopicPayload('dbl/oht/s29-1/Somya', {
+        params: { dir: 'up', id: '00601924123100057997', r_data: [{ name: 'LT_level', value: '3', err: '0' }] },
+      }).device_id
+    ).toBe('OHT-01');
+    expect(
+      mqttGateway.normalizeTopicPayload('dbl/oht/s29/somya', {
+        params: { dir: 'up', id: '00601924123100057997', r_data: [{ name: 'LT_level', value: '3', err: '0' }] },
+      }).device_id
+    ).toBe('OHT-01');
+
+    // Live MQTTBox payload for OHT-33 (S29-1 Somya): all 5 sensors err:'0'
+    mqttGateway.handleMessage(
+      env.MQTT_OHT33_TOPIC,
+      Buffer.from(
+        JSON.stringify({
+          params: {
+            dir: 'up',
+            id: '00601924123100057997',
+            r_data: [
+              { name: 'LT_level', value: '3', err: '0' },
+              { name: 'flow_rate', value: '2.75786', err: '0' },
+              { name: 'totalizer', value: '4.18', err: '0' },
+              { name: 'chlorine', value: '0.01', err: '0' },
+              { name: 'temperature', value: '17.6668', err: '0' },
+            ],
+          },
+        }),
+        'utf8'
+      )
+    );
+
+    const somyaState = liveTelemetryStore.getOhtState('OHT-33');
+    expect(somyaState?.status).toBe('LIVE');
+    expect(somyaState?.bootId).toBe('00601924123100057997');
+    expect(somyaState?.metrics.level_pct).toBe(97);
+    expect(somyaState?.quality.level_pct).toBe('good');
+    expect(somyaState?.metrics.flow_m3h).toBe(2.75786);
+    expect(Number(somyaState?.metrics.flow_m3h?.toFixed(2))).toBe(2.76);
+    expect(somyaState?.quality.flow_m3h).toBe('good');
+    expect(somyaState?.metrics.totalizer_m3).toBe(4.18);
+    expect(somyaState?.quality.totalizer_m3).toBe('good');
+    expect(somyaState?.metrics.chlorine_mg_l).toBe(0.01);
+    expect(somyaState?.quality.chlorine_mg_l).toBe('good');
+    expect(somyaState?.metrics.temperature_c).toBe(17.6668);
+    expect(somyaState?.quality.temperature_c).toBe('good');
+
+    await mqttGateway.flushPendingWrites();
+    const oht33Record = [...scadaDb.minuteRecords].reverse().find((r) => r.oht_id === 'OHT-33');
+    expect(oht33Record).toBeDefined();
+    expect(oht33Record?.level_pct_avg).toBe(97);
+    expect(oht33Record?.flow_m3h_avg).toBe(2.8);
+    expect(oht33Record?.flow_m3h_min).toBe(2.75786);
+    expect(oht33Record?.flow_m3h_max).toBe(2.75786);
+    expect(oht33Record?.last_totalizer_m3).toBe(4.18);
+    expect(oht33Record?.chlorine_mg_l_avg).toBe(0.01);
+    expect(oht33Record?.temperature_c_avg).toBe(17.67);
+    expect(oht33Record?.quality_coverage).toBe('good');
+
+    expect(scadaDb.getOhtById('OHT-33')).toMatchObject({
+      id: 'OHT-33',
+      name: 'OHT S29-1 Somya',
+      siteLabel: 'Somya',
+      zone: 'Somya',
+      capacityKl: 160,
+      stagedHeightMeters: 12,
+      latitude: 24.301016,
+      longitude: 75.074341,
       hasFlowMeter: true,
     });
   });

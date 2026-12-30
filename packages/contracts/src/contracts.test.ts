@@ -33,9 +33,9 @@ import {
 } from './index.js';
 
 describe('Contracts & Schema Acceptance Verification', () => {
-  it('A06/A04: Exactly 32 configured OHT IDs OHT-01..OHT-32', () => {
-    expect(OHT_IDS).toHaveLength(32);
-    expect(CONFIGURED_OHTS).toHaveLength(32);
+  it('A06/A04: Exactly 33 configured OHT IDs OHT-01..OHT-33', () => {
+    expect(OHT_IDS).toHaveLength(33);
+    expect(CONFIGURED_OHTS).toHaveLength(33);
     expect(OHT_IDS[0]).toBe('OHT-01');
     expect(OHT_IDS[1]).toBe('OHT-02');
     expect(OHT_IDS[11]).toBe('OHT-12');
@@ -54,6 +54,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OHT_IDS[29]).toBe('OHT-30');
     expect(OHT_IDS[30]).toBe('OHT-31');
     expect(OHT_IDS[31]).toBe('OHT-32');
+    expect(OHT_IDS[32]).toBe('OHT-33');
     expect(CONFIGURED_OHTS[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -437,6 +438,19 @@ describe('Contracts & Schema Acceptance Verification', () => {
       active: true,
       displayOrder: 32,
     });
+    expect(CONFIGURED_OHTS[32]).toMatchObject({
+      id: 'OHT-33',
+      name: 'OHT S29-1 Somya',
+      siteLabel: 'Somya',
+      zone: 'Somya',
+      capacityKl: 160,
+      stagedHeightMeters: 12,
+      latitude: 24.301016,
+      longitude: 75.074341,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 33,
+    });
 
     // GPS coordinates and canonical Google Maps URL helpers
     expect(getOhtCoordinates('OHT-01')).toEqual({ latitude: 24.447765, longitude: 75.189505 });
@@ -486,6 +500,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates(CONFIGURED_OHTS[30])).toEqual({ latitude: 24.343785, longitude: 75.175242 });
     expect(getOhtCoordinates('OHT-32')).toEqual({ latitude: 24.34258, longitude: 75.140397 });
     expect(getOhtCoordinates(CONFIGURED_OHTS[31])).toEqual({ latitude: 24.34258, longitude: 75.140397 });
+    expect(getOhtCoordinates('OHT-33')).toEqual({ latitude: 24.301016, longitude: 75.074341 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[32])).toEqual({ latitude: 24.301016, longitude: 75.074341 });
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -563,6 +579,9 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtGoogleMapsUrl('OHT-32')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.34258,75.140397'
     );
+    expect(getOhtGoogleMapsUrl('OHT-33')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.301016,75.074341'
+    );
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -606,10 +625,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
     // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder up to 9999
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-32',
-      name: 'OHT N44 Ankli',
-      siteLabel: 'Ankli',
-      displayOrder: 32,
+      id: 'OHT-33',
+      name: 'OHT S29-1 Somya',
+      siteLabel: 'Somya',
+      displayOrder: 33,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
     expect(
@@ -651,6 +670,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OhtIdSchema.safeParse('OHT-31').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-32').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-33').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-34').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-318').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-9999').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-00').success).toBe(false);
