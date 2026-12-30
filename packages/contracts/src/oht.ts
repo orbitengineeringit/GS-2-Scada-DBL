@@ -31,6 +31,8 @@ export const OHT_IDS = [
   'OHT-28',
   'OHT-29',
   'OHT-30',
+  'OHT-31',
+  'OHT-32',
 ] as const;
 
 export type ConfiguredOhtId = (typeof OHT_IDS)[number];
@@ -453,6 +455,38 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     hasFlowMeter: true,
     active: true,
     displayOrder: 30,
+  },
+  {
+    id: 'OHT-31',
+    name: 'OHT N40 Khedi',
+    siteLabel: 'Khedi',
+    // Excel Sheet1 row 4: OHMBR-1 | Khedi | N40 | 60 | 12 | Full 4331 | Container 3650 | Over Flow 3150; ESR row 42 survey 24.34369, 75.17539
+    zone: 'Khedi',
+    capacityKl: 60,
+    stagedHeightMeters: 12,
+    // Physical tank GPS Map Camera photo 30/12/2026 11:55 AM IST, 85vf+6cm, Khedi, MP 458113
+    latitude: 24.343785,
+    longitude: 75.175242,
+    // RTU 00601924123100039178 (flow_rate err:"0"; totalizer currently err:"2" handled as missing/null)
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 31,
+  },
+  {
+    id: 'OHT-32',
+    name: 'OHT N44 Ankli',
+    siteLabel: 'Ankli',
+    // Excel Sheet1 row 16: OHMBR-1 | Ankli | N44 | 120 | 12 | Full 5825 | Container 4825 | Over Flow 4325; ESR row 46 survey 24.34225, 75.14033
+    zone: 'Ankli',
+    capacityKl: 120,
+    stagedHeightMeters: 12,
+    // Physical tank GPS Map Camera photo 30/12/2026 12:55 PM IST, Ankli, MP 458113
+    latitude: 24.34258,
+    longitude: 75.140397,
+    // RTU 00601924123100048367 (all 5 sensors err:"0")
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 32,
   },
 ] as const;
 

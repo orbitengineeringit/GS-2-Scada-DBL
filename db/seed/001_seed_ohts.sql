@@ -1,4 +1,4 @@
--- Seed file: exactly 30 OHTs for DBL Gandhisagar Package, Dist. Neemuch
+-- Seed file: exactly 32 OHTs for DBL Gandhisagar Package, Dist. Neemuch
 -- OHT-24 (OHT GLMBR-25 Tilsawra): RTU 00601924123100050382, GPS 24.573347, 75.098884 (Tilsawra, MP 458110, Plus Code H3fx+fp)
 -- OHT-25 (OHT N15 Pipliya Singhadiya): RTU 00601924123100040574, GPS 24.408064, 75.327239 (Pipliya Singhadiya, MP 458116, Plus Code C85g+cr9), Excel: N15 | 210 KL | Container 4300 | Over Flow 3800 | CIS
 -- OHT-26 (OHT N13 Bharampura): RTU 00601924123100050569, GPS 24.407853, 75.372022 (Bharmpura, MP 458118, Plus Code C94c+xpx), Excel: N13 | 60 KL | Container 3650 | Over Flow 3150 | CIS
@@ -6,6 +6,8 @@
 -- OHT-28 (OHT J06 Lasur): RTU 00601924123100033032, GPS 24.57877, 75.065589 (GPS Map Camera stamp: H3h8+76, Kherkheda, Madhya Pradesh 458220), topic dbl/oht/j06/lasur, capacity pending (not in Excel sheets)
 -- OHT-29 (OHT N76 Dansiya): Excel ESR row 171 zone OHMBR-4 (survey 24.40492, 74.98638), GPS 24.404887, 74.986453 (GPS Map Camera photo 29/12/2026 11:54 AM IST, Cx3p+fx3, Dansiya, MP 458441), topic dbl/oht/n76/dansiya, capacity pending (not in Capacity Excel Sheet1)
 -- OHT-30 (OHT N68 Lolpura): Excel ESR row 166 zone OHMBR-4 (survey 24.50853, 74.91364), GPS 24.508697, 74.913619 (GPS Map Camera photo 29/12/2026 02:29 PM IST, Neemuch - Ratangarh Rd, Lolpura, MP 458441), topic dbl/oht/n68/lolpura, capacity pending (not in Capacity Excel Sheet1)
+-- OHT-31 (OHT N40 Khedi): RTU 00601924123100039178, Excel Sheet1 row 4 (OHMBR-1 | Khedi | N40 | 60 | 12 | Full 4331 | Container 3650 | Over Flow 3150), ESR row 42 survey (24.34369, 75.17539), GPS 24.343785, 75.175242 (GPS Map Camera photo 30/12/2026 11:55 AM IST, 85vf+6cm, Khedi, MP 458113), topic dbl/oht/n40/khedi
+-- OHT-32 (OHT N44 Ankli): RTU 00601924123100048367, Excel Sheet1 row 16 (OHMBR-1 | Ankli | N44 | 120 | 12 | Full 5825 | Container 4825 | Over Flow 4325), ESR row 46 survey (24.34225, 75.14033), GPS 24.34258, 75.140397 (GPS Map Camera photo 30/12/2026 12:55 PM IST, Ankli, MP 458113), topic dbl/oht/n44/ankli
 -- Verified Capacity Excel (Sheet1) backfill applied to OHT-07, OHT-09, OHT-11, OHT-12, OHT-13, OHT-16, OHT-18, OHT-19, OHT-23, OHT-25, OHT-26
 INSERT INTO ohts (id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order)
 VALUES 
@@ -38,7 +40,9 @@ VALUES
   ('OHT-27', 'OHT N63 Kanakheda', 'Kanakheda', 'Kanakheda', NULL, NULL, TRUE, 27),
   ('OHT-28', 'OHT J06 Lasur', 'Lasur', 'Lasur', NULL, NULL, TRUE, 28),
   ('OHT-29', 'OHT N76 Dansiya', 'Dansiya', 'Dansiya', NULL, NULL, TRUE, 29),
-  ('OHT-30', 'OHT N68 Lolpura', 'Lolpura', 'Lolpura', NULL, NULL, TRUE, 30)
+  ('OHT-30', 'OHT N68 Lolpura', 'Lolpura', 'Lolpura', NULL, NULL, TRUE, 30),
+  ('OHT-31', 'OHT N40 Khedi', 'Khedi', 'Khedi', 60.0, 12.0, TRUE, 31),
+  ('OHT-32', 'OHT N44 Ankli', 'Ankli', 'Ankli', 120.0, 12.0, TRUE, 32)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   site_label = EXCLUDED.site_label,

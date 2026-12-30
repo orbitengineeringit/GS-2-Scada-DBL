@@ -74,7 +74,7 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
     vi.useRealTimers();
   });
 
-  it('supports new 318-OHT env defaults while keeping OHT-01..30 compatibility', () => {
+  it('supports new 318-OHT env defaults while keeping OHT-01..32 compatibility', () => {
     const parsed = parseEnv({ NODE_ENV: 'test' });
     expect(parsed.PROCESS_PERSIST_INTERVAL_MS).toBe(0); // test override preserved
     expect(parsed.PROCESS_DUAL_WRITE_COMPACT).toBe(true);
@@ -87,6 +87,8 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
     expect(parsed.MQTT_OHT28_TOPIC).toBe('dbl/oht/j06/lasur');
     expect(parsed.MQTT_OHT29_TOPIC).toBe('dbl/oht/n76/dansiya');
     expect(parsed.MQTT_OHT30_TOPIC).toBe('dbl/oht/n68/lolpura');
+    expect(parsed.MQTT_OHT31_TOPIC).toBe('dbl/oht/n40/khedi');
+    expect(parsed.MQTT_OHT32_TOPIC).toBe('dbl/oht/n44/ankli');
 
     const devProdInterval = parseEnv({
       NODE_ENV: 'development',
@@ -97,14 +99,14 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
     expect(devProdInterval.PROCESS_DUAL_WRITE_COMPACT).toBe(true);
   });
 
-  it('registers dynamic OHT-31 and OHT-318 in LiveTelemetryStore and O(1) exact-case topic Map in MqttGateway', async () => {
-    expect(OhtIdSchema.safeParse('OHT-31').success).toBe(true);
+  it('registers dynamic OHT-33 and OHT-318 in LiveTelemetryStore and O(1) exact-case topic Map in MqttGateway', async () => {
+    expect(OhtIdSchema.safeParse('OHT-33').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-318').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-00').success).toBe(false);
     expect(OhtIdSchema.safeParse('OHT-XYZ').success).toBe(false);
 
     const store = new LiveTelemetryStore();
-    expect(store.getFleetSummary().totalOhts).toBe(30);
+    expect(store.getFleetSummary().totalOhts).toBe(32);
 
     const existingTs = new Date(Date.now() - 2000).toISOString();
     store.updateTelemetry(
@@ -120,9 +122,9 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
 
     const dynamicRows: OhtRegistryRow[] = [
       {
-        id: 'OHT-31',
-        name: 'OHT Dynamic 31',
-        siteLabel: 'Site 31',
+        id: 'OHT-33',
+        name: 'OHT Dynamic 33',
+        siteLabel: 'Site 33',
         zone: 'Zone D',
         capacityKl: 120,
         stagedHeightMeters: 12,
@@ -130,8 +132,8 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
         longitude: 75.31,
         hasFlowMeter: true,
         active: true,
-        displayOrder: 31,
-        mqttTopic: 'dbl/oht/n31/DynamicCase',
+        displayOrder: 33,
+        mqttTopic: 'dbl/oht/n33/DynamicCase',
         ltMode: 'inverted_pct',
         ltFullOffsetMeters: null,
         ltTankHeightMeters: null,
@@ -161,10 +163,10 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
 
     const added = store.registerOhts(dynamicRows);
     expect(added).toBe(2);
-    expect(store.getFleetSummary().totalOhts).toBe(32);
+    expect(store.getFleetSummary().totalOhts).toBe(34);
     // Existing live tank state must NOT be cleared when registering new OHTs
     expect(store.getOhtState('OHT-01')?.metrics.level_pct).toBe(61.5);
-    expect(ohtHasFlowMeter('OHT-31')).toBe(true);
+    expect(ohtHasFlowMeter('OHT-33')).toBe(true);
 
     const updated318 = store.updateTelemetry(
       'OHT-318',
@@ -181,24 +183,24 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
 
     // Register into mqttGateway O(1) topic map and verify exact casing + unknown wildcard rejection
     mqttGateway.registerOhtRegistry(dynamicRows);
-    const liveTopic31 = 'dbl/oht/n31/DynamicCase';
-    const wrongCaseTopic = 'dbl/oht/n31/dynamiccase';
+    const liveTopic33 = 'dbl/oht/n33/DynamicCase';
+    const wrongCaseTopic = 'dbl/oht/n33/dynamiccase';
     const unregisteredTopic = 'dbl/oht/n999/unknown';
     const payload = Buffer.from(
       JSON.stringify({
         params: {
           dir: 'up',
-          id: 'rtu-31',
+          id: 'rtu-33',
           r_data: [{ name: 'LT_level', value: '30', err: '0' }],
         },
       }),
       'utf8',
     );
     const origResolve = (mqttGateway as unknown as { resolveTopicTarget: (t: string) => { allowed: boolean; expectedOhtId: string | null } }).resolveTopicTarget.bind(mqttGateway);
-    expect(origResolve(liveTopic31)).toMatchObject({ allowed: true, expectedOhtId: 'OHT-31', isRtuTopic: true });
+    expect(origResolve(liveTopic33)).toMatchObject({ allowed: true, expectedOhtId: 'OHT-33', isRtuTopic: true });
     expect(origResolve(wrongCaseTopic).allowed).toBe(false);
     expect(origResolve(unregisteredTopic).allowed).toBe(false);
-    // Exact casing of OHT-21, 24, 25, 26, 27, 28, 29, 30 preserved verbatim
+    // Exact casing of OHT-21, 24, 25, 26, 27, 28, 29, 30, 31, 32 preserved verbatim
     expect(origResolve('dbl/oht/n62-2/piplon')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-21' });
     expect(origResolve('dbl/glmbr/25/tilsawra')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-24' });
     expect(origResolve('dbl/oht/n15/sighdiyapipalya')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-25' });
@@ -207,6 +209,9 @@ describe('318-OHT Scaling, Dual-Write, Rollup, WS Throttle & Security', () => {
     expect(origResolve('dbl/oht/j06/lasur')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-28' });
     expect(origResolve('dbl/oht/n76/dansiya')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-29' });
     expect(origResolve('dbl/oht/n68/lolpura')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-30' });
+    expect(origResolve('dbl/oht/n40/khedi')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-31' });
+    expect(origResolve('dbl/oht/n44/ankli')).toMatchObject({ allowed: true, expectedOhtId: 'OHT-32' });
+    expect(origResolve('dbloht/n44/ankli').allowed).toBe(false);
 
     // Handling a message on unregistered topic does nothing
     mqttGateway.handleMessage(unregisteredTopic, payload);
