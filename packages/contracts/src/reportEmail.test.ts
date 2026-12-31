@@ -45,7 +45,7 @@ describe('Report Email Contracts', () => {
       name: 'Overnight Peak Bundle',
       recipients: ['mgr@example.com'],
       modules: [...REPORT_EMAIL_MODULES],
-      ohtIds: ['OHT-01', 'OHT-15', 'OHT-19', 'OHT-23', 'OHT-24', 'OHT-25', 'OHT-26', 'OHT-27', 'OHT-28', 'OHT-29', 'OHT-30', 'OHT-31', 'OHT-32', 'OHT-33', 'OHT-34'],
+      ohtIds: ['OHT-01', 'OHT-15', 'OHT-19', 'OHT-23', 'OHT-24', 'OHT-25', 'OHT-26', 'OHT-27', 'OHT-28', 'OHT-29', 'OHT-30', 'OHT-31', 'OHT-32', 'OHT-33', 'OHT-34', 'OHT-35'],
       ipsIds: ['IPS-01', 'IPS-07.1'],
       windowPreset: 'peak_hours',
       peakHourStart: 22,
@@ -93,16 +93,16 @@ describe('Report Email Contracts', () => {
       }),
     ).toThrow();
 
-    // Dynamic OHT-35 / OHT-318 accepted; malformed OHT IDs rejected
+    // Dynamic OHT-36 / OHT-318 accepted; malformed OHT IDs rejected
     expect(
       CreateReportEmailScheduleSchema.parse({
         name: 'Dynamic OHTs',
         recipients: ['a@example.com'],
         modules: ['oht'],
-        ohtIds: ['OHT-35', 'OHT-318'],
+        ohtIds: ['OHT-36', 'OHT-318'],
         windowPreset: '24h',
       }).ohtIds,
-    ).toEqual(['OHT-35', 'OHT-318']);
+    ).toEqual(['OHT-36', 'OHT-318']);
 
     expect(() =>
       CreateReportEmailScheduleSchema.parse({
