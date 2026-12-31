@@ -35,6 +35,7 @@ export const OHT_IDS = [
   'OHT-32',
   'OHT-33',
   'OHT-34',
+  'OHT-35',
 ] as const;
 
 export type ConfiguredOhtId = (typeof OHT_IDS)[number];
@@ -521,6 +522,22 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     hasFlowMeter: true,
     active: true,
     displayOrder: 34,
+  },
+  {
+    id: 'OHT-35',
+    name: 'OHT S23 Jharda',
+    siteLabel: 'Jharda',
+    // Excel Sheet1 row 95: 94 | OHMBR-1 | Jharda | S23 | 320 | 12 | 6317 | 4650 | 4150; ESR row 50 zone OHMBR-1 survey 24.35197, 75.10527
+    zone: 'Jharda',
+    capacityKl: 320,
+    stagedHeightMeters: 12,
+    // Physical tank GPS Map Camera photo 31/12/2026 11:29 AM IST, 9423+hmj, Bordia, MP 458553
+    latitude: 24.351885,
+    longitude: 75.105171,
+    // RTU 00601924123100082808 (all 5 sensors err:"0"; temperature -100.144 rejected as bad out-of-range)
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 35,
   },
 ] as const;
 

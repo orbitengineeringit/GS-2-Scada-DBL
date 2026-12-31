@@ -33,9 +33,9 @@ import {
 } from './index.js';
 
 describe('Contracts & Schema Acceptance Verification', () => {
-  it('A06/A04: Exactly 34 configured OHT IDs OHT-01..OHT-34', () => {
-    expect(OHT_IDS).toHaveLength(34);
-    expect(CONFIGURED_OHTS).toHaveLength(34);
+  it('A06/A04: Exactly 35 configured OHT IDs OHT-01..OHT-35', () => {
+    expect(OHT_IDS).toHaveLength(35);
+    expect(CONFIGURED_OHTS).toHaveLength(35);
     expect(OHT_IDS[0]).toBe('OHT-01');
     expect(OHT_IDS[1]).toBe('OHT-02');
     expect(OHT_IDS[11]).toBe('OHT-12');
@@ -56,6 +56,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OHT_IDS[31]).toBe('OHT-32');
     expect(OHT_IDS[32]).toBe('OHT-33');
     expect(OHT_IDS[33]).toBe('OHT-34');
+    expect(OHT_IDS[34]).toBe('OHT-35');
     expect(CONFIGURED_OHTS[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -465,6 +466,19 @@ describe('Contracts & Schema Acceptance Verification', () => {
       active: true,
       displayOrder: 34,
     });
+    expect(CONFIGURED_OHTS[34]).toMatchObject({
+      id: 'OHT-35',
+      name: 'OHT S23 Jharda',
+      siteLabel: 'Jharda',
+      zone: 'Jharda',
+      capacityKl: 320,
+      stagedHeightMeters: 12,
+      latitude: 24.351885,
+      longitude: 75.105171,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 35,
+    });
 
     // GPS coordinates and canonical Google Maps URL helpers
     expect(getOhtCoordinates('OHT-01')).toEqual({ latitude: 24.447765, longitude: 75.189505 });
@@ -518,6 +532,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates(CONFIGURED_OHTS[32])).toEqual({ latitude: 24.301016, longitude: 75.074341 });
     expect(getOhtCoordinates('OHT-34')).toEqual({ latitude: 24.289458, longitude: 75.096097 });
     expect(getOhtCoordinates(CONFIGURED_OHTS[33])).toEqual({ latitude: 24.289458, longitude: 75.096097 });
+    expect(getOhtCoordinates('OHT-35')).toEqual({ latitude: 24.351885, longitude: 75.105171 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[34])).toEqual({ latitude: 24.351885, longitude: 75.105171 });
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -601,6 +617,9 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtGoogleMapsUrl('OHT-34')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.289458,75.096097'
     );
+    expect(getOhtGoogleMapsUrl('OHT-35')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.351885,75.105171'
+    );
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -644,10 +663,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
     // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder up to 9999
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-34',
-      name: 'OHT S29-2 Harsol',
-      siteLabel: 'Harsol',
-      displayOrder: 34,
+      id: 'OHT-35',
+      name: 'OHT S23 Jharda',
+      siteLabel: 'Jharda',
+      displayOrder: 35,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
     expect(
@@ -691,6 +710,7 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OhtIdSchema.safeParse('OHT-33').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-34').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-35').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-36').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-318').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-9999').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-00').success).toBe(false);
