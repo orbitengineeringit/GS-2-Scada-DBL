@@ -1,4 +1,4 @@
--- Seed file: exactly 35 OHTs for DBL Gandhisagar Package, Dist. Neemuch
+-- Seed file: exactly 37 OHTs for DBL Gandhisagar Package, Dist. Neemuch
 -- OHT-24 (OHT GLMBR-25 Tilsawra): RTU 00601924123100050382, GPS 24.573347, 75.098884 (Tilsawra, MP 458110, Plus Code H3fx+fp)
 -- OHT-25 (OHT N15 Pipliya Singhadiya): RTU 00601924123100040574, GPS 24.408064, 75.327239 (Pipliya Singhadiya, MP 458116, Plus Code C85g+cr9), Excel: N15 | 210 KL | Container 4300 | Over Flow 3800 | CIS
 -- OHT-26 (OHT N13 Bharampura): RTU 00601924123100050569, GPS 24.407853, 75.372022 (Bharmpura, MP 458118, Plus Code C94c+xpx), Excel: N13 | 60 KL | Container 3650 | Over Flow 3150 | CIS
@@ -11,6 +11,8 @@
 -- OHT-33 (OHT S29-1 Somya): RTU 00601924123100057997, Excel Sheet1 row 36 (35* | OHMBR-1 | Somya | S29-1 | 160 | 12 | Full 5902 | Container 4735 | Over Flow 4235*), ESR row 53 zone OHMBR-1 survey (24.30112, 75.07458), GPS 24.301016, 75.074341 (GPS Map Camera photo 30/12/2026 02:20 PM IST, 832f+7rw, Somiya, MP 458553), topic dbl/oht/s29-1/somya
 -- OHT-34 (OHT S29-2 Harsol): RTU 00601924123100047021, Excel Sheet1 row 29 (28 | OHMBR-1 | Harsol | S29-2 | 150 | 14 | 5642 | 4475 | 3975), ESR row 54 zone OHMBR-1 survey (24.28938, 75.09614), GPS 24.289458, 75.096097 (GPS Map Camera photo 30/12/2026 03:04 PM IST, 73qw+rf8, Harsol, MP 458553), topic dbl/oht/s29-2/harsol
 -- OHT-35 (OHT S23 Jharda): RTU 00601924123100082808, Excel Sheet1 row 95 (94 | OHMBR-1 | Jharda | S23 | 320 | 12 | 6317 | 4650 | 4150), ESR row 50 zone OHMBR-1 survey (24.35197, 75.10527), GPS 24.351885, 75.105171 (GPS Map Camera photo 31/12/2026 11:29 AM IST, 9423+hmj, Bordia, MP 458553), topic dbl/oht/s23/jharda
+-- OHT-36 (OHT N36 Bhopali): RTU 00601924123100043631, capacity pending (not in OHSR_height.xlsx Sheet1), ESR row 143 zone OHMBR-4 survey (24.43105, 75.17172), GPS 24.430975, 75.171898 (GPS Map Camera photo 01/01/2027 03:07 PM IST, C5jc+8rw, Bhopali, MP 458110), topic dbl/oht/n36/bhopali
+-- OHT-37 (OHT N21 Hanumantiya): RTU 00601924123100052262, Excel Sheet1 row 49 (48 | OHMBR-1 | Hanumantiya | N21 | 200 | 12 | 5517 | 4100 | 3600), ESR row 26 zone OHMBR-1 survey (24.46490, 75.26450), GPS 24.461056, 75.266682 (GPS Map Camera photo 01/01/2027 01:02 PM IST, Udakheda, MP 458116), topic dbl/oht/n21/hanumantiya
 -- Verified Capacity Excel (Sheet1) backfill applied to OHT-07, OHT-09, OHT-11, OHT-12, OHT-13, OHT-16, OHT-18, OHT-19, OHT-23, OHT-25, OHT-26
 INSERT INTO ohts (id, name, site_label, zone, capacity_kl, staged_height_meters, active, display_order)
 VALUES 
@@ -48,7 +50,9 @@ VALUES
   ('OHT-32', 'OHT N44 Ankli', 'Ankli', 'Ankli', 120.0, 12.0, TRUE, 32),
   ('OHT-33', 'OHT S29-1 Somya', 'Somya', 'Somya', 160.0, 12.0, TRUE, 33),
   ('OHT-34', 'OHT S29-2 Harsol', 'Harsol', 'Harsol', 150.0, 14.0, TRUE, 34),
-  ('OHT-35', 'OHT S23 Jharda', 'Jharda', 'Jharda', 320.0, 12.0, TRUE, 35)
+  ('OHT-35', 'OHT S23 Jharda', 'Jharda', 'Jharda', 320.0, 12.0, TRUE, 35),
+  ('OHT-36', 'OHT N36 Bhopali', 'Bhopali', 'Bhopali', NULL, NULL, TRUE, 36),
+  ('OHT-37', 'OHT N21 Hanumantiya', 'Hanumantiya', 'Hanumantiya', 200.0, 12.0, TRUE, 37)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   site_label = EXCLUDED.site_label,

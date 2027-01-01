@@ -292,6 +292,8 @@ const CALIBRATED_RTU_OHT_IDS: readonly OhtId[] = [
   'OHT-33',
   'OHT-34',
   'OHT-35',
+  'OHT-36',
+  'OHT-37',
 ];
 
 /**
@@ -650,6 +652,26 @@ export function getOhtCalibration(ohtId: OhtId): OhtCalibrationConfig {
         ltTankHeightMeters: env.OHT35_LT_TANK_HEIGHT_METERS ?? env.OHT01_LT_TANK_HEIGHT_METERS,
         totalizerMultiplier: env.OHT35_TOTALIZER_MULTIPLIER,
       };
+    case 'OHT-36':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT36_TOPIC,
+        defaultBootId: 'rtu-bhopali',
+        ltMode: env.OHT36_LT_MODE,
+        ltFullOffsetMeters: env.OHT36_LT_FULL_OFFSET_METERS ?? env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT36_LT_TANK_HEIGHT_METERS ?? env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT36_TOTALIZER_MULTIPLIER,
+      };
+    case 'OHT-37':
+      return {
+        ohtId,
+        topic: env.MQTT_OHT37_TOPIC,
+        defaultBootId: 'rtu-hanumantiya',
+        ltMode: env.OHT37_LT_MODE,
+        ltFullOffsetMeters: env.OHT37_LT_FULL_OFFSET_METERS ?? env.OHT01_LT_FULL_OFFSET_METERS,
+        ltTankHeightMeters: env.OHT37_LT_TANK_HEIGHT_METERS ?? env.OHT01_LT_TANK_HEIGHT_METERS,
+        totalizerMultiplier: env.OHT37_TOTALIZER_MULTIPLIER,
+      };
     default:
       return {
         ohtId,
@@ -746,7 +768,7 @@ class MqttGateway {
 
   private rebuildTopicMap(): void {
     const nextMap = new Map<string, OhtCalibrationConfig>();
-    // Seed OHT-01..35 from env first (exact casing preserved)
+    // Seed OHT-01..37 from env first (exact casing preserved)
     for (const ohtId of CALIBRATED_RTU_OHT_IDS) {
       const cfg = getOhtCalibration(ohtId);
       const override = this.registryById.get(ohtId);
@@ -758,7 +780,7 @@ class MqttGateway {
         nextMap.set(cfg.topic, effective);
       }
     }
-    // Add all DB-registered OHTs (including OHT-36..9999)
+    // Add all DB-registered OHTs (including OHT-38..9999)
     for (const cfg of this.registryById.values()) {
       if (cfg.topic) {
         nextMap.set(cfg.topic, cfg);
