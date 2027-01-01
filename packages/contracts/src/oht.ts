@@ -36,6 +36,8 @@ export const OHT_IDS = [
   'OHT-33',
   'OHT-34',
   'OHT-35',
+  'OHT-36',
+  'OHT-37',
 ] as const;
 
 export type ConfiguredOhtId = (typeof OHT_IDS)[number];
@@ -538,6 +540,38 @@ export const CONFIGURED_OHTS: readonly OhtMetadata[] = [
     hasFlowMeter: true,
     active: true,
     displayOrder: 35,
+  },
+  {
+    id: 'OHT-36',
+    name: 'OHT N36 Bhopali',
+    siteLabel: 'Bhopali',
+    // NOT present in uploaded OHSR_height.xlsx Sheet1 (capacityKl/stagedHeightMeters null); ESR row 143 zone OHMBR-4 survey 24.43105, 75.17172 (~19 m from photo)
+    zone: 'Bhopali',
+    capacityKl: null,
+    stagedHeightMeters: null,
+    // Physical tank GPS Map Camera photo 01/01/2027 03:07 PM IST, C5jc+8rw, Bhopali, MP 458110
+    latitude: 24.430975,
+    longitude: 75.171898,
+    // RTU 00601924123100043631 (all 5 sensors err:"0"; topic dbl/oht/n36/bhopali)
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 36,
+  },
+  {
+    id: 'OHT-37',
+    name: 'OHT N21 Hanumantiya',
+    siteLabel: 'Hanumantiya',
+    // Excel Sheet1 row 49: 48 | OHMBR-1 | Hanumantiya | N21 | 200 | 12 | 5517 | 4100 | 3600; ESR row 26 zone OHMBR-1 survey 24.46490, 75.26450 (~480 m from photo)
+    zone: 'Hanumantiya',
+    capacityKl: 200,
+    stagedHeightMeters: 12,
+    // Physical tank GPS Map Camera photo 01/01/2027 01:02 PM IST, Udakheda, MP 458116
+    latitude: 24.461056,
+    longitude: 75.266682,
+    // RTU 00601924123100052262 (all 5 sensors err:"0"; topic dbl/oht/n21/hanumantiya)
+    hasFlowMeter: true,
+    active: true,
+    displayOrder: 37,
   },
 ] as const;
 

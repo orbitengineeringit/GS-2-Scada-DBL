@@ -33,9 +33,9 @@ import {
 } from './index.js';
 
 describe('Contracts & Schema Acceptance Verification', () => {
-  it('A06/A04: Exactly 35 configured OHT IDs OHT-01..OHT-35', () => {
-    expect(OHT_IDS).toHaveLength(35);
-    expect(CONFIGURED_OHTS).toHaveLength(35);
+  it('A06/A04: Exactly 37 configured OHT IDs OHT-01..OHT-37', () => {
+    expect(OHT_IDS).toHaveLength(37);
+    expect(CONFIGURED_OHTS).toHaveLength(37);
     expect(OHT_IDS[0]).toBe('OHT-01');
     expect(OHT_IDS[1]).toBe('OHT-02');
     expect(OHT_IDS[11]).toBe('OHT-12');
@@ -57,6 +57,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OHT_IDS[32]).toBe('OHT-33');
     expect(OHT_IDS[33]).toBe('OHT-34');
     expect(OHT_IDS[34]).toBe('OHT-35');
+    expect(OHT_IDS[35]).toBe('OHT-36');
+    expect(OHT_IDS[36]).toBe('OHT-37');
     expect(CONFIGURED_OHTS[0]).toMatchObject({
       id: 'OHT-01',
       name: 'OHT N 25 Hanspur',
@@ -479,6 +481,32 @@ describe('Contracts & Schema Acceptance Verification', () => {
       active: true,
       displayOrder: 35,
     });
+    expect(CONFIGURED_OHTS[35]).toMatchObject({
+      id: 'OHT-36',
+      name: 'OHT N36 Bhopali',
+      siteLabel: 'Bhopali',
+      zone: 'Bhopali',
+      capacityKl: null,
+      stagedHeightMeters: null,
+      latitude: 24.430975,
+      longitude: 75.171898,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 36,
+    });
+    expect(CONFIGURED_OHTS[36]).toMatchObject({
+      id: 'OHT-37',
+      name: 'OHT N21 Hanumantiya',
+      siteLabel: 'Hanumantiya',
+      zone: 'Hanumantiya',
+      capacityKl: 200,
+      stagedHeightMeters: 12,
+      latitude: 24.461056,
+      longitude: 75.266682,
+      hasFlowMeter: true,
+      active: true,
+      displayOrder: 37,
+    });
 
     // GPS coordinates and canonical Google Maps URL helpers
     expect(getOhtCoordinates('OHT-01')).toEqual({ latitude: 24.447765, longitude: 75.189505 });
@@ -534,6 +562,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtCoordinates(CONFIGURED_OHTS[33])).toEqual({ latitude: 24.289458, longitude: 75.096097 });
     expect(getOhtCoordinates('OHT-35')).toEqual({ latitude: 24.351885, longitude: 75.105171 });
     expect(getOhtCoordinates(CONFIGURED_OHTS[34])).toEqual({ latitude: 24.351885, longitude: 75.105171 });
+    expect(getOhtCoordinates('OHT-36')).toEqual({ latitude: 24.430975, longitude: 75.171898 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[35])).toEqual({ latitude: 24.430975, longitude: 75.171898 });
+    expect(getOhtCoordinates('OHT-37')).toEqual({ latitude: 24.461056, longitude: 75.266682 });
+    expect(getOhtCoordinates(CONFIGURED_OHTS[36])).toEqual({ latitude: 24.461056, longitude: 75.266682 });
     expect(getOhtCoordinates({ id: 'OHT-01', latitude: null, longitude: null })).toBeNull();
 
     expect(getOhtGoogleMapsUrl('OHT-01')).toBe(
@@ -620,6 +652,12 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(getOhtGoogleMapsUrl('OHT-35')).toBe(
       'https://www.google.com/maps/search/?api=1&query=24.351885,75.105171'
     );
+    expect(getOhtGoogleMapsUrl('OHT-36')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.430975,75.171898'
+    );
+    expect(getOhtGoogleMapsUrl('OHT-37')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=24.461056,75.266682'
+    );
     expect(getOhtGoogleMapsUrl({ id: 'OHT-01', latitude: Number.NaN, longitude: 75.189505 })).toBeNull();
 
     expect(
@@ -663,10 +701,10 @@ describe('Contracts & Schema Acceptance Verification', () => {
 
     // OhtMetadataSchema defaults hasFlowMeter to true when omitted and accepts displayOrder up to 9999
     const parsedDefaultFlow = OhtMetadataSchema.parse({
-      id: 'OHT-35',
-      name: 'OHT S23 Jharda',
-      siteLabel: 'Jharda',
-      displayOrder: 35,
+      id: 'OHT-37',
+      name: 'OHT N21 Hanumantiya',
+      siteLabel: 'Hanumantiya',
+      displayOrder: 37,
     });
     expect(parsedDefaultFlow.hasFlowMeter).toBe(true);
     expect(
@@ -711,6 +749,8 @@ describe('Contracts & Schema Acceptance Verification', () => {
     expect(OhtIdSchema.safeParse('OHT-34').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-35').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-36').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-37').success).toBe(true);
+    expect(OhtIdSchema.safeParse('OHT-38').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-318').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-9999').success).toBe(true);
     expect(OhtIdSchema.safeParse('OHT-00').success).toBe(false);

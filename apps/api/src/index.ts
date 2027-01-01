@@ -240,7 +240,7 @@ async function main(): Promise<void> {
     // Start simulator if enabled for development verification
     if (env.ENABLE_DEMO_SIMULATOR) {
       telemetrySimulator.start();
-      console.log('[Simulator] DEMO Telemetry Simulator active for 35 OHTs');
+      console.log('[Simulator] DEMO Telemetry Simulator active for 37 OHTs');
     }
   } catch (err) {
     console.error('[API] Fatal startup error:', err);
